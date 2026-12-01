@@ -20,11 +20,14 @@ FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c03
 # uid/gid 101 = clickhouse/clickhouse-server — общий том clickhouse-backups
 # (иначе auth *.tgz и prune падают с permission denied).
 # libssl3/libcrypto3 и прочие пакеты: полный apk upgrade закрывает Trivy CRITICAL в Alpine.
+# After apk upgrade Alpine may already own gid 101 under another name.
+# Keep numeric 101 for the shared clickhouse-backups volume; CI expects USER app.
 RUN apk add --no-cache ca-certificates tzdata && \
     apk upgrade --no-cache && \
-    addgroup -g 101 app && \
-    adduser -D -u 101 -G app app && \
-    mkdir -p /app/data && chown -R app:app /app
+    grp="$(getent group 101 | cut -d: -f1 || true)" && \
+    if [ -z "$grp" ]; then addgroup -g 101 app; grp=app; fi && \
+    if ! getent passwd 101 >/dev/null; then adduser -D -u 101 -G "$grp" app; fi && \
+    mkdir -p /app/data && chown -R 101:101 /app
 USER app
 WORKDIR /app
 COPY --from=build /out/geoatlas /app/geoatlas
