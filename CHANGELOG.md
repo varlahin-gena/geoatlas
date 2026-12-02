@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [2.8.6] — 2026-12-02
+
+Патч: выпадающие панели карты снова нормальной ширины.
+
+### Fixed
+- **Карта**: панели фильтров / слоёв / конструктора поиска снова `width` + `max-width: calc(100vw - …)` вместо `100%` от кнопки (после Hallmark-замены `100vw`).
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.6**
+
 ## [2.8.5] — 2026-12-02
 
 Патч: Hallmark-polish UI — пустые значения «н/д», карта, светлая/тёмная тема.
@@ -255,6 +267,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.6]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.6
 [2.8.5]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.5
 [2.8.4]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.4
 [2.8.3]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.3

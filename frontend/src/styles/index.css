@@ -318,7 +318,9 @@ html[data-theme="light"] body.page-map .sidebar {
 }
 .topbar .map-chrome-panel {
     position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dropdown);
-    width: min(340px, calc(100% - 24px));
+    /* width vs trigger: 100% is the button; clamp with max-width to the viewport */
+    width: 340px;
+    max-width: calc(100vw - 24px);
     max-height: min(85vh, 640px); overflow: auto;
     background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
     box-shadow: var(--shadow); padding: 10px 12px;
@@ -326,7 +328,8 @@ html[data-theme="light"] body.page-map .sidebar {
 .topbar .map-layers-panel {
     left: auto;
     right: 0;
-    width: min(520px, calc(100% - 24px));
+    width: 520px;
+    max-width: calc(100vw - 24px);
     max-height: min(90vh, 720px);
     overflow: visible;
     padding: 14px 16px 16px;
@@ -342,7 +345,8 @@ html[data-theme="light"] body.page-map .sidebar {
 }
 @media (max-width: 640px) {
   .topbar .map-layers-panel {
-    width: min(360px, calc(100% - 16px));
+    width: 360px;
+    max-width: calc(100vw - 16px);
     max-height: min(85vh, 640px);
     overflow: auto;
   }
