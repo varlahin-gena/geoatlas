@@ -257,7 +257,7 @@ export default function ParsersPage() {
     <SettingsLayout title="Парсеры" actions={toolbar}>
       <p className="page-lead parsers-lead">
         Здесь система учится разбирать строки логов МСЭ в поля карты (IP, порты, действие). Готовые
-        шаблоны UserGate / FortiGate уже в списке — чаще всего достаточно отредактировать шаблон или
+        шаблоны UserGate / FortiGate уже в списке: чаще всего достаточно отредактировать шаблон или
         скопировать его идею под свой формат.
       </p>
 
@@ -269,20 +269,20 @@ export default function ParsersPage() {
           </li>
           <li>
             Нажмите «Добавить правило». Для CEF укажите производителя из заголовка строки (
-            <code>CEF:0|Vendor|…</code>). Для KV — ключи, которые обязаны быть в строке.
+            <code>CEF:0|Vendor|…</code>). Для KV: ключи, которые обязаны быть в строке.
           </li>
           <li>
             В «Полях» сопоставьте имена системы (<code>src</code>, <code>dst</code>, <code>act</code>…)
-            с ключами в логе. Слева — наше поле, справа — как оно называется у вендора.
+            с ключами в логе. Слева наше поле, справа как оно называется у вендора.
           </li>
           <li>
-            Вставьте строку в «Проверку» и нажмите «Проверить». Если IP и действие появились —
+            Вставьте строку в «Проверку» и нажмите «Проверить». Если IP и действие появились,
             сохраните. Иначе поправьте сопоставление.
           </li>
         </ol>
         <p>
           Чем меньше приоритет, тем раньше правило пробуется. Cisco ASA/FTD встроены в код и здесь
-          не редактируются. После сохранения правило сразу участвует в приёме логов — рестарт не
+          не редактируются. После сохранения правило сразу участвует в приёме логов, рестарт не
           нужен. Живой поток удобно смотреть на странице «Тест парсеров».
         </p>
       </details>
@@ -346,7 +346,7 @@ export default function ParsersPage() {
                     </td>
                     <td>{p.name}</td>
                     <td>{p.vendor}</td>
-                    <td>{p.kind || '—'}</td>
+                    <td>{p.kind || 'н/д'}</td>
                     <td>
                       {p.source === 'builtin' ? (
                         <span className="parsers-badge is-builtin">встроено</span>
@@ -453,7 +453,7 @@ export default function ParsersPage() {
                   disabled={busy}
                   onChange={(e) => setEditing({ ...editing, priority: Number(e.target.value) || 0 })}
                 />
-                <span className="field-hint">Меньше число — раньше пробуем. Шаблоны: 100–200.</span>
+                <span className="field-hint">Меньше число: раньше пробуем. Шаблоны: 100…200.</span>
               </label>
               <label>
                 Тип
@@ -476,7 +476,7 @@ export default function ParsersPage() {
                   <option value="cef">CEF</option>
                   <option value="kv">KV (ключ=значение)</option>
                 </select>
-                <span className="field-hint">CEF — строки с заголовком CEF:0|…; KV — пары key=value.</span>
+                <span className="field-hint">CEF: строки с заголовком CEF:0|…; KV: пары key=value.</span>
               </label>
               <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
                 <input
@@ -529,7 +529,7 @@ export default function ParsersPage() {
                 onChange={(e) => setEditing({ ...editing, fieldsJSON: e.target.value })}
               />
               <span className="field-hint">
-                Слева поле GeoAtlas (<code>src</code>, <code>dst</code>, <code>act</code>…), справа —
+                Слева поле GeoAtlas (<code>src</code>, <code>dst</code>, <code>act</code>…), справа
                 ключ в логе. Пример: <code>{`"src": "src", "bytes_sent": "in"`}</code>.
               </span>
             </label>
@@ -543,7 +543,7 @@ export default function ParsersPage() {
                 onChange={(e) => setEditing({ ...editing, transformsJSON: e.target.value })}
               />
               <span className="field-hint">
-                Обычно хватает <code>{`{"time_unit":"auto"}`}</code>. Остальное — тонкая настройка
+                Обычно хватает <code>{`{"time_unit":"auto"}`}</code>. Остальное: тонкая настройка
                 (зоны, протокол, склейка правила).
               </span>
             </label>
@@ -554,7 +554,7 @@ export default function ParsersPage() {
                 value={editing.samplesText}
                 disabled={busy}
                 spellCheck={false}
-                placeholder="Вставьте сюда образцы логов — пригодятся для проверки и пресетов"
+                placeholder="Вставьте сюда образцы логов: пригодятся для проверки и пресетов"
                 onChange={(e) => setEditing({ ...editing, samplesText: e.target.value })}
               />
             </label>
@@ -562,7 +562,7 @@ export default function ParsersPage() {
             <div className="parsers-dry-run">
               <h4>Проверка перед сохранением</h4>
               <p className="field-hint" style={{ marginTop: 0 }}>
-                Вставьте строку лога и нажмите «Проверить». В ответе должны появиться IP и действие —
+                Вставьте строку лога и нажмите «Проверить». В ответе должны появиться IP и действие:
                 тогда правило можно сохранять.
               </p>
               <label>

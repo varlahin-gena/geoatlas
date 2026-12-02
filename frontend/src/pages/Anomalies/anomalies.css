@@ -1,3 +1,4 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .anomaly-summary-row {
   display: flex;
   flex-wrap: wrap;
@@ -829,6 +830,7 @@
   font-size: 12px;
   text-align: left;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -925,7 +927,7 @@ a.anomaly-more-item {
   justify-content: center;
   padding: clamp(24px, 8vh, 64px) 16px;
   overflow: auto;
-  background: color-mix(in srgb, var(--bg) 35%, rgba(0, 0, 0, 0.55));
+  background: color-mix(in srgb, var(--bg) 35%, var(--scrim-strong));
   backdrop-filter: blur(6px);
 }
 

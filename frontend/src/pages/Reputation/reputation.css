@@ -1,3 +1,4 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .reputation-interval {
   display: flex;
   flex-wrap: wrap;
@@ -75,7 +76,7 @@
 
 .reputation-add-modal {
   max-width: 440px;
-  width: min(440px, calc(100vw - 32px));
+  width: min(440px, calc(100% - 32px));
 }
 
 .reputation-add-lead {
@@ -201,8 +202,8 @@
 }
 
 .reputation-table .btn.sm.danger.ghost:hover {
-  background: rgba(248, 81, 73, 0.12);
-  border-color: rgba(248, 81, 73, 0.35);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
   color: var(--red);
 }
 

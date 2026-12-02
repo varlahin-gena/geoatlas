@@ -149,7 +149,7 @@ export function SystemPipelineTab({
                     <td>
                       {fmtNumber(c.dropped_total)} / {fmtNumber(c.auth_rejected_total)}
                     </td>
-                    <td>{c.last_event_at ? fmtDate(c.last_event_at) : '—'}</td>
+                    <td>{c.last_event_at ? fmtDate(c.last_event_at) : 'н/д'}</td>
                   </tr>
                 ))}
               </tbody>

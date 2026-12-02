@@ -110,7 +110,7 @@ export function UserMenu() {
         }}
       >
         <span className="ga-user-name">{displayName}</span>
-        <svg className="ga-user-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg className="ga-user-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
@@ -210,7 +210,7 @@ export function UserMenu() {
 
 export function SystemHealthPill() {
   const { isAdmin } = useAuth();
-  const [text, setText] = useState('— загрузка —');
+  const [text, setText] = useState('загрузка…');
   const [level, setLevel] = useState<'ok' | 'warn' | 'bad' | null>(null);
   const [title, setTitle] = useState('Состояние системы');
 

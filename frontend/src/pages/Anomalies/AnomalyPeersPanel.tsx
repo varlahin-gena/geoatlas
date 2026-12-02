@@ -103,8 +103,8 @@ export function AnomalyPeersPanel({
                 <tr key={`${line.src}-${line.dst}-${line.dst_port ?? 0}-${i}`}>
                   <td className="mono">{line.src}</td>
                   <td className="mono">{line.dst}</td>
-                  <td className="mono">{line.dst_port ?? '—'}</td>
-                  <td>{line.last_action || line.status || '—'}</td>
+                  <td className="mono">{line.dst_port ?? 'н/д'}</td>
+                  <td>{line.last_action || line.status || 'н/д'}</td>
                   <td>{fmtNumber(line.count || 0)}</td>
                 </tr>
               ))}

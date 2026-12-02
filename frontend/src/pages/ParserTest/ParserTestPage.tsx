@@ -219,7 +219,7 @@ export default function ParserTestPage() {
           <h2>Результат</h2>
           {!result ? (
             <div className="parser-test-empty">
-              <p>Нет результатов — вставьте лог или выберите пример.</p>
+              <p>Нет результатов: вставьте лог или выберите пример.</p>
               {firstPreset ? (
                 <button type="button" className="btn" onClick={() => applyPreset(firstPreset)}>
                   Пример: {firstPreset}

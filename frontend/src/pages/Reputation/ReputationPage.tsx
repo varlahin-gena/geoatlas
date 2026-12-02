@@ -64,7 +64,7 @@ function useDialogA11y<T extends HTMLElement>(open: boolean, onDismiss: () => vo
 
 function UrlCell({ url }: { url: string }) {
   const short = shortReputationUrl(url);
-  if (!url) return <span>—</span>;
+  if (!url) return <span>н/д</span>;
   const safe = /^https?:\/\//i.test(url);
   if (safe) {
     return (
@@ -179,7 +179,8 @@ function AddFeedModal({
       >
         <h3 id={titleId}>Добавить фид</h3>
         <p className="hint reputation-add-lead">
-          URL подтянется по расписанию или кнопкой «Скачать фиды сейчас». CSV можно загрузить сразу.
+          Адрес подтянется по расписанию или кнопкой «Скачать фиды сейчас». Таблицу можно загрузить
+          сразу.
         </p>
         <form className="reputation-add-form" onSubmit={onSubmit}>
           <div className="field">
@@ -413,7 +414,7 @@ export default function ReputationPage() {
   }
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Репутация IP';
+    document.title = 'ГеоАтлас: Репутация IP';
     if (!reputationEnabled) {
       navigate('/', { replace: true });
       return;
@@ -474,7 +475,7 @@ export default function ReputationPage() {
           }
           const c = Number(counts[n]) || 0;
           total += c;
-          return `${n} — ${fmtNumber(c)}`;
+          return `${n}: ${fmtNumber(c)}`;
         });
         lines.push(`Обновлено ${updated.length} (диапазонов: ${fmtNumber(total)})`);
         lines.push(perFeed.join('\n'));
@@ -488,7 +489,7 @@ export default function ReputationPage() {
         lines.push(`Ошибок: ${failNames.length}`);
         lines.push(
           failNames
-            .map((n) => `${n} — ${errMap[n] ? String(errMap[n]) : 'неизвестная ошибка'}`)
+            .map((n) => `${n}: ${errMap[n] ? String(errMap[n]) : 'неизвестная ошибка'}`)
             .join('\n'),
         );
       }
@@ -547,7 +548,7 @@ export default function ReputationPage() {
     <AdminLayout title="Репутация IP">
       <div className="page-content-inner">
         <p className="page-lead">
-          Подключите списки вредоносных IP — они обновляются по расписанию и участвуют в проверке
+          Подключите списки вредоносных IP: они обновляются по расписанию и участвуют в проверке
           репутации на карте и в аномалиях.
         </p>
         <div className="page-actions">
@@ -596,7 +597,7 @@ export default function ReputationPage() {
             {intervalBusy ? 'Сохранение…' : 'Сохранить'}
           </button>
           <p className="hint reputation-interval-hint">
-            По умолчанию 6 часов. Диапазон 1–168. Применяется сразу, без рестарта.
+            По умолчанию 6 часов. Диапазон 1…168. Применяется сразу, без рестарта.
           </p>
         </div>
 
@@ -607,19 +608,19 @@ export default function ReputationPage() {
                 {fmtNumber(activeRows.length)}{' '}
                 {activeRows.length === 1 ? 'список' : activeRows.length < 5 ? 'списка' : 'списков'}
               </span>
-              <span>· {fmtNumber(totalRanges)} диапазонов</span>
+              <span>{fmtNumber(totalRanges)} диапазонов</span>
               {errorCount ? (
                 <span className="hint" style={{ color: 'var(--red)' }}>
-                  · с ошибкой: {errorCount}
+                  с ошибкой: {errorCount}
                 </span>
               ) : null}
               {lastRefreshAt ? (
-                <span className="hint">· скачано {fmtDate(lastRefreshAt)}</span>
+                <span className="hint">скачано {fmtDate(lastRefreshAt)}</span>
               ) : null}
             </>
           ) : (
             <span className="hint">
-              Списки ещё не загружены — добавьте фид, выберите пресет из каталога или загрузите CSV.
+              Списки ещё не загружены: добавьте фид, выберите пресет из каталога или загрузите CSV.
             </span>
           )}
         </p>
@@ -699,7 +700,7 @@ export default function ReputationPage() {
                       <td>{fmtDate(r.updated_at)}</td>
                       {showErrorCol ? (
                         <td className="rep-error" title={r.last_error || undefined}>
-                          {r.last_error || '—'}
+                          {r.last_error || 'н/д'}
                         </td>
                       ) : null}
                       <td className="actions">
@@ -760,7 +761,7 @@ export default function ReputationPage() {
                       <EmptyState
                         compact
                         title="Все пресеты уже подключены"
-                        description="Активные фиды покрывают весь каталог — остаётся скачать списки или добавить свой URL."
+                        description="Активные фиды покрывают весь каталог: остаётся скачать списки или добавить свой URL."
                       />
                     </td>
                   </tr>

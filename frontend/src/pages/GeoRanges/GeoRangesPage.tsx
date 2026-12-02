@@ -576,7 +576,7 @@ export default function GeoRangesPage() {
                 <b>
                   {entSearch.trim() || entIP.trim()
                     ? fmtNumber(entShown || entHits.length)
-                    : '—'}
+                    : 'н/д'}
                 </b>
               </div>
               {entFiltered > entShown && (entSearch.trim() || entIP.trim()) ? (
@@ -988,7 +988,7 @@ export default function GeoRangesPage() {
           >
             <h3 id="geo-edit-title">Изменить диапазон GeoIP</h3>
             <p className="hint" style={{ marginTop: 0 }}>
-              Поля соответствуют шаблону CSV SIEM KUMA.
+              Поля соответствуют шаблону выгрузки SIEM Kuma.
             </p>
             {(
               [

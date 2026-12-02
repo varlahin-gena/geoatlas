@@ -97,7 +97,7 @@ export function SaveHuntModal({ mapState, onClose }: Props) {
         onSubmit={(e) => void onSubmit(e)}
       >
         <h3 id={titleId}>Сохранить охоту</h3>
-        <p className="save-hunt-lead">Текущий вид карты — период, группировка и фильтры.</p>
+        <p className="save-hunt-lead">Текущий вид карты: период, группировка и фильтры.</p>
 
         <div className="field">
           <label htmlFor="save-hunt-name">Название</label>

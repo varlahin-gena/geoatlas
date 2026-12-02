@@ -1,7 +1,14 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
+/* Hallmark · waive 38iii · system tab name · topbar carries the active monitor tab beside the page title */
+/* Hallmark · answered F7 · operator console keeps one chrome: fields 4px panel, buttons 8px panel-2, segmented tracks match */
 /* Общий каркас UI: topbar, кнопки, таблицы, toasts, формы. */
 
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow-x: clip;
+}
 body {
   font-family: var(--font-sans);
   background: var(--bg);
@@ -16,7 +23,7 @@ body {
   z-index: var(--z-skip);
   padding: 8px 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
   text-decoration: none;
   border-radius: 0 0 6px 0;
@@ -63,7 +70,6 @@ body.page-admin .app {
   height: 100%;
   max-height: 100%;
   overflow: hidden;
-  transition: grid-template-columns var(--duration-fast) var(--ease-out);
 }
 body.page-admin .app.sidebar-collapsed {
   grid-template-columns: var(--sidebar-w-closed, 60px) 1fr;
@@ -93,7 +99,7 @@ body.page-admin .admin-main {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
 }
@@ -197,7 +203,7 @@ body.page-admin .admin-main {
 .side-btn-badge.is-danger {
   /* Filled chip: red-on-tint never reaches 4.5:1; white on --red does (~5.4:1). */
   background: var(--red);
-  color: #ffffff;
+  color: var(--on-red);
   border: 1px solid var(--red);
 }
 .side-btn-badge.is-muted {
@@ -333,8 +339,8 @@ body.page-admin .topbar .title {
   max-width: min(42vw, 28rem);
 }
 body.page-admin .topbar .title .sub {
-  color: var(--text-muted);
-  font-weight: 400;
+  color: inherit;
+  font-weight: inherit;
   font-size: 13px;
   margin-left: 8px;
 }
@@ -373,7 +379,7 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
   padding: 0 10px;
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-dim);
@@ -404,7 +410,7 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
 .page-content {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: 20px 24px;
@@ -415,7 +421,7 @@ body.page-admin .admin-main > .page-content,
 body.page-admin .admin-main > .content {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -466,7 +472,14 @@ body.page-admin .admin-main > .content {
 .field label { font-size: 11px; color: var(--text-dim); }
 .field-hint { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 .field input,
-.field select,
+.field select {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+}
 .ctrl,
 select.ctrl,
 select.limit {
@@ -502,7 +515,7 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
   background: var(--panel-2);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 7px 14px;
   cursor: pointer;
   font-size: 13px;
@@ -524,23 +537,23 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
 }
 .btn.danger,
 .btn-danger {
-  background: rgba(248, 81, 73, 0.12);
+  background: var(--danger-bg);
   color: var(--red);
-  border-color: rgba(248, 81, 73, 0.4);
+  border-color: var(--danger-border-strong);
 }
 .btn.danger:hover:not(:disabled),
 .btn-danger:hover:not(:disabled) {
-  background: rgba(248, 81, 73, 0.2);
+  background: var(--danger-bg-hover);
 }
 .btn.status-on {
   background: var(--green);
   border-color: var(--green);
-  color: #0d1117;
+  color: var(--on-green);
   font-weight: 600;
 }
 .btn.status-on:hover:not(:disabled) {
   filter: brightness(1.08);
-  color: #0d1117;
+  color: var(--on-green);
 }
 .btn.status-idle {
   background: var(--panel-3);
@@ -555,12 +568,12 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
 .btn.status-off {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--on-red);
   font-weight: 600;
 }
 .btn.status-off:hover:not(:disabled) {
   filter: brightness(1.08);
-  color: #fff;
+  color: var(--on-red);
 }
 .btn-secondary {
   background: var(--panel-2);
@@ -595,10 +608,10 @@ td.actions {
 body.page-admin .search-box { position: relative; flex: 1; max-width: 360px; }
 body.page-admin .search-box input {
   width: 100%;
-  background: var(--panel-2);
+  background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 7px 12px 7px 32px;
   font-size: 13px;
   outline: none;
@@ -650,8 +663,8 @@ tbody tr:hover { background: var(--panel-2); }
   background: var(--panel-3);
   color: var(--text-dim);
 }
-.badge.admin { background: rgba(88, 166, 255, 0.15); color: var(--accent); }
-.badge.reset { background: rgba(210, 153, 34, 0.15); color: var(--orange); }
+.badge.admin { background: var(--accent-bg); color: var(--accent); }
+.badge.reset { background: var(--warn-bg); color: var(--orange); }
 
 .summary {
   display: grid;
@@ -689,12 +702,11 @@ tbody tr:hover { background: var(--panel-2); }
   position: relative;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
   color: var(--text);
   padding: 10px 36px 10px 14px;
   border-radius: 6px;
   box-shadow: var(--shadow);
-  max-width: min(420px, calc(100vw - 32px));
+  max-width: min(420px, calc(100% - 32px));
   max-height: min(40vh, 320px);
   overflow-y: auto;
   font-size: 12px;
@@ -716,7 +728,7 @@ tbody tr:hover { background: var(--panel-2); }
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--muted, #8b95a8);
+  color: var(--muted);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
@@ -726,12 +738,12 @@ tbody tr:hover { background: var(--panel-2); }
 }
 .toast-close:hover {
   color: var(--text);
-  background: rgba(128, 128, 128, 0.18);
+  background: var(--neutral-hover);
 }
-.toast.success { border-left-color: var(--green); }
-.toast.error { border-left-color: var(--red); color: var(--red); }
-.toast.info { border-left-color: var(--accent); }
-.toast.warn { border-left-color: var(--orange); }
+.toast.success { border-color: var(--green); }
+.toast.error { border-color: var(--red); color: var(--red); }
+.toast.info { border-color: var(--accent); }
+.toast.warn { border-color: var(--orange); }
 
 .data-section-nav {
   display: flex;
@@ -779,7 +791,7 @@ tbody tr:hover { background: var(--panel-2); }
   display: none;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--scrim-strong);
   z-index: var(--z-modal);
   place-items: center;
   padding: 16px;

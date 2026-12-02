@@ -1,3 +1,4 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .connectors-summary {
   display: flex;
   flex-wrap: wrap;
@@ -218,7 +219,7 @@
 }
 
 .connectors-more-item.is-danger:hover:not(:disabled) {
-  background: rgba(248, 81, 73, 0.12);
+  background: var(--danger-bg);
 }
 
 .connectors-more-item:disabled {

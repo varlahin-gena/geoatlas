@@ -1,3 +1,4 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .parsers-lead {
   margin: 0 0 1rem;
   max-width: 52rem;
@@ -100,15 +101,15 @@
   font-size: 0.75rem;
   padding: 0.1rem 0.45rem;
   border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--muted, #888) 25%, transparent);
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
 }
 
 .parsers-badge.is-builtin {
-  background: color-mix(in srgb, var(--accent, #3b82f6) 20%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .parsers-badge.is-seed {
-  background: color-mix(in srgb, var(--ok, #16a34a) 18%, transparent);
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
 }
 
 .parsers-form-grid {

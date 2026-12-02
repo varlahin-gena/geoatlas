@@ -1,3 +1,4 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .geo-missing-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

@@ -33,13 +33,13 @@ function formatBackupState(state?: string): string {
     case 'error':
       return 'ошибка';
     default:
-      return state || '—';
+      return state || 'н/д';
   }
 }
 
 function formatBackupMessage(message?: string): string {
   const m = (message || '').trim();
-  if (!m) return '—';
+  if (!m) return 'н/д';
   const map: Record<string, string> = {
     'not started': 'ещё не запускался',
     starting: 'запуск…',
@@ -60,7 +60,7 @@ function formatDRStatus(status?: string): string {
     case 'running':
       return 'выполняется';
     default:
-      return status || '—';
+      return status || 'н/д';
   }
 }
 
@@ -193,7 +193,7 @@ export function SystemBackupTab() {
     if (
       !confirm(
         `Подключить «${b.name}» для просмотра на карте?\n\n` +
-          `Копия откроется отдельно от живых данных — приём логов не затронется. ` +
+          `Копия откроется отдельно от живых данных: приём логов не затронется. ` +
           `На карте выберите источник «Резервная копия».`,
       )
     ) {
@@ -319,8 +319,9 @@ export function SystemBackupTab() {
             <div className="kv-row">
               <span className="k">Политика</span>
               <span className="v">
-                хранить {fmtNumber(cat.keep)} · сводки карты {cat.include_edges ? 'да' : 'нет'} ·
-                учётные данные {cat.include_auth ? 'да' : 'нет'}
+                хранить {fmtNumber(cat.keep)}, сводки карты{' '}
+                {cat.include_edges ? 'да' : 'нет'}, учётные данные{' '}
+                {cat.include_auth ? 'да' : 'нет'}
               </span>
             </div>
             <div className="kv-row">
@@ -348,7 +349,7 @@ export function SystemBackupTab() {
               <span className="v">
                 {scheduleActive && cat.next_run_at
                   ? fmtDate(cat.next_run_at, savedSched.timezone)
-                  : '—'}
+                  : 'н/д'}
               </span>
             </div>
           </div>
@@ -391,11 +392,11 @@ export function SystemBackupTab() {
           </span>
         </div>
         <p className="hint">
-          Ежедневный автобэкап в выбранном поясе — в нём же «Следующий авто» и «Последний авто».
+          Ежедневный автобэкап в выбранном поясе: в нём же «Следующий авто» и «Последний авто».
         </p>
         <p className="hint" style={{ marginTop: 8 }}>
           {dirty ? (
-            <>Есть несохранённые правки — нажмите «Сохранить», чтобы применить.</>
+            <>Есть несохранённые правки: нажмите «Сохранить», чтобы применить.</>
           ) : savedSched.updated_at ? (
             <>
               Применено: {fmtDate(savedSched.updated_at, savedSched.timezone)}
@@ -404,7 +405,7 @@ export function SystemBackupTab() {
                 : ' · автобэкап выключен'}
             </>
           ) : (
-            <>Из UI ещё не сохраняли — действуют настройки сервера по умолчанию.</>
+            <>Из UI ещё не сохраняли: действуют настройки сервера по умолчанию.</>
           )}
         </p>
         <div className="kv-grid cols-2" style={{ marginTop: 12 }}>
@@ -531,7 +532,7 @@ export function SystemBackupTab() {
             <span className="v">
               {sched.last_run_at
                 ? fmtDate(sched.last_run_at, savedSched.timezone || sched.timezone)
-                : '—'}
+                : 'н/д'}
               {sched.last_run_date ? ` (${sched.last_run_date})` : ''}
             </span>
           </div>
@@ -564,8 +565,8 @@ export function SystemBackupTab() {
       <section className="card card-compact">
         <h3 className="card-title">Список бэкапов</h3>
         <p className="hint">
-          Время — в поясе расписания (<code>{savedSched.timezone || sched.timezone || 'UTC'}</code>).
-          «Учётные данные» — пользователи и сессии, не логи трафика.
+          Время в поясе расписания (<code>{savedSched.timezone || sched.timezone || 'UTC'}</code>).
+          «Учётные данные»: пользователи и сессии, не логи трафика.
         </p>
         {backups.length === 0 ? (
           <EmptyState
@@ -602,7 +603,7 @@ export function SystemBackupTab() {
                       ? 'вручную'
                       : b.source === 'schedule'
                         ? 'по расписанию'
-                        : '—';
+                        : 'н/д';
                   return (
                     <tr key={b.name}>
                       <td>
@@ -611,12 +612,12 @@ export function SystemBackupTab() {
                       <td>
                         {b.created_at
                           ? fmtDate(b.created_at, savedSched.timezone || sched.timezone)
-                          : '—'}
+                          : 'н/д'}
                       </td>
                       <td>{sourceLabel}</td>
                       <td>{fmtBytes(b.size_bytes || 0)}</td>
                       <td>{b.has_auth ? 'да' : 'нет'}</td>
-                      <td>{b.attached ? 'подключён' : '—'}</td>
+                      <td>{b.attached ? 'подключён' : 'н/д'}</td>
                       <td>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                           {b.attached ? (
@@ -698,7 +699,7 @@ export function SystemBackupTab() {
                     <td>{fmtDate(item.timestamp, savedSched.timezone || sched.timezone)}</td>
                     <td>{item.actor || 'система'}</td>
                     <td title={item.action || undefined}>{auditActionLabel(item.action)}</td>
-                    <td>{item.target || '—'}</td>
+                    <td>{item.target || 'н/д'}</td>
                     <td>{formatDRStatus(item.status)}</td>
                     <td>{formatDRMessage(item)}</td>
                   </tr>

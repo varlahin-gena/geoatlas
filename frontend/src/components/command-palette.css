@@ -1,3 +1,4 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .ga-cmd-overlay {
   position: fixed;
   inset: 0;
@@ -91,6 +92,9 @@
   padding: 8px 12px;
   font-size: 11px;
   color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
 }
 
 .ga-cmd-hint span {

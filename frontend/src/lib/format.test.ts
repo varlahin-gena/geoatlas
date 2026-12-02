@@ -12,14 +12,14 @@ describe('fmtBytes', () => {
 
 describe('fmtDate', () => {
   it('hides Go zero / pre-epoch timestamps', () => {
-    expect(fmtDate('0001-01-01T00:00:00Z')).toBe('—');
-    expect(fmtDate(null)).toBe('—');
-    expect(fmtDate('')).toBe('—');
+    expect(fmtDate('0001-01-01T00:00:00Z')).toBe('н/д');
+    expect(fmtDate(null)).toBe('н/д');
+    expect(fmtDate('')).toBe('н/д');
   });
 
   it('formats real dates', () => {
     const got = fmtDate('2026-09-08T10:00:00Z');
-    expect(got).not.toBe('—');
+    expect(got).not.toBe('н/д');
     expect(got).toMatch(/2026/);
   });
 });

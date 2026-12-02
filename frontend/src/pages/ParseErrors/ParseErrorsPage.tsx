@@ -90,7 +90,7 @@ function RawCell({ raw }: { raw?: string }) {
   const [open, setOpen] = useState(false);
   const full = (raw || '').trim();
   const preview = shortParseErrorRaw(full);
-  if (!full) return <span>—</span>;
+  if (!full) return <span>н/д</span>;
   const needsToggle = full.replace(/\s+/g, ' ').trim().length > 72;
 
   return (
@@ -374,7 +374,7 @@ export default function ParseErrorsPage() {
                       />
                     </td>
                     <td className="pe-time">{fmtDate(r.timestamp)}</td>
-                    {showVendor ? <td>{r.vendor || '—'}</td> : null}
+                    {showVendor ? <td>{r.vendor || 'н/д'}</td> : null}
                     <td className="pe-reason-cell">
                       <ReasonCell reason={r.reason} />
                     </td>

@@ -24,7 +24,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 function truncUA(ua?: string): string {
   const s = (ua || '').trim();
-  if (!s) return '—';
+  if (!s) return 'н/д';
   return s.length > 48 ? `${s.slice(0, 45)}…` : s;
 }
 
@@ -33,11 +33,11 @@ function roleLabel(role: string): string {
 }
 
 function roleLine(byRole?: Record<string, number>): string {
-  if (!byRole) return '—';
+  if (!byRole) return 'н/д';
   const parts = Object.entries(byRole)
     .filter(([, n]) => n > 0)
     .map(([role, n]) => `${roleLabel(role)}: ${n}`);
-  return parts.length ? parts.join(' · ') : '—';
+  return parts.length ? parts.join(' · ') : 'н/д';
 }
 
 function resultClass(result?: string): string {
@@ -52,7 +52,7 @@ function resultLabel(result?: string): string {
   if (r === 'succeeded' || r === 'success' || r === 'ok') return 'Успех';
   if (r === 'failed' || r === 'error') return 'Ошибка';
   if (r === 'denied') return 'Отклонён';
-  return result || '—';
+  return result || 'н/д';
 }
 
 export function SystemSecurityTab() {
@@ -186,7 +186,7 @@ export function SystemSecurityTab() {
                     <td className="num">{fmtNumber(f.count)}</td>
                     <td>{fmtDate(f.first_at)}</td>
                     <td>{fmtDate(f.last_at)}</td>
-                    <td>{f.locked_until ? fmtDate(f.locked_until) : '—'}</td>
+                    <td>{f.locked_until ? fmtDate(f.locked_until) : 'н/д'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -279,7 +279,7 @@ export function SystemSecurityTab() {
                         <span className="cell-secondary">{roleLabel(s.role)}</span>
                       </div>
                     </td>
-                    <td className="mono">{s.ip || '—'}</td>
+                    <td className="mono">{s.ip || 'н/д'}</td>
                     <td className="ua" title={s.user_agent || ''}>
                       {truncUA(s.user_agent)}
                     </td>
@@ -338,14 +338,14 @@ export function SystemSecurityTab() {
                 {recent.map((item, idx) => (
                   <tr key={`${item.timestamp || 't'}-${item.action || 'a'}-${idx}`}>
                     <td>{fmtDate(item.timestamp)}</td>
-                    <td>{item.actor || '—'}</td>
+                    <td>{item.actor || 'н/д'}</td>
                     <td title={item.action}>{auditActionLabel(item.action)}</td>
                     <td>
                       <span className={`result-chip ${resultClass(item.result)}`}>
                         {resultLabel(item.result)}
                       </span>
                     </td>
-                    <td className="mono">{item.ip || '—'}</td>
+                    <td className="mono">{item.ip || 'н/д'}</td>
                     <td className="details">{formatAuditRow(item)}</td>
                   </tr>
                 ))}

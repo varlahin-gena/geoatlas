@@ -42,5 +42,5 @@ export function connectorProtocolsLabel(raw?: string): string {
   if (key === 'both') return 'UDP+TCP';
   if (key === 'udp') return 'UDP';
   if (key === 'tcp') return 'TCP';
-  return raw?.trim() || '—';
+  return raw?.trim() || 'н/д';
 }

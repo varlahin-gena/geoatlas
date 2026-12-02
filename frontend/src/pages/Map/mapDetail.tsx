@@ -76,13 +76,13 @@ function DetailSparkline({ detail }: { detail: DetailState }) {
         <svg viewBox={`0 0 ${poly.w} ${poly.h}`} preserveAspectRatio="none" aria-hidden="true">
           <polyline
             fill="none"
-            stroke="var(--green, #3fb950)"
+            stroke="var(--green)"
             strokeWidth="1.5"
             points={poly.allowed}
           />
           <polyline
             fill="none"
-            stroke="var(--red, #f85149)"
+            stroke="var(--red)"
             strokeWidth="1.5"
             points={poly.blocked}
           />
@@ -109,24 +109,24 @@ export function MapDetailPanel({
   detail: DetailState | null;
   onClose: () => void;
 }) {
-  const open = !!detail;
   useEffect(() => {
-    if (!open) return;
+    if (!detail) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [detail, onClose]);
+
+  if (!detail) return null;
 
   return (
     <aside
-      className={`detail-panel${open ? ' open' : ''}`}
+      className="detail-panel open"
       aria-label="Детали связи"
-      aria-hidden={!open}
     >
       <div className="detail-header">
-        <h3>{detail?.title || 'Детали'}</h3>
+        <h3>{detail.title || 'Детали'}</h3>
         <button
           className="close-btn"
           type="button"
@@ -136,7 +136,7 @@ export function MapDetailPanel({
           ✕
         </button>
       </div>
-      {detail?.actions?.length ? (
+      {detail.actions?.length ? (
         <div className="detail-actions">
           {detail.actions.map((a) => (
             <button
@@ -151,7 +151,7 @@ export function MapDetailPanel({
         </div>
       ) : null}
       <div className="detail-body">
-        {detail?.hero ? (
+        {detail.hero ? (
           <div className="detail-hero">
             {detail.hero.statusLabel ? (
               <div
@@ -174,8 +174,8 @@ export function MapDetailPanel({
             ) : null}
           </div>
         ) : null}
-        {detail ? <DetailSparkline detail={detail} /> : null}
-        {detail?.sections.map((sec, si) => (
+        <DetailSparkline detail={detail} />
+        {detail.sections.map((sec, si) => (
           <div key={`${sec.title || 'sec'}-${si}`}>
             {sec.title ? <div className="detail-section-title">{sec.title}</div> : null}
             {sec.rows

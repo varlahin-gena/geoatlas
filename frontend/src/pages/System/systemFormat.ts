@@ -39,7 +39,7 @@ export function fmtBytesAxisTicks(splits: number[]): string[] {
 }
 
 export function fmtLag(sec: unknown): string {
-  if (sec == null || sec === '') return '—';
+  if (sec == null || sec === '') return 'н/д';
   const s = num(sec);
   if (s < 1) return '<1 с';
   if (s < 60) return `${Math.round(s)} с`;
@@ -155,7 +155,7 @@ export function dropsTone(admPerSec: number, bufPerSec: number): 'ok' | 'warn' |
 }
 
 export function fmtDropAt(iso: unknown): string {
-  if (iso == null || iso === '') return '—';
+  if (iso == null || iso === '') return 'н/д';
   const s = String(iso);
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return s;
@@ -183,7 +183,7 @@ const EDGES_MESSAGE_HINT: Record<string, string> = {
 
 /** Badge for Overview: human status, not raw state/phase tokens. */
 export function edgesAggBadge(edges?: EdgesAgg): string {
-  if (!edges) return '—';
+  if (!edges) return 'н/д';
   const state = edges.state || 'idle';
   const stateLabel = EDGES_STATE_LABEL[state] || state;
   const phase = edges.phase || '';
@@ -193,14 +193,14 @@ export function edgesAggBadge(edges?: EdgesAgg): string {
 }
 
 export function edgesMapSourceLabel(source?: string): string {
-  if (!source) return '—';
+  if (!source) return 'н/д';
   if (source === 'edges_daily') return 'суточные сводки';
   if (source === 'traffic_logs') return 'подробные логи';
   return source;
 }
 
 export function edgesAggMessageLabel(message?: string): string {
-  if (!message) return '—';
+  if (!message) return 'н/д';
   return EDGES_MESSAGE_HINT[message] || message;
 }
 

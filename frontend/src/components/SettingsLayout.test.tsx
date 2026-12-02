@@ -28,7 +28,7 @@ describe('SettingsLayout', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('Пользователи')).toBeTruthy();
-    expect(screen.queryByText('Настройки · Пользователи')).toBeNull();
+    expect(screen.queryByText('Настройки: Пользователи')).toBeNull();
     expect(screen.queryByLabelText('Разделы настроек')).toBeNull();
     expect(screen.getByText('тело')).toBeTruthy();
   });
@@ -41,7 +41,7 @@ describe('SettingsLayout', () => {
         </SettingsLayout>
       </MemoryRouter>,
     );
-    expect(screen.getByText('Настройки · Парсеры')).toBeTruthy();
+    expect(screen.getByText('Настройки: Парсеры')).toBeTruthy();
   });
 
   it('renders topbar actions when provided', () => {

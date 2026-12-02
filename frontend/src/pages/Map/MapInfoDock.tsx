@@ -26,7 +26,7 @@ function MapLegend({ monoArcs, repColorArcs }: { monoArcs: boolean; repColorArcs
         </>
       )}
       <div className="legend-row" style={{ marginTop: 6, color: 'var(--text-muted)', fontSize: 11 }}>
-        Толщина линии / размер точки — кол-во событий
+        Толщина линии / размер точки: кол-во событий
       </div>
     </div>
   );

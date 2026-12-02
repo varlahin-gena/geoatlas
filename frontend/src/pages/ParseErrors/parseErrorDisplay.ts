@@ -1,7 +1,7 @@
 /** Short human label for parse-error reason; full text stays available via title. */
 export function parseErrorReasonLabel(raw?: string): string {
   const text = (raw || '').trim();
-  if (!text) return '—';
+  if (!text) return 'н/д';
 
   const lower = text.toLowerCase();
   const parsers = /парсером\(ами\)\s*\[([^\]]+)\]/i.exec(text);
@@ -23,7 +23,7 @@ export function parseErrorReasonLabel(raw?: string): string {
 /** One-line preview of a raw syslog line for table cells. */
 export function shortParseErrorRaw(raw?: string, max = 72): string {
   const text = (raw || '').replace(/\s+/g, ' ').trim();
-  if (!text) return '—';
+  if (!text) return 'н/д';
   if (text.length <= max) return text;
   return `${text.slice(0, max - 1)}…`;
 }

@@ -36,7 +36,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
 };
 
 export function auditActionLabel(action?: string): string {
-  if (!action) return '—';
+  if (!action) return 'н/д';
   return AUDIT_ACTION_LABELS[action] || action;
 }
 
@@ -47,7 +47,7 @@ function pad2(n: number): string {
 function formatBool(v: unknown, on = 'вкл', off = 'выкл'): string {
   if (v === true) return on;
   if (v === false) return off;
-  return String(v ?? '—');
+  return String(v ?? 'н/д');
 }
 
 function formatScheduleChangeDetails(d: Record<string, unknown>): string {
@@ -74,7 +74,7 @@ function formatScheduleChangeDetails(d: Record<string, unknown>): string {
   if (typeof d.include_auth === 'boolean') {
     parts.push(`auth: ${formatBool(d.include_auth)}`);
   }
-  return parts.length ? parts.join('; ') : '—';
+  return parts.length ? parts.join('; ') : 'н/д';
 }
 
 const DETAIL_KEY_LABELS: Record<string, string> = {
@@ -102,12 +102,12 @@ const DETAIL_VALUE_LABELS: Record<string, string> = {
 
 function formatDetailValue(v: unknown): string {
   if (typeof v === 'boolean') return formatBool(v);
-  const s = String(v ?? '—');
+  const s = String(v ?? 'н/д');
   return DETAIL_VALUE_LABELS[s] || s;
 }
 
 function formatAuditDetails(action?: string, details?: Record<string, unknown>): string {
-  if (!details || !Object.keys(details).length) return '—';
+  if (!details || !Object.keys(details).length) return 'н/д';
   if (details.error) return String(details.error);
 
   if (action === 'backup.schedule.update') {
@@ -129,9 +129,9 @@ function formatAuditDetails(action?: string, details?: Record<string, unknown>):
 export function formatDRMessage(item: DREvent): string {
   if (item.action === 'backup.schedule.update' && item.meta) {
     const details = formatScheduleChangeDetails(item.meta);
-    if (details !== '—') return details;
+    if (details !== 'н/д') return details;
   }
-  return item.message || '—';
+  return item.message || 'н/д';
 }
 
 export function formatAuditRow(item: AuditEvent): string {

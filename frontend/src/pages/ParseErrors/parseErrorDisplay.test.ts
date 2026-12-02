@@ -13,7 +13,7 @@ describe('parseErrorDisplay', () => {
       ),
     ).toBe('Не разобрано · generic');
     expect(parseErrorReasonLabel('формат не распознан')).toBe('Формат не распознан');
-    expect(parseErrorReasonLabel('')).toBe('—');
+    expect(parseErrorReasonLabel('')).toBe('н/д');
   });
 
   it('truncates raw lines and aggregates reason counts', () => {

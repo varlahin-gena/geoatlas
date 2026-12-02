@@ -107,7 +107,7 @@ function MapChromeShell({
 
           {showGeoEmptyBanner ? (
             <div className="geo-wizard-banner" role="status">
-              <p>База GeoIP пуста — загрузите координаты через карточку на карте.</p>
+              <p>База GeoIP пуста: загрузите координаты через карточку на карте.</p>
             </div>
           ) : null}
 

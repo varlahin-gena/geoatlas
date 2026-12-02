@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import {
   capacityHint,
@@ -43,7 +44,7 @@ export function SystemOverviewTab({
     `потоки: ${fmtNumber(stats?.backend_info?.num_goroutine)}`,
     stats?.backend_info?.heap_alloc_mb != null
       ? `память: ${Number(stats.backend_info.heap_alloc_mb).toFixed(1)} МБ`
-      : 'память: —',
+      : 'память: н/д',
     stats?.backend_info?.geo_index_mb != null
       ? `GeoIP: ${Number(stats.backend_info.geo_index_mb).toFixed(1)} МБ`
       : null,
@@ -64,7 +65,7 @@ export function SystemOverviewTab({
               {String(
                 stats?.install_profile?.profile_label ||
                   stats?.install_profile?.profile ||
-                  '—',
+                  'н/д',
               )}
             </span>
           </h3>
@@ -78,7 +79,11 @@ export function SystemOverviewTab({
             <div className="capacity-track">
               <div
                 className={`capacity-fill ${capacityTone(capPct)}`}
-                style={{ width: `${Math.min(150, Math.min(100, capPct))}%` }}
+                style={
+                  {
+                    '--capacity': String(Math.min(1.5, Math.max(0, capPct) / 100)),
+                  } as CSSProperties
+                }
               />
             </div>
             <div className="capacity-hint">{capacityHint(capPct)}</div>
@@ -119,7 +124,7 @@ export function SystemOverviewTab({
                 if (h.state_text == null) stateText = healthStateLabel(String(h.state));
               }
               return (
-                <div key={item.name} className={`health-card ${css}`}>
+                <div key={item.name} className={`health-item ${css}`}>
                   <div className="health-head">
                     <span className="health-name">{item.name}</span>
                     <span className="health-state">{stateText}</span>
@@ -142,8 +147,8 @@ export function SystemOverviewTab({
                   <span className="dot" />
                   <span className="name">{containerLabel(name)}</span>
                   <span className="metrics">
-                    CPU {c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : '—'} · память{' '}
-                    {c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : '—'}
+                    CPU {c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'} · память{' '}
+                    {c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'}
                   </span>
                 </div>
               );
@@ -175,7 +180,7 @@ export function SystemOverviewTab({
             <span className="v">
               {edges?.days_total
                 ? `${fmtNumber(edges.days_done)} / ${fmtNumber(edges.days_total)}`
-                : '—'}
+                : 'н/д'}
             </span>
           </div>
         </div>
@@ -213,7 +218,7 @@ export function SystemOverviewTab({
       </section>
 
       <div className="footer-info">
-        Обновлено: {updatedAt ? updatedAt.toLocaleString('ru-RU') : '—'}
+        Обновлено: {updatedAt ? updatedAt.toLocaleString('ru-RU') : 'н/д'}
       </div>
     </div>
   );
