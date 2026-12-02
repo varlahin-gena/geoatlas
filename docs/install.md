@@ -133,19 +133,23 @@ chmod +x start.sh stop.sh update.sh scripts/tune-resources.sh \
 Открыть порты вручную:
 
 ```bash
-# Ubuntu (UFW)
+# Ubuntu (UFW) — SSH до enable, иначе сессия оборвётся
+sudo ufw allow OpenSSH   # или: sudo ufw allow 22/tcp
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp   # если HTTPS
 sudo ufw allow 514/tcp
 sudo ufw allow 514/udp
 
 # Oracle Linux / RHEL (firewalld)
+sudo firewall-cmd --permanent --add-service=ssh
 sudo firewall-cmd --permanent --add-port=80/tcp
 sudo firewall-cmd --permanent --add-port=443/tcp   # если HTTPS
 sudo firewall-cmd --permanent --add-port=514/tcp
 sudo firewall-cmd --permanent --add-port=514/udp
 sudo firewall-cmd --reload
 ```
+
+Установщик сам открывает SSH (порт из `sshd_config` или 22) перед включением UFW / reload firewalld.
 
 ## Удаление
 

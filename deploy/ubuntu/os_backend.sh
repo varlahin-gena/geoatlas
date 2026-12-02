@@ -216,6 +216,16 @@ ga_os_configure_firewall() {
         [[ -f "${PROJECT_DIR}/certs/fullchain.pem" && -f "${PROJECT_DIR}/certs/privkey.pem" ]] && https_enabled=1
     fi
 
+    _ga_os_source_firewall_helpers || true
+    # SSH first: ufw --force enable defaults to deny incoming and would drop the session.
+    if declare -F ga_ufw_allow_ssh >/dev/null 2>&1; then
+        ga_ufw_allow_ssh
+    else
+        log "Открытие SSH 22/tcp..."
+        ufw allow OpenSSH 2>/dev/null || true
+        ufw allow 22/tcp || true
+    fi
+
     log "Открытие HTTP ${http_port}/tcp..."
     ufw allow "${http_port}/tcp" || true
     case "${https_enabled}" in
@@ -226,7 +236,6 @@ ga_os_configure_firewall() {
             ;;
     esac
     if [[ "${GA_MODULE_SYSLOG:-1}" == "1" ]]; then
-        _ga_os_source_firewall_helpers || true
         if declare -F ga_ufw_allow_syslog >/dev/null 2>&1; then
             ga_ufw_allow_syslog
         else
@@ -239,7 +248,7 @@ ga_os_configure_firewall() {
 
     if ufw status | grep -qi "Status: inactive"; then
         if [[ "${UFW_AUTO_ENABLE}" == "1" ]]; then
-            log "Включение сетевого экрана..."
+            log "Включение сетевого экрана (SSH уже разрешён)..."
             ufw --force enable || log "Не удалось включить сетевой экран автоматически."
         else
             log "Правила добавлены, сетевой экран пока выключен (UFW_AUTO_ENABLE=1 — включить)."

@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [2.8.7] — 2026-12-02
+
+Патч: установщик больше не отрезает SSH при включении UFW/firewalld.
+
+### Fixed
+- **Установка**: перед `ufw --force enable` / `firewall-cmd --reload` открывается SSH (профиль OpenSSH / service ssh и порты из `sshd_config`, иначе 22).
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.7**
+- Уже отрезанный хост: с консоли `sudo ufw allow OpenSSH && sudo ufw reload` (или `--add-service=ssh` в firewalld).
+
 ## [2.8.6] — 2026-12-02
 
 Патч: выпадающие панели карты снова нормальной ширины.
@@ -267,6 +280,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.7]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.7
 [2.8.6]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.6
 [2.8.5]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.5
 [2.8.4]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.4
