@@ -63,9 +63,9 @@ export function extractHuntPlace(map?: HuntMapState | null): string {
 
 /** Human query line without raw prefixes when possible. */
 export function huntQueryLabel(map?: HuntMapState | null): string {
-  if (!map) return '—';
+  if (!map) return 'н/д';
   const q = (map.query || '').trim();
-  if (!q) return map.country?.trim() ? `страна ${map.country.trim()}` : '—';
+  if (!q) return map.country?.trim() ? `страна ${map.country.trim()}` : 'н/д';
   const parts: string[] = [];
   for (const token of q.split(/\s+/).filter(Boolean)) {
     const m = /^([a-z_]+):(.+)$/i.exec(token);
@@ -81,7 +81,7 @@ export function huntQueryLabel(map?: HuntMapState | null): string {
     else if (key === 'country') parts.push(`страна ${val}`);
     else parts.push(`${key}:${val}`);
   }
-  return parts.join(' · ') || '—';
+  return parts.join(' · ') || 'н/д';
 }
 
 export function huntCardTitle(hunt: SavedHunt): string {

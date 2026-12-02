@@ -100,7 +100,7 @@ export function buildLineDetail(
   const dstPoint = points?.[line.dst];
   const status = line.status || '';
   const statusColor = colorByStatus[status] || '';
-  const statusLabel = statusLabelRu[status] || status || '—';
+  const statusLabel = statusLabelRu[status] || status || 'н/д';
   const repRows = [
     ...reputationDetailRows('Источник', line.src, line.src_reputation),
     ...reputationDetailRows('Назначение', line.dst, line.dst_reputation),
@@ -318,7 +318,7 @@ export function buildCountryDetailBase(
     sections.push({
       title: `Топ связей · ${topLines.length}`,
       rows: topLines.map((line) => ({
-        key: line.status || '—',
+        key: line.status || 'н/д',
         value: `${line.src_label || line.src} → ${line.dst_label || line.dst} (${fmtNumber(line.count)})`,
         color: colorByStatus[line.status || ''] || '',
         hint: 'Открыть связь',

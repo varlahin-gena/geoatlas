@@ -163,7 +163,7 @@ export default function ApiTokensPage() {
                       </td>
                       <td className="api-tokens-date">{fmtDate(t.created_at)}</td>
                       <td className="api-tokens-date">
-                        {t.expires_at ? fmtDate(t.expires_at) : '—'}
+                        {t.expires_at ? fmtDate(t.expires_at) : 'н/д'}
                       </td>
                       <td className="actions">
                         <div className="api-tokens-row-actions">

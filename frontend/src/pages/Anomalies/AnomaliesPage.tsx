@@ -87,7 +87,7 @@ function EpisodesPanel({
       ) : null}
       {episodes.map((ep) => (
         <div key={ep.episode_id || ep.anchor_ip} className="anomaly-episode-row">
-          <strong>{ep.anchor_ip || ep.episode_id?.slice(0, 8) || '—'}</strong>
+          <strong>{ep.anchor_ip || ep.episode_id?.slice(0, 8) || 'н/д'}</strong>
           <span className={`sev-${ep.max_severity}`}>{severityLabel(ep.max_severity)}</span>
           <span>{fmtNumber(ep.alert_count ?? 0)} алертов</span>
           <span className="hint">
@@ -398,14 +398,14 @@ export default function AnomaliesPage() {
         {scanPaused ? (
           <p className="hint warn-banner">
             Поиск аномалий приостановлен в{' '}
-            <Link to="/anomalies/engine">движке аномалий</Link> — журнал показывает ранее найденные
+            <Link to="/anomalies/engine">движке аномалий</Link>: журнал показывает ранее найденные
             алерты.
           </p>
         ) : null}
         {!moduleOff && !scanPaused && summary?.learning ? (
           <p className="anomaly-learning-note" role="status">
             Пока идёт привыкание, «Новая страна» не ищется. «Регулярные короткие сессии» показываются только если внешний адрес уже отмечен.
-            Параметры — в <Link to="/anomalies/engine">движке аномалий</Link>.
+            Параметры: в <Link to="/anomalies/engine">движке аномалий</Link>.
           </p>
         ) : null}
 
@@ -663,7 +663,7 @@ export default function AnomaliesPage() {
                           .join(' ')}
                         title={srcLabel || undefined}
                       >
-                        {srcLabel ? srcLabel : <span className="anomaly-empty-cell">—</span>}
+                        {srcLabel ? srcLabel : <span className="anomaly-empty-cell">н/д</span>}
                       </td>
                       <td
                         className={['anomaly-endpoint-cell', item.dst_ip ? 'mono' : undefined]
@@ -671,7 +671,7 @@ export default function AnomaliesPage() {
                           .join(' ')}
                         title={dstLabel || undefined}
                       >
-                        {dstLabel ? dstLabel : <span className="anomaly-empty-cell">—</span>}
+                        {dstLabel ? dstLabel : <span className="anomaly-empty-cell">н/д</span>}
                       </td>
                       <td>
                         {acked ? (
@@ -682,7 +682,7 @@ export default function AnomaliesPage() {
                                 : undefined
                             }
                           >
-                            {personLabel(item.assigned_to || item.ack_by) || '—'}
+                            {personLabel(item.assigned_to || item.ack_by) || 'н/д'}
                           </span>
                         ) : (
                           <select

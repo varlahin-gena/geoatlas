@@ -192,11 +192,11 @@ export default function TlsPage() {
                 </dd>
               </div>
               <div>
-                <dt>Порт HTTPS</dt>
+                <dt>Порт https</dt>
                 <dd>{status?.https_port || '443'}</dd>
               </div>
               <div>
-                <dt>Редирект HTTP→HTTPS</dt>
+                <dt>Редирект http на https</dt>
                 <dd>{status?.http_redirect === '0' ? 'выкл' : 'вкл'}</dd>
               </div>
               <div>
@@ -240,7 +240,7 @@ export default function TlsPage() {
               <div>
                 <span className="hint">Действует до</span>
                 <strong>
-                  {cert.not_after ? fmtDate(cert.not_after) : '—'}
+                  {cert.not_after ? fmtDate(cert.not_after) : 'н/д'}
                   {cert.days_left != null ? ` (${cert.days_left} дн.)` : ''}
                 </strong>
               </div>

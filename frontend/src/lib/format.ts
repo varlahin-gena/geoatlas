@@ -14,12 +14,12 @@ export function fmtBytes(bytes: unknown): string {
 
 /** ISO → локаль ru-RU. timeZone — IANA (напр. Europe/Moscow); иначе пояс браузера. */
 export function fmtDate(iso: unknown, timeZone?: string): string {
-  if (!iso) return '—';
+  if (!iso) return 'н/д';
   try {
     const d = new Date(String(iso));
     if (Number.isNaN(d.getTime())) return String(iso);
     // Go zero time / unset JSON timestamps marshal as 0001-01-01…
-    if (d.getUTCFullYear() < 1970) return '—';
+    if (d.getUTCFullYear() < 1970) return 'н/д';
     const opts: Intl.DateTimeFormatOptions = {};
     const tz = typeof timeZone === 'string' ? timeZone.trim() : '';
     if (tz) {

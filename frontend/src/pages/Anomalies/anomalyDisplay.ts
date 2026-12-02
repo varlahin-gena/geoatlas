@@ -86,7 +86,7 @@ export function severityLabel(severity?: string): string {
     case 'info':
       return 'Справка';
     default:
-      return severity || '—';
+      return severity || 'н/д';
   }
 }
 
@@ -171,7 +171,7 @@ export function formatAnomalyDescription(item: AnomalyEvent): AnomalyDescription
   const windowMin = detailNumber(detail, 'window_minutes');
 
   if (code === 'blocked_surge' || code === 'byte_surge') {
-    const subject = label || network || stripCodePrefix(item.title || '', eventCodeLabel(item)) || '—';
+    const subject = label || network || stripCodePrefix(item.title || '', eventCodeLabel(item)) || 'н/д';
     const detailLine = label && network && label !== network ? network : undefined;
     let delta: string | undefined;
     if (curr !== undefined && prev !== undefined) {
@@ -184,7 +184,7 @@ export function formatAnomalyDescription(item: AnomalyEvent): AnomalyDescription
   const subject =
     stripCodePrefix(item.title || '', eventCodeLabel(item)) ||
     item.title?.trim() ||
-    '—';
+    'н/д';
   return { subject };
 }
 
@@ -208,10 +208,10 @@ export function formatAnomalyWindow(
   start?: string | null,
   end?: string | null,
 ): { label: string; title: string } {
-  const fullStart = start ? fmtDate(start) : '—';
-  const fullEnd = end ? fmtDate(end) : '—';
+  const fullStart = start ? fmtDate(start) : 'н/д';
+  const fullEnd = end ? fmtDate(end) : 'н/д';
   const title = `${fullStart} → ${fullEnd}`;
-  if (!start && !end) return { label: '—', title: '' };
+  if (!start && !end) return { label: 'н/д', title: '' };
 
   const ds = start ? new Date(start) : null;
   const de = end ? new Date(end) : null;

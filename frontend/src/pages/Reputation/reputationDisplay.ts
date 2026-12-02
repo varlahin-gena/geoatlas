@@ -35,19 +35,19 @@ export const REPUTATION_FORMAT_OPTIONS = [
 
 export function reputationCategoryLabel(raw?: string): string {
   const key = (raw || '').trim().toLowerCase();
-  if (!key) return '—';
+  if (!key) return 'н/д';
   return CATEGORY_LABELS[key] || raw!.trim();
 }
 
 export function reputationFormatLabel(raw?: string): string {
   const key = (raw || '').trim().toLowerCase();
-  if (!key) return '—';
+  if (!key) return 'н/д';
   return FORMAT_LABELS[key] || raw!.trim();
 }
 
 export function reputationSourceLabel(raw?: string): string {
   const key = (raw || '').trim().toLowerCase();
-  if (!key) return '—';
+  if (!key) return 'н/д';
   if (key === 'url') return 'URL';
   if (key === 'upload' || key === 'file' || key === 'csv') return 'Файл';
   return raw!.trim();
@@ -56,7 +56,7 @@ export function reputationSourceLabel(raw?: string): string {
 /** Short label for table cells: host · filename, full URL via title. */
 export function shortReputationUrl(raw?: string): string {
   const url = (raw || '').trim();
-  if (!url) return '—';
+  if (!url) return 'н/д';
   try {
     const u = new URL(url);
     const parts = u.pathname.split('/').filter(Boolean);

@@ -123,6 +123,22 @@ describe('apiFetch', () => {
     } satisfies Partial<ApiError>);
   });
 
+  it('uses a readable message when body has no error field', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('{}', {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    await expect(apiFetch('/api/x')).rejects.toMatchObject({
+      status: 500,
+      message: expect.stringContaining('Ошибка сервера (500)'),
+    });
+  });
+
   it('dispatches session-expired on 401 outside /api/auth', async () => {
     const spy = vi.fn();
     window.addEventListener('ga-session-expired', spy);

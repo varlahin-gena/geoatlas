@@ -374,7 +374,7 @@ export default function GeoMissingPage() {
                     <div className="geo-missing-empty">
                       <p>Нет IP без координат за выбранный период и фильтр.</p>
                       <p className="hint">
-                        Смените период или тип — либо откройте{' '}
+                        Смените период или тип, либо откройте{' '}
                         <Link to="/geo-ranges">базу GeoIP</Link>.
                       </p>
                     </div>
@@ -407,9 +407,9 @@ export default function GeoMissingPage() {
                         {fmtNumber(r.as_src)} / {fmtNumber(r.as_dst)}
                       </td>
                       <td className="mono geo-missing-meta" title={r.sample_peer || undefined}>
-                        {r.sample_peer || '—'}
+                        {r.sample_peer || 'н/д'}
                       </td>
-                      <td className="geo-missing-meta" title={place !== '—' ? place : undefined}>
+                      <td className="geo-missing-meta" title={place !== 'н/д' ? place : undefined}>
                         {place}
                       </td>
                       <td className="actions">

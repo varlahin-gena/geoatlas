@@ -171,7 +171,7 @@ function EditConnectorModal({
           />
           {!connector.builtin && portMin > 0 ? (
             <span className="field-hint">
-              {portMin}–{portMax}
+              {portMin}…{portMax}
             </span>
           ) : null}
         </div>
@@ -253,7 +253,7 @@ export default function ConnectorsPage() {
   }, [toast, refreshLive]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Коннекторы';
+    document.title = 'ГеоАтлас: Коннекторы';
     void load();
   }, [load]);
 
@@ -277,7 +277,7 @@ export default function ConnectorsPage() {
       setName('');
       setPort('');
       setProtocols('both');
-      toast('Коннектор добавлен — примените изменения', 'success');
+      toast('Коннектор добавлен: примените изменения', 'success');
       setDirty(true);
       await load();
     } catch (err) {
@@ -296,7 +296,7 @@ export default function ConnectorsPage() {
     try {
       await updateConnector(c.id, { enabled: next });
       setDirty(true);
-      toast(next ? 'Включено — примените изменения' : 'Выключено — примените изменения', 'success');
+      toast(next ? 'Включено: примените изменения' : 'Выключено: примените изменения', 'success');
     } catch (err) {
       setEnabledLocal(c.id, c.enabled);
       toast(err instanceof Error ? err.message : 'Не удалось изменить статус', 'error');
@@ -313,7 +313,7 @@ export default function ConnectorsPage() {
       setEnabledLocal(c.id, true);
       await updateConnector(c.id, { enabled: true });
       setDirty(true);
-      toast('Перезапуск записан — примените изменения', 'success');
+      toast('Перезапуск записан: примените изменения', 'success');
       await refreshLive();
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Не удалось перезапустить', 'error');
@@ -330,7 +330,7 @@ export default function ConnectorsPage() {
     try {
       await deleteConnector(pendingDelete.id);
       setDirty(true);
-      toast('Удалено — примените изменения', 'success');
+      toast('Удалено: примените изменения', 'success');
       setPendingDelete(null);
       await load();
     } catch (err) {
@@ -359,7 +359,7 @@ export default function ConnectorsPage() {
       }
       await updateConnector(pendingEdit.id, body);
       setDirty(true);
-      toast('Сохранено — примените изменения', 'success');
+      toast('Сохранено: примените изменения', 'success');
       setPendingEdit(null);
       await load();
     } catch (err) {
@@ -395,7 +395,7 @@ export default function ConnectorsPage() {
 
   const portRangeHint =
     extraPorts.min > 0
-      ? `Доп. порты ${extraPorts.min}–${extraPorts.max} (514 — у встроенного). Лимит: ${maxConnectors}.`
+      ? `Доп. порты ${extraPorts.min}…${extraPorts.max} (514 у встроенного). Лимит: ${maxConnectors}.`
       : `Сейчас доступен только порт 514 (встроенный).`;
 
   const applyTitle = dirty
@@ -433,7 +433,7 @@ export default function ConnectorsPage() {
         <details className="connectors-details">
           <summary>Как это устроено</summary>
           <p>
-            Каждый коннектор — отдельный UDP/TCP порт. Метрики потока смотрите в Мониторинг →
+            Каждый коннектор: отдельный UDP/TCP порт. Метрики потока смотрите в Мониторинг →
             Pipeline. Статус «Жив» означает события за последние{' '}
             {Math.round(CONNECTOR_LIVE_WINDOW_MS / 60_000)} мин.
           </p>
@@ -441,7 +441,7 @@ export default function ConnectorsPage() {
             <p>
               Лимит {maxConnectors} = встроенный 514 + порты{' '}
               <code>
-                {extraPorts.min}–{extraPorts.max}
+                {extraPorts.min}…{extraPorts.max}
               </code>{' '}
               из <code>GA_CONNECTOR_EXTRA_PORTS</code> (compose публикует этот range заранее).
               После смены range/портов при необходимости обновите firewall (
@@ -450,7 +450,7 @@ export default function ConnectorsPage() {
           ) : (
             <p>
               Чтобы добавить порты, задайте <code>GA_CONNECTOR_EXTRA_PORTS</code> и опубликуйте
-              диапазон в compose; для firewall —{' '}
+              диапазон в compose; для firewall:{' '}
               <code>scripts/sync-syslog-firewall.sh</code> или <code>GA_SYSLOG_ALLOW_FROM</code>.
             </p>
           )}
@@ -624,7 +624,7 @@ export default function ConnectorsPage() {
               />
               {extraPorts.min > 0 ? (
                 <span className="field-hint">
-                  {extraPorts.min}–{extraPorts.max}
+                  {extraPorts.min}…{extraPorts.max}
                 </span>
               ) : null}
             </div>

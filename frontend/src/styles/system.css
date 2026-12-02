@@ -32,7 +32,7 @@ body.page-admin {
     .period-tabs button:hover { color: var(--text); }
     .period-tabs button.active {
         background: var(--panel-3); color: var(--text);
-        box-shadow: 0 1px 2px rgba(0,0,0,0.4);
+        box-shadow: var(--shadow-sm);
     }
 
     .toggle {
@@ -71,7 +71,7 @@ body.page-admin {
     /* Sticky chrome: alerts + metrics + tabs */
     .content-chrome {
         position: sticky;
-        top: 0;
+        top: var(--topbar-h);
         z-index: 40;
         flex-shrink: 0;
         margin: 0 -20px;
@@ -200,14 +200,14 @@ body.page-admin {
     .view-tabs button.active {
         background: var(--panel);
         color: var(--text);
-        box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+        box-shadow: var(--shadow-sm);
     }
     .tab-badge {
         display: inline-block;
         min-width: 16px;
         padding: 0 5px;
         border-radius: 6px;
-        background: rgba(248, 81, 73, 0.2);
+        background: var(--danger-bg-hover);
         color: var(--red);
         font-size: 10px;
         font-weight: 700;
@@ -215,7 +215,7 @@ body.page-admin {
         text-align: center;
     }
     .tab-badge.warn {
-        background: rgba(210, 153, 34, 0.2);
+        background: var(--warn-bg-hover);
         color: var(--orange);
     }
 
@@ -313,9 +313,9 @@ body.page-admin {
     .pipeline-stage .stage-meta {
         font-size: 10px; color: var(--text-dim);
     }
-    .pipeline-stage.ok    { border-color: rgba(63, 185, 80, 0.4); }
-    .pipeline-stage.warn  { border-color: rgba(210, 153, 34, 0.4); }
-    .pipeline-stage.bad   { border-color: rgba(248, 81, 73, 0.4); }
+    .pipeline-stage.ok    { border-color: var(--ok-border); }
+    .pipeline-stage.warn  { border-color: var(--warn-border); }
+    .pipeline-stage.bad   { border-color: var(--danger-border-strong); }
 
     .container-strip {
         display: grid;
@@ -492,7 +492,7 @@ body.page-admin {
         padding: 8px 10px;
         border-radius: 6px;
         background: var(--panel-2);
-        border-left: 3px solid var(--text-muted);
+        border: 1px solid var(--border);
         font-size: 12px;
     }
     .alert-row .alert-body { flex: 1; min-width: 0; }
@@ -503,23 +503,23 @@ body.page-admin {
         padding: 3px 8px;
         font-size: 11px;
     }
-    .alert-row.warn  { border-left-color: var(--orange); background: rgba(210, 153, 34, 0.06); }
-    .alert-row.error { border-left-color: var(--red);    background: rgba(248, 81, 73, 0.06); }
-    .alert-row.info  { border-left-color: var(--accent); background: rgba(88, 166, 255, 0.06); }
+    .alert-row.warn  { border-color: var(--orange); background: var(--warn-bg-soft); }
+    .alert-row.error { border-color: var(--red);    background: var(--danger-bg-soft); }
+    .alert-row.info  { border-color: var(--accent); background: var(--accent-bg-soft); }
     .alert-row .level {
         font-size: 10px; letter-spacing: 0.02em;
         font-weight: 700; padding: 2px 6px; border-radius: 3px;
         flex-shrink: 0;
     }
-    .alert-row.warn  .level { background: rgba(210,153,34,0.2); color: var(--orange); }
-    .alert-row.error .level { background: rgba(248,81,73,0.2); color: var(--red); }
-    .alert-row.info  .level { background: rgba(88,166,255,0.2); color: var(--accent); }
+    .alert-row.warn  .level { background: var(--warn-bg-hover); color: var(--orange); }
+    .alert-row.error .level { background: var(--danger-bg-hover); color: var(--red); }
+    .alert-row.info  .level { background: var(--accent-bg-hover); color: var(--accent); }
     .alert-row .code {
         display: inline-block;
         margin-bottom: 4px;
         padding: 2px 6px;
         border-radius: 4px;
-        background: rgba(110, 118, 129, 0.2);
+        background: var(--neutral-hover);
         color: var(--text-dim);
         font-size: 10px;
         font-family: var(--font-mono);
@@ -575,7 +575,7 @@ body.page-admin {
         font-size: 10px;
         font-weight: 700;
         letter-spacing: 0.02em;
-        background: rgba(248, 81, 73, 0.18);
+        background: var(--danger-bg-strong);
         color: var(--red);
     }
     .auth-fails-empty {
@@ -652,7 +652,7 @@ body.page-admin {
         color: var(--red);
     }
     .security-tab .card-title.is-alert .card-title-count {
-        background: rgba(248, 81, 73, 0.14);
+        background: var(--danger-bg);
         color: var(--red);
     }
     .security-tab .section-details > summary.card-title {
@@ -830,7 +830,7 @@ body.page-admin {
         display: flex; align-items: center; justify-content: center;
         color: var(--text-muted); font-size: 12px;
         pointer-events: none;
-        background: rgba(19, 18, 9, 0.4);
+        background: var(--overlay-bg);
         z-index: 10;
     }
 
@@ -850,7 +850,7 @@ body.page-admin {
         display: inline-block;
         padding: 2px 8px;
         border-radius: 4px;
-        background: rgba(88, 166, 255, 0.15);
+        background: var(--accent-bg);
         color: var(--accent);
         font-size: 12px;
         font-weight: 700;
@@ -876,9 +876,12 @@ body.page-admin {
     }
     .capacity-fill {
         height: 100%;
+        width: 100%;
         border-radius: 3px;
         background: var(--green);
-        transition: width var(--duration-panel) var(--ease-out);
+        transform-origin: left center;
+        transform: scaleX(var(--capacity, 0));
+        transition: transform var(--duration-panel) var(--ease-out);
     }
     .capacity-fill.warn  { background: var(--orange); }
     .capacity-fill.bad   { background: var(--red); }
@@ -893,18 +896,29 @@ body.page-admin {
         grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
         gap: 8px;
     }
-    .health-card {
-        background: var(--panel-2);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px 10px;
+    .health-item {
+        position: relative;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        padding: 6px 8px 6px 16px;
         display: flex;
         flex-direction: column;
         gap: 4px;
     }
-    .health-card.ok { border-color: rgba(63, 185, 80, 0.4); }
-    .health-card.warn { border-color: rgba(210, 153, 34, 0.4); }
-    .health-card.bad { border-color: rgba(248, 81, 73, 0.4); }
+    .health-item::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 9px;
+        width: 6px;
+        height: 6px;
+        border-radius: 1px;
+        background: var(--border);
+    }
+    .health-item.ok::before { background: var(--green); }
+    .health-item.warn::before { background: var(--orange); }
+    .health-item.bad::before { background: var(--red); }
     .health-head {
         display: flex;
         align-items: center;

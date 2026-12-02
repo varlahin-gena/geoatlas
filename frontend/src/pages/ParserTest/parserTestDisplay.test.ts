@@ -18,10 +18,10 @@ describe('parserTestDisplay', () => {
 
   it('formats cells and truncates lines', () => {
     expect(formatParseCell('allow')).toBe('allow');
-    expect(formatParseCell('  ')).toBe('—');
-    expect(formatParseCell(undefined)).toBe('—');
-    expect(formatParseCell(null)).toBe('—');
-    expect(formatParseCell(0)).toBe('—');
+    expect(formatParseCell('  ')).toBe('н/д');
+    expect(formatParseCell(undefined)).toBe('н/д');
+    expect(formatParseCell(null)).toBe('н/д');
+    expect(formatParseCell(0)).toBe('н/д');
     expect(formatParseCell(443)).toBe('443');
     expect(shortParseLine('a'.repeat(90)).endsWith('…')).toBe(true);
   });

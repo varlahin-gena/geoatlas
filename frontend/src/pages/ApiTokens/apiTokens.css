@@ -1,3 +1,4 @@
+/* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .api-tokens-table {
   table-layout: fixed;
   width: 100%;
@@ -93,8 +94,8 @@
 }
 
 .api-tokens-table .btn.sm.danger.ghost:hover:not(:disabled) {
-  background: rgba(248, 81, 73, 0.12);
-  border-color: rgba(248, 81, 73, 0.35);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
   color: var(--red);
 }
 

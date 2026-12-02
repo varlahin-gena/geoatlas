@@ -247,7 +247,7 @@ export default function InvestigatePage() {
   const desc = item ? formatAnomalyDescription(item) : null;
   const windowLabel = item
     ? formatAnomalyWindow(item.window_start, item.window_end)
-    : { label: '—', title: '' };
+    : { label: 'н/д', title: '' };
   const networkFallback = item ? anomalyNetworkFallback(item) : '';
   const srcLabel = item
     ? anomalyEndpointLabel(item.src_ip, item.src_city, item.src_country, networkFallback)
@@ -284,7 +284,7 @@ export default function InvestigatePage() {
               </span>
               <span className="investigate-code">{eventCodeLabel(item)}</span>
               <span className="hint" title={item.detected_at ? fmtDate(item.detected_at) : undefined}>
-                {item.detected_at ? fmtDate(item.detected_at) : '—'}
+                {item.detected_at ? fmtDate(item.detected_at) : 'н/д'}
               </span>
             </div>
             <div className="investigate-headline">
@@ -335,7 +335,7 @@ export default function InvestigatePage() {
                 <dt>Исполнитель</dt>
                 <dd>
                   {acked ? (
-                    personLabel(item.assigned_to || item.ack_by) || '—'
+                    personLabel(item.assigned_to || item.ack_by) || 'н/д'
                   ) : (
                     <select
                       className="anomaly-assignee-select"
@@ -391,7 +391,7 @@ export default function InvestigatePage() {
                       void copyText('Ссылка на разбор', absoluteAppHref(workspaceHref));
                     }}
                   >
-                    Копировать ссылку на разбор
+                    Ссылка на разбор
                   </button>
                   <button
                     type="button"
@@ -403,7 +403,7 @@ export default function InvestigatePage() {
                       void copyText('Ссылка на карту', absoluteAppHref(mapHref));
                     }}
                   >
-                    Копировать ссылку на карту
+                    Ссылка на карту
                   </button>
                   <div className="anomaly-more-sep" role="separator" />
                   <button
@@ -417,7 +417,7 @@ export default function InvestigatePage() {
                       void onSaveTemplate();
                     }}
                   >
-                    Сохранить как шаблон поиска
+                    Сохранить шаблон
                   </button>
                   <button
                     type="button"

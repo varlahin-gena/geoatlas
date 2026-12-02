@@ -114,15 +114,15 @@ export default function ProfilePage() {
           <dl className="profile-kv">
             <div>
               <dt>Логин</dt>
-              <dd className="mono">{user?.username || '—'}</dd>
+              <dd className="mono">{user?.username || 'н/д'}</dd>
             </div>
             <div>
               <dt>ФИО</dt>
-              <dd>{fio || '—'}</dd>
+              <dd>{fio || 'н/д'}</dd>
             </div>
             <div>
               <dt>Роль</dt>
-              <dd>{user?.role ? roleLabelRu(user.role) : '—'}</dd>
+              <dd>{user?.role ? roleLabelRu(user.role) : 'н/д'}</dd>
             </div>
           </dl>
           <p className="hint profile-card-foot">

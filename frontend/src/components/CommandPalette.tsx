@@ -171,7 +171,9 @@ export function CommandPaletteHost() {
           )}
         </div>
         <div className="ga-cmd-hint">
-          <span>↑↓</span> выбор · <span>Enter</span> выполнить · <span>Esc</span> закрыть
+          <span>↑↓ выбор</span>
+          <span>Enter выполнить</span>
+          <span>Esc закрыть</span>
         </div>
       </div>
     </div>

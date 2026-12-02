@@ -68,7 +68,7 @@ function normalizeSettings(s: AnomalyEngineSettings): AnomalyEngineSettings {
 }
 
 function formatScanDuration(raw?: string): string {
-  if (!raw) return '—';
+  if (!raw) return 'н/д';
   const m = /^([\d.]+)\s*ms$/i.exec(raw.trim());
   if (m) return `${m[1]} мс`;
   return raw;
@@ -113,7 +113,7 @@ function StatusPanel({ status }: { status: AnomalyScanStatus | null }) {
         ) : null}
         <div>
           <dt>Последняя успешная проверка</dt>
-          <dd>{status.last_ok ? fmtDate(status.last_ok) : '—'}</dd>
+          <dd>{status.last_ok ? fmtDate(status.last_ok) : 'н/д'}</dd>
         </div>
         <div>
           <dt>Длительность</dt>
@@ -463,7 +463,7 @@ export default function AnomalyEnginePage() {
   }, [applyView, toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Движок аномалий';
+    document.title = 'ГеоАтлас: Движок аномалий';
   }, []);
 
   useEffect(() => {
@@ -512,7 +512,7 @@ export default function AnomalyEnginePage() {
     setThresholdCustomized(false);
     setSettings((prev) => ({ ...prev, new_country_min_share: defaults.new_country_min_share }));
     toast(
-      `Пороги профиля ${view.install_profile || 'medium'} — нажмите «Сохранить»`,
+      `Пороги профиля ${view.install_profile || 'medium'}: нажмите «Сохранить»`,
       'success',
     );
   };
@@ -550,7 +550,7 @@ export default function AnomalyEnginePage() {
     <AdminLayout title="Движок аномалий">
       <div className="page-intro">
         <p>
-          Как часто искать аномалии и насколько чувствительны проверки. Журнал алертов — на странице{' '}
+          Как часто искать аномалии и насколько чувствительны проверки. Журнал алертов: страница{' '}
           <Link to="/anomalies">Аномалии</Link>. Сети предприятия задаются в{' '}
           <Link to="/geo-ranges">базе GeoIP</Link>.
         </p>
@@ -680,7 +680,7 @@ export default function AnomalyEnginePage() {
                   Исключение
                 </h2>
                 <p className="anomaly-exclude-sheet-sub">
-                  {detectorTitleByCode(exclusionCode)} — такой трафик проверка не учитывает
+                  {detectorTitleByCode(exclusionCode)}: такой трафик проверка не учитывает
                 </p>
               </div>
               <button

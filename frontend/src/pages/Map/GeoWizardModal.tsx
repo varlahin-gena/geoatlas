@@ -166,7 +166,7 @@ export function GeoWizardModal(props: Props) {
             <div className="geo-wizard-panel">
               <p>
                 ClickHouse и ingest уже работают, но таблица <code>geo_ranges</code> пуста. События
-                пишутся, а на карту не попадают — нет координат.
+                пишутся, а на карту не попадают: нет координат.
               </p>
               <ul>
                 <li>
@@ -252,8 +252,8 @@ export function GeoWizardModal(props: Props) {
                             {preview.sample.slice(0, 5).map((row, i) => (
                               <tr key={i}>
                                 <td>{formatNetworkHint(row.start_ip, row.end_ip)}</td>
-                                <td>{row.country || '—'}</td>
-                                <td>{row.city || '—'}</td>
+                                <td>{row.country || 'н/д'}</td>
+                                <td>{row.city || 'н/д'}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -333,7 +333,7 @@ export function GeoWizardModal(props: Props) {
                     {geo.indexReady ? '' : ' (индекс ещё догружается)'}.
                   </p>
                   <p className="geo-wizard-hint">
-                    Обновите карту. Если дуг нет — проверьте syslog и выбранный период.
+                    Обновите карту. Если дуг нет, проверьте syslog и выбранный период.
                   </p>
                 </>
               ) : (

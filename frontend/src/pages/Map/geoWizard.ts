@@ -104,7 +104,7 @@ export function buildGeoCurlSnippet(origin: string, tokenPlaceholder = '$API_AUT
 
 export function formatNetworkHint(startIp?: number, endIp?: number): string {
   if (startIp == null || endIp == null || !Number.isFinite(startIp) || !Number.isFinite(endIp)) {
-    return '—';
+    return 'н/д';
   }
   const a = uint32ToIPv4(startIp);
   const b = uint32ToIPv4(endIp);

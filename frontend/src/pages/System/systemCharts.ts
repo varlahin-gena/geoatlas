@@ -30,7 +30,7 @@ export function alignSeries(
 export type ChartFormatOpts = { isBytes?: boolean; isPercent?: boolean; isInt?: boolean };
 
 function formatSeriesValue(v: number | null | undefined, opts?: ChartFormatOpts): string {
-  if (v == null || Number.isNaN(Number(v))) return '—';
+  if (v == null || Number.isNaN(Number(v))) return 'н/д';
   if (opts?.isPercent) return `${Number(v).toFixed(2)}%`;
   if (opts?.isBytes) return fmtBytes(v);
   if (opts?.isInt) return fmtNumber(Math.round(Number(v)));
@@ -55,7 +55,7 @@ function buildChartLegend(labels: string[], colors: string[]): HTMLDivElement {
     labelEl.textContent = label;
     const valueEl = document.createElement('span');
     valueEl.className = 'chart-legend-value';
-    valueEl.textContent = '—';
+    valueEl.textContent = 'н/д';
     item.append(marker, labelEl, valueEl);
     legend.appendChild(item);
   });

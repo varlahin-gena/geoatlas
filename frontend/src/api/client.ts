@@ -41,6 +41,21 @@ export function authHeaders(extra?: HeadersInit): Record<string, string> {
   return h;
 }
 
+/** Human-readable fallback when the API body has no `error` field. */
+export function httpStatusMessage(status: number): string {
+  if (status === 400) return 'Некорректный запрос (400). Проверьте параметры.';
+  if (status === 401) return 'Сессия истекла или нет доступа (401). Войдите снова.';
+  if (status === 403) return 'Недостаточно прав (403).';
+  if (status === 404) return 'Ресурс не найден (404).';
+  if (status === 409) return 'Конфликт данных (409). Обновите страницу и повторите.';
+  if (status === 429) return 'Слишком много запросов (429). Подождите и повторите.';
+  if (status === 500) return 'Ошибка сервера (500). Повторите позже или смотрите логи backend.';
+  if (status === 502 || status === 503 || status === 504) {
+    return `Сервис временно недоступен (${status}). Повторите через минуту.`;
+  }
+  return `Ошибка запроса (HTTP ${status}).`;
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -101,10 +116,14 @@ export async function apiFetch<T = unknown>(
     : await res.text();
   if (!res.ok) {
     notifySessionExpired(path, res.status);
-    const msg =
+    const fromBody =
       typeof data === 'object' && data && 'error' in data
-        ? String((data as { error: unknown }).error)
-        : `HTTP ${res.status}`;
+        ? String((data as { error: unknown }).error).trim()
+        : '';
+    const msg =
+      fromBody && !/^HTTP\s+\d{3}$/i.test(fromBody)
+        ? fromBody
+        : httpStatusMessage(res.status);
     throw new ApiError(res.status, msg, data);
   }
   return data as T;

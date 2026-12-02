@@ -187,8 +187,7 @@ export default function SystemPage() {
   return (
     <AdminLayout
       className="ga-system"
-      title="Мониторинг системы"
-      subtitle={`· ${tabLabels[tab]}`}
+      title={`Мониторинг системы / ${tabLabels[tab]}`}
       mainClassName="content"
       showSystemHealth={false}
       actions={
@@ -203,7 +202,7 @@ export default function SystemPage() {
           </label>
           <div className={`health-pill ${healthLevel}`}>
             <span className="dot" />
-            <span>{stats ? healthText : '— загрузка —'}</span>
+            <span>{stats ? healthText : 'загрузка…'}</span>
           </div>
         </>
       }

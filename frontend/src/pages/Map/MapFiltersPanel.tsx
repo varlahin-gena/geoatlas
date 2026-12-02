@@ -210,7 +210,7 @@ export function MapFiltersPanel({ open, grouping, reputation, onReset }: MapFilt
           <option value="city">Город</option>
           <option value="country">Страна</option>
           <option value="continent">Континент</option>
-          <option value="city_country">Город — страна</option>
+          <option value="city_country">Город / страна</option>
         </select>
         {groupBy === 'city_country' ? (
           <p className="map-chrome-hint">

@@ -14,13 +14,13 @@ export function SettingsLayout({
   /** Primary page actions shown in the trailing edge of the topbar. */
   actions?: ReactNode;
   /**
-   * When false, prefix with «Настройки ·». Default is plain pane title —
+   * When false, prefix with «Настройки:». Default is plain pane title —
    * the sidebar already situates the page in Settings.
    */
   plainTitle?: boolean;
 }) {
   const heading =
-    plainTitle || title.startsWith('Настройки') ? title : `Настройки · ${title}`;
+    plainTitle || title.startsWith('Настройки') ? title : `Настройки: ${title}`;
 
   return (
     <AdminLayout title={heading} actions={actions}>
