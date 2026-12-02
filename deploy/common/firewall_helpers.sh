@@ -11,6 +11,49 @@
 
 _ga_fw_log() { echo "[$(date +'%F %T')] [firewall] $*" >&2; }
 
+# Порты sshd из конфига (иначе 22). Несколько Port= поддерживаются.
+ga_ssh_listen_ports() {
+    local ports=()
+    local conf p
+    for conf in /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; do
+        [[ -r "$conf" ]] || continue
+        while read -r p; do
+            [[ "$p" =~ ^[0-9]+$ ]] || continue
+            ports+=("$p")
+        done < <(awk 'BEGIN{IGNORECASE=1} /^[[:space:]]*Port[[:space:]]+[0-9]+/ {print $2}' "$conf" 2>/dev/null || true)
+    done
+    if ((${#ports[@]} == 0)); then
+        ports=(22)
+    fi
+    # unique, stable order
+    printf '%s\n' "${ports[@]}" | awk 'NF && !seen[$0]++'
+}
+
+# До enable/reload: иначе default deny режет текущую SSH-сессию.
+ga_ufw_allow_ssh() {
+    local port
+    if ufw app list 2>/dev/null | grep -qiE '^[[:space:]]*OpenSSH[[:space:]]*$'; then
+        _ga_fw_log "UFW: allow OpenSSH"
+        ufw allow OpenSSH || true
+    fi
+    while read -r port; do
+        [[ -z "$port" ]] && continue
+        _ga_fw_log "UFW: allow ${port}/tcp (ssh)"
+        ufw allow "${port}/tcp" || true
+    done < <(ga_ssh_listen_ports)
+}
+
+ga_firewalld_allow_ssh() {
+    local port
+    _ga_fw_log "firewalld: allow service ssh"
+    firewall-cmd --permanent --add-service=ssh || true
+    while read -r port; do
+        [[ -z "$port" || "$port" == "22" ]] && continue
+        _ga_fw_log "firewalld: allow ${port}/tcp (ssh)"
+        firewall-cmd --permanent --add-port="${port}/tcp" || true
+    done < <(ga_ssh_listen_ports)
+}
+
 # Список портов: 514 + extras из GA_CONNECTOR_EXTRA_PORTS.
 ga_syslog_ports() {
     local ports=(514)

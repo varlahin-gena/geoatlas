@@ -219,6 +219,15 @@ ga_os_configure_firewall() {
     log "Открытие HTTP ${http_port}/tcp..."
     systemctl enable --now firewalld || true
 
+    _ga_os_source_firewall_helpers || true
+    # Keep admin SSH before reload (custom Port= from sshd_config included).
+    if declare -F ga_firewalld_allow_ssh >/dev/null 2>&1; then
+        ga_firewalld_allow_ssh
+    else
+        firewall-cmd --permanent --add-service=ssh || true
+        firewall-cmd --permanent --add-port=22/tcp || true
+    fi
+
     firewall-cmd --permanent --add-port="${http_port}/tcp" || true
     case "${https_enabled}" in
         1|true|TRUE|yes|YES|on|ON)
@@ -228,7 +237,6 @@ ga_os_configure_firewall() {
             ;;
     esac
     if [[ "${GA_MODULE_SYSLOG:-1}" == "1" ]]; then
-        _ga_os_source_firewall_helpers || true
         if declare -F ga_firewalld_allow_syslog >/dev/null 2>&1; then
             ga_firewalld_allow_syslog
         else
