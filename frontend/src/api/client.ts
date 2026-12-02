@@ -42,7 +42,7 @@ export function authHeaders(extra?: HeadersInit): Record<string, string> {
 }
 
 /** Human-readable fallback when the API body has no `error` field. */
-export function httpStatusMessage(status: number): string {
+function httpStatusMessage(status: number): string {
   if (status === 400) return 'Некорректный запрос (400). Проверьте параметры.';
   if (status === 401) return 'Сессия истекла или нет доступа (401). Войдите снова.';
   if (status === 403) return 'Недостаточно прав (403).';
