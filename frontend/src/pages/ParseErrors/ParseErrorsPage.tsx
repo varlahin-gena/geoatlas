@@ -236,10 +236,7 @@ export default function ParseErrorsPage() {
             <>
               <span>{fmtNumber(rows.length)} на экране</span>
               {search.trim() ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="hint">фильтр «{search.trim()}»</span>
-                </>
+                <span className="hint">, фильтр «{search.trim()}»</span>
               ) : null}
             </>
           ) : loading ? (

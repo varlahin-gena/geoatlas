@@ -457,7 +457,7 @@ export default function InvestigatePage() {
                       ) : (
                         eventCodeLabel(r)
                       )}
-                      {' · '}
+                      {', '}
                       {severityLabel(r.severity)}
                     </li>
                   ))}

@@ -256,7 +256,7 @@ export default function TlsPage() {
             </div>
           ) : status?.configured ? (
             <p className="tls-status-note">
-              Сертификат ещё не загружен — HTTPS включится после добавления PEM и применения
+              Сертификат ещё не загружен: HTTPS включится после добавления PEM и применения
               конфигурации (при режиме auto или вкл.).
             </p>
           ) : null}

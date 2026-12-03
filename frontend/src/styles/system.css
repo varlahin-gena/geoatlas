@@ -45,18 +45,16 @@ body.page-admin {
 
     .health-pill {
         display: inline-flex; align-items: center; gap: 8px;
-        padding: 5px 14px; background: var(--panel-2);
-        border: 1px solid var(--border); border-radius: 999px;
-        font-size: 12px; cursor: default;
+        padding: 5px 14px 5px 12px; background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--text-muted);
+        border-radius: 999px;
+        font-size: 12px; cursor: default; color: var(--text-dim);
     }
-    .health-pill .dot {
-        width: 9px; height: 9px; border-radius: 50%;
-        background: var(--text-muted);
-    }
-    /* Solid state mark only — no glow (gate 63). */
-    .health-pill.ok .dot   { background: var(--green); }
-    .health-pill.warn .dot { background: var(--orange); }
-    .health-pill.bad .dot  { background: var(--red); }
+    /* State via border — no status dots (gate 63). */
+    .health-pill.ok   { border-left-color: var(--green); color: var(--text); }
+    .health-pill.warn { border-left-color: var(--orange); color: var(--orange); }
+    .health-pill.bad  { border-left-color: var(--red); color: var(--red); }
 
     .content {
         padding: 0 20px 20px;
@@ -100,11 +98,10 @@ body.page-admin {
         letter-spacing: 0.02em;
         color: var(--text-muted);
     }
-    .chrome-section-head .accent-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 2px;
-        flex-shrink: 0;
+    .chrome-section-head--alert {
+        color: var(--orange);
+        border-left: 3px solid var(--orange);
+        padding-left: 8px;
     }
     .chrome-section-meta {
         margin-left: auto;
@@ -282,11 +279,6 @@ body.page-admin {
         margin: 0 0 8px 0;
         display: flex; align-items: center; gap: 8px;
     }
-    .card-title .accent-dot {
-        width: 8px; height: 8px; border-radius: 2px;
-        background: var(--accent);
-    }
-
     .pipeline {
         display: flex; align-items: stretch; gap: 0;
         overflow-x: auto;
@@ -337,6 +329,7 @@ body.page-admin {
         min-width: 0;
         background: var(--panel-2);
         border: 1px solid var(--border);
+        border-left: 3px solid var(--text-muted);
         border-radius: 6px;
         padding: 8px 10px;
         display: flex;
@@ -344,12 +337,8 @@ body.page-admin {
         gap: 4px;
         font-size: 11px;
     }
-    .container-chip .dot {
-        width: 6px; height: 6px; border-radius: 50%;
-        background: var(--green);
-        flex-shrink: 0;
-    }
-    .container-chip .dot.bad { background: var(--red); }
+    .container-chip.up { border-left-color: var(--green); }
+    .container-chip.down { border-left-color: var(--text-muted); }
     .container-chip .name {
         font-weight: 600;
         color: var(--text);

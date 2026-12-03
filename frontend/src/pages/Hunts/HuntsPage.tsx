@@ -421,8 +421,8 @@ export default function HuntsPage() {
                         const run = h.runs?.length ? h.runs[h.runs.length - 1] : undefined;
                         const when = fmtDate(h.last_run_at);
                         if (!run) return when;
-                        return `${when} · ${fmtNumber(run.edge_count ?? 0)} рёбер${
-                          run.breach ? ' · порог превышен' : ''
+                        return `${when}, ${fmtNumber(run.edge_count ?? 0)} рёбер${
+                          run.breach ? ', порог превышен' : ''
                         }`;
                       })();
                   return (

@@ -27,14 +27,14 @@ export function suggestHuntName(map: HuntMapState): string {
   if (map.filter && map.filter !== 'all') {
     parts.push(huntFilterLabel(map.filter));
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 /** Short facts shown under the name field. */
 export function huntSnapshotLines(map: HuntMapState): string[] {
   const lines: string[] = [];
   if (map.period === 'custom' && (map.period_from || map.period_to)) {
-    lines.push(`Период: ${map.period_from || '…'} — ${map.period_to || '…'}`);
+    lines.push(`Период: ${map.period_from || '…'} до ${map.period_to || '…'}`);
   } else {
     lines.push(`Период: ${huntPeriodLabel(map.period || '1d')}`);
   }

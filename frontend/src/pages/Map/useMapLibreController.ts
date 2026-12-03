@@ -160,7 +160,7 @@ export function useMapLibreController(opts: {
     }, 12000);
   }, [viewModeRef]);
 
-  // Init map once — local token-coloured style first (no white flash), then upgrade to CARTO.
+  // Init map once: local token-coloured style first (no white flash), then upgrade to CARTO.
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
     const host = mapContainer.current;
@@ -184,7 +184,7 @@ export function useMapLibreController(opts: {
         pitch: vs.pitch,
         attributionControl: {},
         fadeDuration: 0,
-        // MapLibre v6+: top-level preserveDrawingBuffer is ignored — basemap export goes black.
+        // MapLibre v6+: top-level preserveDrawingBuffer is ignored: basemap export goes black.
         canvasContextAttributes: { preserveDrawingBuffer: true },
       });
     } catch (e) {
@@ -207,7 +207,7 @@ export function useMapLibreController(opts: {
         console.warn('Basemap tile/style warning (keeping remote style)', e.error || e);
         return;
       }
-      // Already on empty fallback — keep it; upgrade path will retry via theme/user.
+      // Already on empty fallback: keep it; upgrade path will retry via theme/user.
       console.warn('Basemap upgrade error (keeping local style):', msg || e.error || e);
     });
 
@@ -223,7 +223,7 @@ export function useMapLibreController(opts: {
 
       if (viewModeRef.current === 'globe') {
         if (!applyMapProjection(map, 'globe')) {
-          toast('Globe projection недоступен — остаёмся в 2D', 'error');
+          toast('Globe projection недоступен: остаёмся в 2D', 'error');
           setViewMode('map');
         } else {
           const gvs = applyGlobeFitZoom(map, {
@@ -327,7 +327,7 @@ export function useMapLibreController(opts: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Theme basemap — first load is handled in onReady; only react to later theme changes.
+  // Theme basemap: first load is handled in onReady; only react to later theme changes.
   useEffect(() => {
     if (!mapReady || !mapRef.current) return;
     if (lastThemeBasemapRef.current === null) {
@@ -341,7 +341,7 @@ export function useMapLibreController(opts: {
     beginRemoteBasemapUpgrade(styleUrl);
   }, [theme, mapReady, beginRemoteBasemapUpgrade]);
 
-  // View mode switch — never setStyle(empty) here: that races the CARTO upgrade
+  // View mode switch: never setStyle(empty) here: that races the CARTO upgrade
   // while mapTilesFailedRef is still true and wipes a loading/loaded basemap.
   useEffect(() => {
     const map = mapRef.current;
@@ -366,7 +366,7 @@ export function useMapLibreController(opts: {
       applyMapProjection(map, 'map');
       applyMapFitZoom(map, { ...DEFAULT_MAP_VIEW });
     }
-    // Projection / style idle can re-enable CARTO symbols — keep them off.
+    // Projection / style idle can re-enable CARTO symbols: keep them off.
     try {
       hideBasemapCountryLabels(map);
     } catch {

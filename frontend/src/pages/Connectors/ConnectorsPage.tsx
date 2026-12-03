@@ -425,9 +425,8 @@ export default function ConnectorsPage() {
           <span>
             {rows.length}/{maxConnectors}{' '}
             {maxConnectors === 1 ? 'коннектор' : 'коннекторов'}
+            {portRangeHint ? `, ${portRangeHint}` : ''}
           </span>
-          <span aria-hidden="true">·</span>
-          <span className="hint">{portRangeHint}</span>
         </p>
 
         <details className="connectors-details">

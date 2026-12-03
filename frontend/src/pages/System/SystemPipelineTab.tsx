@@ -74,15 +74,15 @@ export function SystemPipelineTab({
             <div className="stage-value">{fmtNumber(syslogEps)} EPS</div>
             <div className="stage-meta">
               {num(syslogng.udp_processed) + num(syslogng.tcp_processed) === 0
-                ? 'Метрики пусты — пересоздайте контейнер syslog-ng'
-                : `UDP: ${fmtNumber(syslogng.udp_processed)} · TCP: ${fmtNumber(syslogng.tcp_processed)}`}
+                ? 'Метрики пусты: пересоздайте контейнер syslog-ng'
+                : `UDP: ${fmtNumber(syslogng.udp_processed)}, TCP: ${fmtNumber(syslogng.tcp_processed)}`}
               {num(syslogng.queued) > 0
-                ? ` · очередь: ${fmtNumber(syslogng.queued)}${
+                ? `, очередь: ${fmtNumber(syslogng.queued)}${
                     syslogCap > 0 ? ` (${fmtPercent(syslogQueuePct)})` : ''
                   }`
                 : ''}
               {num(syslogng.dropped_total) > 0
-                ? ` · потери: ${fmtNumber(syslogng.dropped_total)} (${fmtNumber(syslogngDropsPerSec)}/с)`
+                ? `, потери: ${fmtNumber(syslogng.dropped_total)} (${fmtNumber(syslogngDropsPerSec)}/с)`
                 : ''}
             </div>
           </div>
@@ -156,8 +156,8 @@ export function SystemPipelineTab({
             </table>
           </div>
           <p className="hint">
-            Порты настраиваются в Система → Коннекторы. Syslog — счётчики до приёма; скорость — EPS
-            по коннектору; очередь и потери — буфер syslog.
+            Порты настраиваются в Система → Коннекторы. Syslog: счётчики до приёма; скорость: EPS
+            по коннектору; очередь и потери: буфер syslog.
           </p>
         </section>
       ) : null}

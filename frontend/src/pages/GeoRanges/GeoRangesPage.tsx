@@ -59,7 +59,7 @@ function parseIPOrSubnet(
     return { mode: 'network', q: `${range[1]}-${range[2]}`, label: v };
   }
 
-  // Ещё дописывают IP/CIDR/range — не считаем ошибкой.
+  // Ещё дописывают IP/CIDR/range: не считаем ошибкой.
   if (/^[\d./\s-]+$/.test(v)) return { mode: 'pending' };
 
   return {
@@ -467,7 +467,7 @@ export default function GeoRangesPage() {
             : `HTTP ${res.status}`;
         if (res.status === 502 || res.status === 504) {
           msg =
-            'Шлюз оборвал загрузку (часто OOM backend на большом CSV). Очистите базу и залейте с сервера через curl — см. docs/geoip.md. Логи: docker logs backend';
+            'Шлюз оборвал загрузку (часто OOM backend на большом CSV). Очистите базу и залейте с сервера через curl: см. docs/geoip.md. Логи: docker logs backend';
         }
         throw new Error(msg);
       }
@@ -499,7 +499,7 @@ export default function GeoRangesPage() {
 
   const sliceHint =
     !ipLookupActive && !textSearchActive && totalInDb > shownCount
-      ? `На экране первые ${fmtNumber(shownCount || rows.length)} из ${fmtNumber(totalInDb)} — уточните страну или IP.`
+      ? `На экране первые ${fmtNumber(shownCount || rows.length)} из ${fmtNumber(totalInDb)}: уточните страну или IP.`
       : truncated && textSearchActive
         ? `Показаны первые ${fmtNumber(shownCount)} из ${fmtNumber(filteredCount)} по запросу.`
         : null;
@@ -508,7 +508,7 @@ export default function GeoRangesPage() {
     <SettingsLayout title="База GeoIP" plainTitle>
       <div className="page-content-inner">
         <p className="page-lead">
-          База координат по IP-диапазонам. Правка строки — «Изменить»; полная замена — очистка ниже,
+          База координат по IP-диапазонам. Правка строки: «Изменить»; полная замена: очистка ниже,
           затем загрузка CSV.
         </p>
         <div className="page-actions">

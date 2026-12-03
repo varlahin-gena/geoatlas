@@ -176,7 +176,7 @@ export function formatAnomalyDescription(item: AnomalyEvent): AnomalyDescription
     let delta: string | undefined;
     if (curr !== undefined && prev !== undefined) {
       const win = windowMin && windowMin > 0 ? ` за ${windowMin} мин` : '';
-      delta = `${fmtNumber(curr)}${win} · было ${fmtNumber(prev)}`;
+      delta = `${fmtNumber(curr)}${win}, было ${fmtNumber(prev)}`;
     }
     return { subject, detail: detailLine, delta };
   }
@@ -250,7 +250,7 @@ export function anomalyPeersScopeLabel(item: AnomalyEvent, hours: number): strin
     else if (key === 'country') parts.push(`страна ${val}`);
     else parts.push(`${key}:${val}`);
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 export function anomalyNetworkFallback(item: AnomalyEvent): string {

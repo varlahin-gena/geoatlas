@@ -20,7 +20,7 @@ describe('suggestHuntName', () => {
         filter: 'blocked',
         query: 'city:Новосибирск',
       }),
-    ).toBe('Новосибирск · заблокированные');
+    ).toBe('Новосибирск, заблокированные');
   });
 
   it('uses country when query has no place key', () => {
@@ -32,7 +32,7 @@ describe('suggestHuntName', () => {
         query: '10.0.0.1',
         country: 'RU',
       }),
-    ).toBe('RU · заблокированные');
+    ).toBe('RU, заблокированные');
   });
 });
 

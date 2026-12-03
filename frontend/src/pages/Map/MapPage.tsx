@@ -393,7 +393,7 @@ export default function MapPage() {
     });
     if (queryWarn) return queryWarn;
     if (arcCountInfo.total > arcCountInfo.shown) {
-      return `Показано ${fmtNumber(arcCountInfo.shown)} из ${fmtNumber(arcCountInfo.total)} связей — увеличьте лимит дуг или сузьте период`;
+      return `Показано ${fmtNumber(arcCountInfo.shown)} из ${fmtNumber(arcCountInfo.total)} связей: увеличьте лимит дуг или сузьте период`;
     }
     return '';
   }, [

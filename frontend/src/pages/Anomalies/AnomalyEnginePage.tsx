@@ -231,7 +231,7 @@ function DetectorCard({
   const preview = detector.fields
     .slice(0, 2)
     .map((f) => `${f.label}: ${fieldPreviewValue(f, thresholds[f.key])}`)
-    .join(' · ');
+    .join(', ');
 
   return (
     <article

@@ -87,14 +87,14 @@ export function reputationDetailRows(
   hits.forEach((h, i) => {
     const prefix = hits.length > 1 ? `${sideLabel} #${i + 1}` : sideLabel;
     rows.push({
-      key: `${prefix} · список`,
-      value: (h.list || '') + (h.category ? ` — ${categoryLabel(h.category)}` : ''),
+      key: `${prefix}, список`,
+      value: (h.list || '') + (h.category ? `: ${categoryLabel(h.category)}` : ''),
     });
     if (h.network) {
-      rows.push({ key: `${prefix} · диапазон`, value: h.network });
+      rows.push({ key: `${prefix}, диапазон`, value: h.network });
     }
     if (ip) {
-      rows.push({ key: `${prefix} · IP`, value: ip });
+      rows.push({ key: `${prefix}, IP`, value: ip });
     }
   });
   return rows;

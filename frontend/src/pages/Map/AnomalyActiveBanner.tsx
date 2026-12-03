@@ -31,7 +31,7 @@ export function AnomalyActiveBanner({ alert, onReturnLive }: Props) {
         </strong>
         <span className="anomaly-active-meta">
           {code}
-          {sev ? ` · ${sev}` : ''}
+          {sev ? `, ${sev}` : ''}
         </span>
       </div>
       <div className="anomaly-active-actions">

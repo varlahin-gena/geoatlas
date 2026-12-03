@@ -1,4 +1,4 @@
-/** Оценка «тяжести» map/events запросов — зеркало backend/internal/mapsearch/cost.go */
+/** Оценка «тяжести» map/events запросов: зеркало backend/internal/mapsearch/cost.go */
 
 export type MapQueryCostTier = 'light' | 'medium' | 'heavy';
 
@@ -103,7 +103,7 @@ export function effectiveMapLimit(requested: number, cost: MapQueryCost): { appl
   return { applied: Math.max(1, applied), capped };
 }
 
-/** Сообщение для баннера на карте; null — не показывать. */
+/** Сообщение для баннера на карте; null: не показывать. */
 export function mapQueryWarning(opts: {
   cost: MapQueryCost;
   requestedLimit: number;
@@ -131,7 +131,7 @@ export function mapQueryWarning(opts: {
         `Лимит дуг снижен до ${opts.effectiveLimit.toLocaleString('ru-RU')} для ускорения запроса`,
       );
     } else if (liveSource) {
-      parts.push('Запрос читает сырые логи — возможна задержка');
+      parts.push('Запрос читает сырые логи: возможна задержка');
     }
   }
 

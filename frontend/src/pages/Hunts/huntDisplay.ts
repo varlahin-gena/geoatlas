@@ -81,7 +81,7 @@ export function huntQueryLabel(map?: HuntMapState | null): string {
     else if (key === 'country') parts.push(`страна ${val}`);
     else parts.push(`${key}:${val}`);
   }
-  return parts.join(' · ') || 'н/д';
+  return parts.join(', ') || 'н/д';
 }
 
 export function huntCardTitle(hunt: SavedHunt): string {
@@ -97,7 +97,7 @@ export function huntCardSubtitle(map?: HuntMapState | null): string {
     parts.push(huntFilterLabel(map.filter));
   }
   parts.push(huntGroupPrep(map?.group_by));
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 export function huntScheduleSummary(hunt: SavedHunt): string {
@@ -110,7 +110,7 @@ export function huntScheduleSummary(hunt: SavedHunt): string {
     mins % 60 === 0 && mins >= 60
       ? `каждые ${mins / 60} ч`
       : `каждые ${mins} мин`;
-  return `${every} · порог ${threshold} · ×${ratio}`;
+  return `${every}, порог ${threshold}, ×${ratio}`;
 }
 
 export function huntLastRunLabel(hunt: SavedHunt): { label: string; title?: string } {
@@ -121,7 +121,7 @@ export function huntLastRunLabel(hunt: SavedHunt): { label: string; title?: stri
   const when = hunt.last_run_at;
   if (!last) return { label: when, title: when };
   const edges = `${last.edge_count ?? 0} рёбер`;
-  const breach = last.breach ? ' · порог превышен' : '';
+  const breach = last.breach ? ', порог превышен' : '';
   return {
     label: `${edges}${breach}`,
     title: when,

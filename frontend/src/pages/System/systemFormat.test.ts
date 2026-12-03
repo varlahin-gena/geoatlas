@@ -62,7 +62,7 @@ describe('systemFormat', () => {
 
   it('edges agg copy stays human-readable', () => {
     expect(edgesAggBadge({ state: 'ready' })).toBe('готово');
-    expect(edgesAggBadge({ state: 'running', phase: 'backfill' })).toBe('в работе · заполнение');
+    expect(edgesAggBadge({ state: 'running', phase: 'backfill' })).toBe('в работе, заполнение');
     expect(edgesMapSourceLabel('edges_daily')).toBe('суточные сводки');
     expect(edgesMapSourceLabel('traffic_logs')).toBe('подробные логи');
     expect(edgesAggMessageLabel('up to date')).toMatch(/актуальны/i);

@@ -183,7 +183,7 @@ export function useGeoWizard(opts: {
         }
         if (file.size >= GEO_UPLOAD_LARGE_BYTES) {
           toast(
-            'Файл большой — надёжнее залить через curl с сервера (см. шаг «С сервера»). Dry-run в браузере может оборваться.',
+            'Файл большой: надёжнее залить через curl с сервера (см. шаг «С сервера»). Dry-run в браузере может оборваться.',
             'warn',
           );
         }
@@ -262,7 +262,7 @@ export function useGeoWizard(opts: {
 
   const visible = heldOpen;
 
-  // Curl/install filled geo while the intro is still open — skip to done.
+  // Curl/install filled geo while the intro is still open: skip to done.
   // Do not run on `upload`: that is "Ещё загрузка" / a second file.
   useEffect(() => {
     if (!visible || !geo || !shouldSkipToGeoWizardDone(step, geo)) return;

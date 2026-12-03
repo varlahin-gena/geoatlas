@@ -29,12 +29,12 @@ export function connectorLiveClass(kind: ConnectorLiveKind): string {
 
 export function connectorLiveTitle(kind: ConnectorLiveKind): string {
   if (kind === 'on') {
-    return 'Есть события за последние 5 мин. Клик — выключить.';
+    return 'Есть события за последние 5 мин. Клик: выключить.';
   }
   if (kind === 'idle') {
-    return 'Включён, но свежего трафика нет (5 мин). Клик — выключить.';
+    return 'Включён, но свежего трафика нет (5 мин). Клик: выключить.';
   }
-  return 'Выключен. Клик — включить.';
+  return 'Выключен. Клик: включить.';
 }
 
 export function connectorProtocolsLabel(raw?: string): string {

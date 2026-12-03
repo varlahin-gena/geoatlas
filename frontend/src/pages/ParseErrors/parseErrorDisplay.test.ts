@@ -11,7 +11,7 @@ describe('parseErrorDisplay', () => {
       parseErrorReasonLabel(
         'формат распознан парсером(ами) [generic], но строку не удалось разобрать',
       ),
-    ).toBe('Не разобрано · generic');
+    ).toBe('Не разобрано, generic');
     expect(parseErrorReasonLabel('формат не распознан')).toBe('Формат не распознан');
     expect(parseErrorReasonLabel('')).toBe('н/д');
   });
@@ -26,7 +26,7 @@ describe('parseErrorDisplay', () => {
         { reason: 'формат не распознан' },
       ]),
     ).toEqual([
-      { label: 'Не разобрано · generic', count: 2 },
+      { label: 'Не разобрано, generic', count: 2 },
       { label: 'Формат не распознан', count: 1 },
     ]);
   });
