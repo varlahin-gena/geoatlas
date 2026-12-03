@@ -53,7 +53,7 @@ export function SystemOverviewTab({
       : null,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join('; ');
 
   return (
     <div className="tab-panel active" role="tabpanel">
@@ -104,7 +104,7 @@ export function SystemOverviewTab({
               {
                 name: 'Приём логов',
                 health: ingestHealth,
-                meta: `соединения: ${fmtNumber(ingest.connections)} · лаг: ${fmtLag(ingest.lag_sec)}`,
+                meta: `соединения: ${fmtNumber(ingest.connections)}; лаг: ${fmtLag(ingest.lag_sec)}`,
               },
             ] as const).map((item) => {
               const h = item.health || {};
@@ -147,7 +147,7 @@ export function SystemOverviewTab({
                   <span className="dot" />
                   <span className="name">{containerLabel(name)}</span>
                   <span className="metrics">
-                    CPU {c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'} · память{' '}
+                    CPU {c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память{' '}
                     {c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'}
                   </span>
                 </div>

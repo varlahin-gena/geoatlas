@@ -105,17 +105,25 @@ body.page-map {
     border-bottom: 1px solid var(--border);
     z-index: var(--z-map-topbar);
     min-width: 0;
+    container-type: inline-size;
+    container-name: map-chrome;
 }
 html[data-theme="light"] body.page-map .map-chrome,
 html[data-theme="light"] body.page-map .sidebar {
     box-shadow: var(--shadow-sm), var(--shadow-menu);
 }
 .map-learning-note {
-    margin: 0;
-    padding: 0 16px 8px;
+    margin: 8px 0 0;
+    padding: 0;
     font-size: 12px;
     line-height: 1.35;
     color: var(--text-muted);
+}
+.map-filters-active .map-filter-chips {
+    padding: 0;
+}
+.map-filters-active .map-learning-note:first-child {
+    margin-top: 0;
 }
 .map-layers-actions {
     display: flex;
@@ -123,12 +131,14 @@ html[data-theme="light"] body.page-map .sidebar {
     gap: 6px;
 }
 .map-chrome-action-btn {
+    /* Map tool chip — denser than page .btn (radius 6, panel-2 fill). */
     background: var(--panel-2);
     border: 1px solid var(--border);
     color: var(--text);
-    border-radius: 8px;
-    padding: 6px 10px;
+    border-radius: 6px;
+    padding: 5px 9px;
     font-size: 12px;
+    font-weight: 500;
     min-height: 28px;
     cursor: pointer;
 }
@@ -317,22 +327,22 @@ html[data-theme="light"] body.page-map .sidebar {
     font-size: 10px; font-weight: 700; line-height: 1;
 }
 .topbar .map-chrome-panel {
-    position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dropdown);
-    /* width vs trigger: 100% is the button; clamp with max-width to the viewport */
+    position: absolute; top: calc(100% + var(--space-2)); left: 0; z-index: var(--z-dropdown);
+    /* Clamp to map-chrome container — never 100vw (gate 34). */
     width: 340px;
-    max-width: calc(100vw - 24px);
+    max-width: calc(100cqi - var(--space-5));
     max-height: min(85vh, 640px); overflow: auto;
     background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
-    box-shadow: var(--shadow); padding: 10px 12px;
+    box-shadow: var(--shadow); padding: var(--space-3);
 }
 .topbar .map-layers-panel {
     left: auto;
     right: 0;
     width: 520px;
-    max-width: calc(100vw - 24px);
+    max-width: calc(100cqi - var(--space-5));
     max-height: min(90vh, 720px);
     overflow: visible;
-    padding: 14px 16px 16px;
+    padding: var(--space-3) var(--space-4) var(--space-4);
 }
 .topbar .map-layers-panel .map-layers-grid {
     display: grid;
@@ -346,13 +356,13 @@ html[data-theme="light"] body.page-map .sidebar {
 @media (max-width: 640px) {
   .topbar .map-layers-panel {
     width: 360px;
-    max-width: calc(100vw - 16px);
+    max-width: calc(100cqi - var(--space-4));
     max-height: min(85vh, 640px);
     overflow: auto;
   }
   .topbar .map-layers-panel .map-layers-grid {
     grid-template-columns: 1fr;
-    gap: 12px;
+    gap: var(--space-3);
   }
 }
 .topbar .map-chrome-panel-head {
@@ -539,7 +549,14 @@ html[data-theme="light"] body.page-map .sidebar {
 .legend-line { width: 18px; height: 3px; border-radius: 2px; }
 #map-host .maplibregl-map { position: absolute; inset: 0; }
 #map-host .maplibregl-ctrl-bottom-right { z-index: var(--z-map-ctrl); }
-#map-host { background: rgb(var(--map-base-rgb)); }
+/* Token ground under MapLibre canvas — visible while style/tiles hydrate (no white flash). */
+#map-host {
+  background: rgb(var(--map-base-rgb));
+}
+#map-host .maplibregl-canvas,
+#map-host .maplibregl-canvas-container {
+  background: transparent;
+}
 .detail-sparkline {
     margin: 8px 0 4px;
     background: var(--panel);

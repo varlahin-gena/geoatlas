@@ -151,6 +151,7 @@ export function PageSkeleton({ label = 'Загрузка…' }: { label?: string
       data-testid="page-skeleton"
       role="status"
       aria-live="polite"
+      aria-busy="true"
       aria-label={label}
     >
       <span className="visually-hidden">{label}</span>

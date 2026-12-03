@@ -7,7 +7,6 @@ import { SearchBuilder } from './SearchBuilder';
 import {
   countActiveMapFilters,
   describeActiveMapFilters,
-  MapFilterChipsBar,
   MapFiltersPanel,
 } from './MapFiltersPanel';
 import { MapLayersPanel } from './MapLayersPanel';
@@ -64,7 +63,7 @@ export type MapTopbarProps = {
     setPeriodTo: (v: string) => void;
     fetchData: () => void | Promise<void>;
   };
-  /** Quiet status under chips (e.g. anomaly baseline learning). */
+  /** Quiet status inside Фильтры (e.g. anomaly baseline learning). */
   learningNote?: string | null;
   layers: {
     viewMode: 'map' | 'globe';
@@ -336,6 +335,8 @@ export function MapTopbar({
               repTree,
             }}
             onReset={resetFilters}
+            chips={filterChips}
+            learningNote={learningNote}
           />
         </div>
 
@@ -367,12 +368,6 @@ export function MapTopbar({
         <UserMenu />
         <SystemHealthPill />
       </header>
-      <MapFilterChipsBar chips={filterChips} onResetAll={resetFilters} />
-      {learningNote ? (
-        <p className="map-learning-note" role="status">
-          {learningNote}
-        </p>
-      ) : null}
     </div>
   );
 }
