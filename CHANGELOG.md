@@ -5,6 +5,26 @@
 
 ## [Unreleased]
 
+## [2.8.8] — 2026-12-03
+
+Патч: карта и Hallmark UI polish, hardening API schema и SSH firewall.
+
+### Changed
+- **Карта**: дуги — поток source→target, muted allow / sharp block, dim siblings при выборе; цвета из `--map-arc-*-rgb`.
+- **Карта**: старт с token-bg до CARTO (без белой вспышки); чипы фильтров и baseline только в панели «Фильтры».
+- **UI**: роли кнопок quiet / primary / ghost / danger; шкала `--space-*`; dropdown clamp через `100cqi` (не `100vw`).
+- **Система**: числа в таблице коннекторов выровнены вправо; meta без middle-dot.
+
+### Fixed
+- **API**: жёстче schema validation для request bodies (#235).
+- **Установка**: усилен allow SSH до enable firewalld/UFW (#234).
+- **Frontend**: knip — `MapFilterChipsBar` больше не экспортируется (#239).
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.8**
+
 ## [2.8.7] — 2026-12-02
 
 Патч: установщик больше не отрезает SSH при включении UFW/firewalld.
@@ -280,6 +300,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.8]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.8
 [2.8.7]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.7
 [2.8.6]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.6
 [2.8.5]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.5
