@@ -12,7 +12,7 @@ import {
 describe('huntDisplay', () => {
   const base = {
     id: '1',
-    name: '1 час · поиск · заблокированные 1',
+    name: '1 час, поиск, заблокированные 1',
     map: {
       period: '1h',
       group_by: 'city',
@@ -25,7 +25,7 @@ describe('huntDisplay', () => {
   it('prefers city from query as card title', () => {
     expect(extractHuntPlace(base.map)).toBe('Новосибирск');
     expect(huntCardTitle(base)).toBe('Новосибирск');
-    expect(huntCardSubtitle(base.map)).toBe('1 час · заблокированные · по городам');
+    expect(huntCardSubtitle(base.map)).toBe('1 час, заблокированные, по городам');
     expect(huntQueryLabel(base.map)).toBe('город Новосибирск');
   });
 
@@ -46,7 +46,7 @@ describe('huntDisplay', () => {
         ...base,
         schedule: { enabled: true, interval_min: 60, edge_threshold: 10, edge_ratio: 2 },
       }),
-    ).toBe('каждые 1 ч · порог 10 · ×2');
+    ).toBe('каждые 1 ч, порог 10, ×2');
     expect(huntLastRunLabel(base).label).toBe('Ещё не запускали');
   });
 });

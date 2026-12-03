@@ -37,7 +37,7 @@ function roleLine(byRole?: Record<string, number>): string {
   const parts = Object.entries(byRole)
     .filter(([, n]) => n > 0)
     .map(([role, n]) => `${roleLabel(role)}: ${n}`);
-  return parts.length ? parts.join(' · ') : 'н/д';
+  return parts.length ? parts.join(', ') : 'н/д';
 }
 
 function resultClass(result?: string): string {
@@ -147,7 +147,7 @@ export function SystemSecurityTab() {
         posture.tls.not_after ? `действует до ${posture.tls.not_after}` : null,
       ]
         .filter(Boolean)
-        .join(' · ')
+        .join(', ')
     : 'не установлен';
 
   return (
@@ -368,7 +368,7 @@ export function SystemSecurityTab() {
               {posture?.users?.must_reset_password ? (
                 <span className="v-meta">
                   {' '}
-                  · нужно сменить пароль: {posture.users.must_reset_password}
+                  (нужно сменить пароль: {posture.users.must_reset_password})
                 </span>
               ) : null}
             </span>
@@ -382,7 +382,7 @@ export function SystemSecurityTab() {
               {posture?.tokens?.expiring_soon ? (
                 <span className="v-meta">
                   {' '}
-                  · скоро истекают (≤30 дн.): {posture.tokens.expiring_soon}
+                  (скоро истекают ≤30 дн.: {posture.tokens.expiring_soon})
                 </span>
               ) : null}
             </span>

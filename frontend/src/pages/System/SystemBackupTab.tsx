@@ -301,7 +301,7 @@ export function SystemBackupTab() {
                 {formatBackupState(
                   typeof status?.state === 'string' ? status.state : undefined,
                 )}
-                {status?.name ? ` · ${String(status.name)}` : ''}
+                {status?.name ? `, ${String(status.name)}` : ''}
               </span>
             </div>
             <div className="kv-row">
@@ -337,7 +337,7 @@ export function SystemBackupTab() {
                   <>есть несохранённые изменения</>
                 ) : savedSched.enabled ? (
                   <>
-                    <strong>включено</strong> · ежедневно {formatLocalTime(savedSched)}
+                    <strong>включено</strong>, ежедневно {formatLocalTime(savedSched)}
                   </>
                 ) : (
                   <strong>выключено</strong>
@@ -401,8 +401,8 @@ export function SystemBackupTab() {
             <>
               Применено: {fmtDate(savedSched.updated_at, savedSched.timezone)}
               {savedSched.enabled
-                ? ` · ${formatLocalTime(savedSched)} · хранить ${fmtNumber(savedSched.keep)}`
-                : ' · автобэкап выключен'}
+                ? `, ${formatLocalTime(savedSched)}, хранить ${fmtNumber(savedSched.keep)}`
+                : ', автобэкап выключен'}
             </>
           ) : (
             <>Из UI ещё не сохраняли: действуют настройки сервера по умолчанию.</>

@@ -53,7 +53,7 @@ export function reputationSourceLabel(raw?: string): string {
   return raw!.trim();
 }
 
-/** Short label for table cells: host · filename, full URL via title. */
+/** Short label for table cells: host, filename, full URL via title. */
 export function shortReputationUrl(raw?: string): string {
   const url = (raw || '').trim();
   if (!url) return 'н/д';
@@ -62,7 +62,7 @@ export function shortReputationUrl(raw?: string): string {
     const parts = u.pathname.split('/').filter(Boolean);
     const file = parts[parts.length - 1] || '';
     const host = u.host.replace(/^www\./, '');
-    if (file && parts.length > 1) return `${host} · ${decodeURIComponent(file)}`;
+    if (file && parts.length > 1) return `${host}, ${decodeURIComponent(file)}`;
     if (file) return `${host}/${decodeURIComponent(file)}`;
     return host || url;
   } catch {

@@ -22,9 +22,9 @@ describe('reputationDisplay', () => {
       shortReputationUrl(
         'https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/botscout_1d.ipset',
       ),
-    ).toBe('raw.githubusercontent.com · botscout_1d.ipset');
+    ).toBe('raw.githubusercontent.com, botscout_1d.ipset');
     expect(shortReputationUrl('https://www.spamhaus.org/drop/drop_v4.json')).toBe(
-      'spamhaus.org · drop_v4.json',
+      'spamhaus.org, drop_v4.json',
     );
     expect(shortReputationUrl('')).toBe('н/д');
     expect(shortReputationUrl('not a url but somehow long enough to need truncation!!!!')).toMatch(

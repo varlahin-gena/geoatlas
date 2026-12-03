@@ -6,7 +6,7 @@ export function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** @deprecated Prefer `@/lib/format` — kept for system pages. */
+/** @deprecated Prefer `@/lib/format`: kept for system pages. */
 export function fmtBytes(bytes: unknown): string {
   return fmtBytesShared(bytes);
 }
@@ -80,7 +80,7 @@ export function containerLabel(name: string): string {
 
 export function capacityHint(capPct: number): string {
   if (capPct > 125) {
-    return 'Нагрузка выше лимита профиля — увеличьте профиль или снизьте входящий поток.';
+    return 'Нагрузка выше лимита профиля: увеличьте профиль или снизьте входящий поток.';
   }
   return 'Нагрузка близка к лимиту профиля.';
 }
@@ -176,9 +176,9 @@ const EDGES_PHASE_LABEL: Record<string, string> = {
 };
 
 const EDGES_MESSAGE_HINT: Record<string, string> = {
-  'up to date': 'Сводки актуальны — карта читает суточные данные.',
+  'up to date': 'Сводки актуальны: карта читает суточные данные.',
   'not started': 'Подготовка сводок ещё не запускалась.',
-  'traffic_logs empty': 'Сырых логов пока нет — сводки появятся после первых событий.',
+  'traffic_logs empty': 'Сырых логов пока нет: сводки появятся после первых событий.',
 };
 
 /** Badge for Overview: human status, not raw state/phase tokens. */
@@ -189,7 +189,7 @@ export function edgesAggBadge(edges?: EdgesAgg): string {
   const phase = edges.phase || '';
   if (!phase || state === 'ready' || state === 'idle') return stateLabel;
   const phaseLabel = EDGES_PHASE_LABEL[phase] || phase;
-  return `${stateLabel} · ${phaseLabel}`;
+  return `${stateLabel}, ${phaseLabel}`;
 }
 
 export function edgesMapSourceLabel(source?: string): string {
@@ -212,21 +212,21 @@ export function edgesAggHint(edges?: EdgesAgg): string {
   const state = edges.state || 'idle';
   const phase = edges.phase || '';
   if (state === 'running' && phase === 'schema') {
-    return 'Готовится схема сводок — карта временно на подробных логах.';
+    return 'Готовится схема сводок: карта временно на подробных логах.';
   }
   if (state === 'running') {
-    return 'Идёт заполнение сводок — карта пока на подробных логах.';
+    return 'Идёт заполнение сводок: карта пока на подробных логах.';
   }
   if (state === 'pending') {
     return 'Схема готова, заполнение истории ещё не запускалось.';
   }
   if (state === 'ready') {
-    return 'Сводки готовы — карта читает суточные данные.';
+    return 'Сводки готовы: карта читает суточные данные.';
   }
   if (state === 'error') {
     return msg
       ? `Ошибка подготовки сводок: ${msg}`
-      : 'Ошибка подготовки сводок — перезапустите сервис или смотрите логи.';
+      : 'Ошибка подготовки сводок: перезапустите сервис или смотрите логи.';
   }
   if (msg) return msg;
   return '';

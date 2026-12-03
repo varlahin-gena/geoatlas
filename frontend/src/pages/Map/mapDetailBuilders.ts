@@ -184,10 +184,10 @@ function formatConnPeer(line: MapLine, asSrc: boolean): string {
   const country = asSrc ? line.dst_country : line.src_country;
   const parts = [peerLabel || peerKey];
   if (port) parts.push(`:${port}`);
-  if (line.device) parts.push(`· ${line.device}`);
-  else if (country) parts.push(`· ${mapRuCountry(country)}`);
+  if (line.device) parts.push(String(line.device));
+  else if (country) parts.push(mapRuCountry(country));
   parts.push(`(${fmtNumber(line.count)})`);
-  return parts.join(' ');
+  return parts.join(', ');
 }
 
 function connectionsForPoint(key: string, allLines: MapLine[]) {
@@ -235,7 +235,7 @@ export function buildPointDetail(
   }
   if (conn.out.length) {
     sections.push({
-      title: `Куда (исходящие · ${conn.out.length})`,
+      title: `Куда (исходящие, ${conn.out.length})`,
       rows: conn.out.slice(0, 30).map((line) => ({
         key: '→',
         value: formatConnPeer(line, true),
@@ -247,7 +247,7 @@ export function buildPointDetail(
   }
   if (conn.inn.length) {
     sections.push({
-      title: `Откуда (входящие · ${conn.inn.length})`,
+      title: `Откуда (входящие, ${conn.inn.length})`,
       rows: conn.inn.slice(0, 30).map((line) => ({
         key: '←',
         value: formatConnPeer(line, false),
@@ -316,7 +316,7 @@ export function buildCountryDetailBase(
   ];
   if (topLines.length) {
     sections.push({
-      title: `Топ связей · ${topLines.length}`,
+      title: `Топ связей, ${topLines.length}`,
       rows: topLines.map((line) => ({
         key: line.status || 'н/д',
         value: `${line.src_label || line.src} → ${line.dst_label || line.dst} (${fmtNumber(line.count)})`,

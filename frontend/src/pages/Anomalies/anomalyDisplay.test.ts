@@ -93,7 +93,7 @@ describe('anomalyDisplay', () => {
     const surge = {
       code: 'blocked_surge',
       code_label: 'Резкий рост блокировок',
-      title: 'Резкий рост блокировок · 10.0.0.0/8 (Новосибирск) · 680861 за 15 мин, было 103447',
+      title: 'Резкий рост блокировок, 10.0.0.0/8 (Новосибирск), 680861 за 15 мин, было 103447',
       detail: {
         network: '10.0.0.0/8',
         label: 'Новосибирск',
@@ -105,7 +105,7 @@ describe('anomalyDisplay', () => {
     expect(formatAnomalyDescription(surge)).toEqual({
       subject: 'Новосибирск',
       detail: '10.0.0.0/8',
-      delta: '680\u00a0861 за 15 мин · было 103\u00a0447',
+      delta: '680\u00a0861 за 15 мин, было 103\u00a0447',
     });
   });
 
@@ -157,9 +157,9 @@ describe('anomalyDisplay', () => {
         { map: { q: 'city:Новосибирск' } } as AnomalyEvent,
         1,
       ),
-    ).toBe('Связи за 1 ч · город Новосибирск');
+    ).toBe('Связи за 1 ч, город Новосибирск');
     expect(anomalyPeersScopeLabel({ src_ip: '10.0.0.1' } as AnomalyEvent, 2)).toBe(
-      'Связи за 2 ч · источник 10.0.0.1',
+      'Связи за 2 ч, источник 10.0.0.1',
     );
     expect(
       anomalyPeersScopeLabel(
@@ -170,7 +170,7 @@ describe('anomalyDisplay', () => {
         } as AnomalyEvent,
         24,
       ),
-    ).toBe('Связи за 24 ч · источник 1.0.1.50');
+    ).toBe('Связи за 24 ч, источник 1.0.1.50');
   });
 
   it('widens peers period like the map jump (default ≥1d + alert age)', () => {

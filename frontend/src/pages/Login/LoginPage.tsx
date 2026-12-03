@@ -53,7 +53,7 @@ export default function LoginPage() {
         } else if (/account disabled/i.test(err.message)) {
           setError('Учётная запись отключена');
         } else if (/too many attempts/i.test(err.message)) {
-          setError('Слишком много попыток — подождите и попробуйте снова');
+          setError('Слишком много попыток: подождите и попробуйте снова');
         } else {
           setError(err.message || 'Ошибка входа');
         }

@@ -3,7 +3,7 @@ const CONTROL_LABELS: Record<string, string> = {
   'Zoom in': 'Приблизить',
   'Zoom out': 'Отдалить',
   'Reset bearing to north': 'Сбросить ориентацию на север',
-  'Drag to rotate map, click to reset north': 'Тяните для поворота, клик — на север',
+  'Drag to rotate map, click to reset north': 'Тяните для поворота, клик: на север',
   'Toggle attribution': 'Показать источник карты',
   'Map compass': 'Компас карты',
 };

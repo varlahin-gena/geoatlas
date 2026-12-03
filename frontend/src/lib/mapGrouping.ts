@@ -19,7 +19,7 @@ export const MAP_GROUP_BY_LABELS: Record<MapGroupBy, string> = {
   city: 'Город',
   country: 'Страна',
   continent: 'Континент',
-  city_country: 'Город — страна',
+  city_country: 'Город / страна',
 };
 
 const GROUP_SET = new Set<string>(MAP_GROUP_BY_KEYS);

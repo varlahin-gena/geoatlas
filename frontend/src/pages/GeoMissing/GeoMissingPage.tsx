@@ -245,7 +245,7 @@ export default function GeoMissingPage() {
     <SettingsLayout title="IP без координат" plainTitle>
       <div className="page-content-inner">
         <p className="page-lead">
-          Уникальные IP без координат. Публичные — в базу GeoIP; приватные на карте обычно не нужны.
+          Уникальные IP без координат. Публичные: в базу GeoIP; приватные на карте обычно не нужны.
         </p>
         <div className="page-actions">
           <button type="button" className="btn" onClick={() => void copyPublic()}>
@@ -277,7 +277,7 @@ export default function GeoMissingPage() {
 
         {showPublicBanner ? (
           <p className="geo-missing-banner" role="status">
-            Публичные IP без GeoIP — добавьте диапазон в базу (кнопка «В базу» в строке). Страна в
+            Публичные IP без GeoIP: добавьте диапазон в базу (кнопка «В базу» в строке). Страна в
             логе может быть подсказкой, но не заменяет запись в базе.
           </p>
         ) : null}

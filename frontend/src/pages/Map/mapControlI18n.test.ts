@@ -17,7 +17,7 @@ describe('localizeMapLibreControls', () => {
     expect(buttons[0].getAttribute('title')).toBe('Приблизить');
     expect(buttons[0].getAttribute('aria-label')).toBe('Приблизить');
     expect(buttons[1].getAttribute('title')).toBe('Отдалить');
-    expect(buttons[2].getAttribute('aria-label')).toBe('Тяните для поворота, клик — на север');
+    expect(buttons[2].getAttribute('aria-label')).toBe('Тяните для поворота, клик: на север');
     expect(buttons[3].getAttribute('title')).toBe('Показать источник карты');
     expect(buttons[4].getAttribute('title')).toBe('Custom');
   });

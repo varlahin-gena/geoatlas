@@ -8,10 +8,10 @@ export function parseErrorReasonLabel(raw?: string): string {
   const parserList = parsers?.[1]?.trim();
 
   if (lower.includes('не удалось разобрать') || lower.includes('не разобр')) {
-    return parserList ? `Не разобрано · ${parserList}` : 'Не разобрано';
+    return parserList ? `Не разобрано, ${parserList}` : 'Не разобрано';
   }
   if (lower.includes('не распознан') || lower.includes('unknown format') || lower.includes('no parser')) {
-    return parserList ? `Формат не распознан · ${parserList}` : 'Формат не распознан';
+    return parserList ? `Формат не распознан, ${parserList}` : 'Формат не распознан';
   }
   if (lower.includes('skip') || lower.includes('пропущ')) {
     return 'Пропущено';

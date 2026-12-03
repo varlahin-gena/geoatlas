@@ -77,7 +77,7 @@ export default function ChangePasswordPage() {
             <p className="auth-sub">
               {user?.must_reset_password
                 ? 'Требуется сменить пароль'
-                : 'Новый пароль · остальные сессии будут завершены'}
+                : 'Новый пароль, остальные сессии будут завершены'}
             </p>
           </div>
         </div>

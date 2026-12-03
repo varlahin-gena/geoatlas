@@ -1,6 +1,6 @@
 /**
  * Nav icons — Phosphor Regular paths (MIT).
- * https://github.com/phosphor-icons/core · inline SVG, no runtime dependency.
+ * https://github.com/phosphor-icons/core, inline SVG, no runtime dependency.
  */
 export function NavIcon({ kind }: { kind: string }) {
   const common = {

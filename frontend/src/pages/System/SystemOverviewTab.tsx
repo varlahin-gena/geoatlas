@@ -143,8 +143,7 @@ export function SystemOverviewTab({
               const c = stats?.containers?.[name];
               const up = num(c?.mem_bytes) > 0;
               return (
-                <div key={name} className={`container-chip${up ? ' up' : ''}`}>
-                  <span className="dot" />
+                <div key={name} className={`container-chip${up ? ' up' : ' down'}`}>
                   <span className="name">{containerLabel(name)}</span>
                   <span className="metrics">
                     CPU {c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память{' '}

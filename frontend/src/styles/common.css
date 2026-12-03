@@ -376,9 +376,10 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
   align-items: center;
   gap: 6px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 10px 0 8px;
   background: var(--panel-2);
   border: 1px solid var(--border);
+  border-left: 3px solid var(--text-muted);
   border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
@@ -386,19 +387,11 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
   flex-shrink: 0;
   user-select: none;
 }
-.status-pill .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-/* Solid state mark only — no glow (gate 63 decorative status dots). */
-.status-pill.ok .dot { background: var(--green); }
-.status-pill.warn .dot { background: var(--orange); }
-.status-pill.bad .dot { background: var(--red); }
-.status-pill.warn { color: var(--orange); }
-.status-pill.bad { color: var(--red); }
-.status-pill .status-pill-icon { margin-left: 4px; opacity: 0.6; flex-shrink: 0; }
+/* State via border + type colour — no status dots (gate 63). */
+.status-pill.ok { border-left-color: var(--green); color: var(--text); }
+.status-pill.warn { border-left-color: var(--orange); color: var(--orange); }
+.status-pill.bad { border-left-color: var(--red); color: var(--red); }
+.status-pill .status-pill-icon { margin-left: 2px; opacity: 0.6; flex-shrink: 0; }
 .status-pill:not(a) { cursor: default; }
 
 .page-content {

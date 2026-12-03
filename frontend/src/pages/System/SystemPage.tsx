@@ -201,7 +201,6 @@ export default function SystemPage() {
             Авто-обновление
           </label>
           <div className={`health-pill ${healthLevel}`}>
-            <span className="dot" />
             <span>{stats ? healthText : 'загрузка…'}</span>
           </div>
         </>
@@ -214,8 +213,7 @@ export default function SystemPage() {
         >
           {alerts.length ? (
             <>
-              <div className="chrome-section-head">
-                <span className="accent-dot" style={{ background: 'var(--orange)' }} />
+              <div className="chrome-section-head chrome-section-head--alert">
                 <span>Алерты</span>
                 <span className="chrome-section-meta">{alerts.length}</span>
               </div>
@@ -277,7 +275,7 @@ export default function SystemPage() {
               <span
                 className={`sm-value ${toneClass(dropsTone(dropsPerSec + syslogngDropsPerSec, bufferDropsPerSec))}`}
                 id="statusDrops"
-                title={`приём ${fmtNumber(dropsPerSec)}/с · буфер ${fmtNumber(bufferDropsPerSec)}/с · syslog ${fmtNumber(syslogngDropsPerSec)}/с`}
+                title={`приём ${fmtNumber(dropsPerSec)}/с, буфер ${fmtNumber(bufferDropsPerSec)}/с, syslog ${fmtNumber(syslogngDropsPerSec)}/с`}
               >
                 {fmtNumber(dropsPerSec + bufferDropsPerSec + syslogngDropsPerSec)}/с
               </span>

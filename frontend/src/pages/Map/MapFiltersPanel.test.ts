@@ -61,7 +61,7 @@ describe('describeActiveMapFilters', () => {
       hideIntraCountry: true,
     });
     expect(chips.map((c) => c.id)).toEqual(['groupBy', 'hideIntra']);
-    expect(chips[0]?.label).toMatch(/город — страна/i);
+    expect(chips[0]?.label).toMatch(/город \/ страна/i);
   });
 
   it('countActiveMapFilters ignores search', () => {
