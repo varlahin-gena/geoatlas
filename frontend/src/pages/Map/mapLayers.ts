@@ -634,7 +634,10 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
     );
   }
 
-  const nodeOpacity = 150;
+  const nodeRgb = cssRgbOr('--map-node-rgb', [148, 163, 184]);
+  // Keep nodes as quiet anchors under arcs — never compete with flow colour.
+  const nodeOpacity = 88;
+  const highlightRgb = cssRgbOr('--map-arc-block-rgb', ARC_FALLBACK.block);
 
   const hoverAccent = cssRgbOr('--map-arc-mono-rgb', ARC_FALLBACK.mono);
 
@@ -758,28 +761,49 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
       filled: true,
       radiusUnits: 'pixels',
       getPosition: (d: MapPointEntry) => displayCoords.get(d.key) ?? [d.lon, d.lat],
+      // Quieter than arcs: small cool discs, slight size by count.
       getRadius: (d: MapPointEntry) => {
-        const base = Math.max(1.5, Math.min(8, 1.5 + Math.sqrt(d.count || 1) * 0.6));
-        if (opts.highlightNodeKeys?.includes(d.key)) return base + 4;
+        const base = Math.max(0.9, Math.min(2.8, 0.9 + Math.sqrt(d.count || 1) * 0.28));
+        if (opts.highlightNodeKeys?.includes(d.key)) return base + 1.8;
         return base;
       },
       getFillColor: (d: MapPointEntry) =>
         opts.highlightNodeKeys?.includes(d.key)
-          ? ([225, 29, 72, 200] as [number, number, number, number])
-          : ([88, 166, 255, nodeOpacity] as [number, number, number, number]),
+          ? ([highlightRgb[0], highlightRgb[1], highlightRgb[2], 210] as [
+              number,
+              number,
+              number,
+              number,
+            ])
+          : ([nodeRgb[0], nodeRgb[1], nodeRgb[2], nodeOpacity] as [
+              number,
+              number,
+              number,
+              number,
+            ]),
       getLineColor: (d: MapPointEntry) =>
         opts.highlightNodeKeys?.includes(d.key)
-          ? ([225, 29, 72, 255] as [number, number, number, number])
-          : outlineSoft,
+          ? ([highlightRgb[0], highlightRgb[1], highlightRgb[2], 255] as [
+              number,
+              number,
+              number,
+              number,
+            ])
+          : ([outlineSoft[0], outlineSoft[1], outlineSoft[2], 90] as [
+              number,
+              number,
+              number,
+              number,
+            ]),
       lineWidthUnits: 'pixels',
-      getLineWidth: (d: MapPointEntry) => (opts.highlightNodeKeys?.includes(d.key) ? 2 : 0.7),
-      radiusMinPixels: 1.5,
-      radiusMaxPixels: 14,
+      getLineWidth: (d: MapPointEntry) => (opts.highlightNodeKeys?.includes(d.key) ? 1.2 : 0.3),
+      radiusMinPixels: 1,
+      radiusMaxPixels: 5,
       updateTriggers: {
-        getFillColor: [opts.highlightNodeKeys],
+        getFillColor: [opts.highlightNodeKeys, opts.theme],
         getRadius: [opts.highlightNodeKeys],
         getLineWidth: [opts.highlightNodeKeys],
-        getLineColor: [opts.highlightNodeKeys],
+        getLineColor: [opts.highlightNodeKeys, opts.theme],
       },
       parameters: isGlobe ? GLOBE_LAYER_PARAMETERS : undefined,
       onClick: (info: { object?: MapPointEntry }) => {

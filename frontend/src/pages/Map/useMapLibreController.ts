@@ -107,6 +107,13 @@ export function useMapLibreController(opts: {
         map.jumpTo({ center, zoom, bearing, pitch });
         applyMapProjection(map, viewModeRef.current);
         map.triggerRepaint();
+        map.once('idle', () => {
+          try {
+            hideBasemapCountryLabels(map);
+          } catch {
+            /* ignore */
+          }
+        });
       } catch {
         /* ignore */
       }
@@ -359,6 +366,19 @@ export function useMapLibreController(opts: {
       applyMapProjection(map, 'map');
       applyMapFitZoom(map, { ...DEFAULT_MAP_VIEW });
     }
+    // Projection / style idle can re-enable CARTO symbols — keep them off.
+    try {
+      hideBasemapCountryLabels(map);
+    } catch {
+      /* ignore */
+    }
+    map.once('idle', () => {
+      try {
+        hideBasemapCountryLabels(map);
+      } catch {
+        /* ignore */
+      }
+    });
     if (overlayRef.current) {
       overlayRef.current.setProps({ views: undefined });
     }
