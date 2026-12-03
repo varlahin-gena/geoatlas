@@ -68,10 +68,11 @@ body.page-admin {
         /* скролл задаётся в common.css: body.page-admin .admin-main > .content */
     }
 
-    /* Sticky chrome: alerts + metrics + tabs */
+    /* Sticky chrome: alerts + metrics + tabs.
+       Scroll parent is .content (not the viewport) — top must be 0, not topbar-h. */
     .content-chrome {
         position: sticky;
-        top: var(--topbar-h);
+        top: 0;
         z-index: 40;
         flex-shrink: 0;
         margin: 0 -20px;

@@ -109,6 +109,8 @@
   --map-arc-unknown-rgb: 110, 118, 129;
   --map-arc-mono-rgb: 88, 166, 255;
   --map-arc-rep-rgb: 210, 153, 34;
+  /* Nodes stay quieter than arcs — soft cool grey, not neon blue discs. */
+  --map-node-rgb: 148, 163, 184;
 
   /* 4px spacing scale (gate 24b). Prefer these over ad-hoc 6/10px. */
   --space-1: 4px;
@@ -162,6 +164,7 @@ html[data-theme="light"] {
   --map-arc-unknown-rgb: 110, 118, 129;
   --map-arc-mono-rgb: 37, 99, 235;
   --map-arc-rep-rgb: 122, 82, 0;
+  --map-node-rgb: 100, 116, 139;
 }
 
 @media (prefers-reduced-motion: reduce) {

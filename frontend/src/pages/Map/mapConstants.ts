@@ -262,21 +262,33 @@ export function emptyStyleFallback(mode: 'map' | 'globe' = 'map') {
 }
 
 /**
- * CARTO Dark Matter / Positron text layers (EN places, roads, water, POI).
- * All clash with our optional RU country TextLayer — hide the whole symbol set.
+ * CARTO Dark Matter / Positron (and globe) text layers — places, roads, water, POI.
+ * Globe styles may use hyphenated ids; prefer matching any place/label symbol.
  */
 export function isBasemapTextLabelLayer(id: string): boolean {
+  const k = id.toLowerCase();
   return (
-    id.startsWith('place_') ||
-    id.startsWith('roadname_') ||
-    id.startsWith('watername_') ||
-    id.startsWith('waterway_label') ||
-    id.startsWith('poi_') ||
-    id === 'housenumber'
+    k.startsWith('place_') ||
+    k.startsWith('place-') ||
+    k.startsWith('roadname_') ||
+    k.startsWith('roadname-') ||
+    k.startsWith('watername_') ||
+    k.startsWith('watername-') ||
+    k.startsWith('waterway_label') ||
+    k.startsWith('waterway-label') ||
+    k.startsWith('poi_') ||
+    k.startsWith('poi-') ||
+    k.includes('country') ||
+    k.includes('continent') ||
+    k.includes('state') ||
+    k.includes('city') ||
+    k.includes('settlement') ||
+    k.includes('label') ||
+    k === 'housenumber'
   );
 }
 
-/** Hide all basemap EN text; RU country names stay on the «Названия стран» checkbox. */
+/** Hide basemap EN text; RU names only via deck TextLayer «Названия стран». */
 export function hideBasemapCountryLabels(map: {
   getStyle: () => { layers?: Array<{ id: string; type?: string }> } | undefined;
   getLayer: (id: string) => unknown;
@@ -286,8 +298,8 @@ export function hideBasemapCountryLabels(map: {
   const layers = map.getStyle()?.layers;
   if (!layers?.length) return;
   for (const layer of layers) {
+    // Hide every basemap symbol layer — safer on globe where ids diverge from 2D.
     if (layer.type !== 'symbol') continue;
-    if (!isBasemapTextLabelLayer(layer.id)) continue;
     if (!map.getLayer(layer.id)) continue;
     try {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
