@@ -30,7 +30,7 @@ export default function ProfilePage() {
   const [prefsBusy, setPrefsBusy] = useState(false);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Профиль';
+    document.title = 'ГеоАтлас: Профиль';
   }, []);
 
   const newPasswordHint = useMemo(() => {

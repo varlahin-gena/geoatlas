@@ -223,7 +223,7 @@ export default function AnomaliesPage() {
   }, [code, includeAcked, limit, sinceHours, severity, toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Аномалии';
+    document.title = 'ГеоАтлас: Аномалии';
   }, []);
 
   useEffect(() => {
@@ -589,7 +589,7 @@ export default function AnomaliesPage() {
                       title="Нет алертов по текущим фильтрам"
                       description={
                         filtersActive
-                          ? 'Сбросьте фильтры или расширьте период — возможно, события уже есть за другое окно.'
+                          ? 'Сбросьте фильтры или расширьте период: возможно, события уже есть за другое окно.'
                           : 'Когда движок зафиксирует аномалию, она появится здесь.'
                       }
                       action={

@@ -53,9 +53,10 @@ body.page-admin {
         width: 9px; height: 9px; border-radius: 50%;
         background: var(--text-muted);
     }
-    .health-pill.ok .dot   { background: var(--green); box-shadow: 0 0 6px var(--green); }
-    .health-pill.warn .dot { background: var(--orange); box-shadow: 0 0 6px var(--orange); }
-    .health-pill.bad .dot  { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    /* Solid state mark only — no glow (gate 63). */
+    .health-pill.ok .dot   { background: var(--green); }
+    .health-pill.warn .dot { background: var(--orange); }
+    .health-pill.bad .dot  { background: var(--red); }
 
     .content {
         padding: 0 20px 20px;

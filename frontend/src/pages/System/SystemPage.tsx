@@ -76,7 +76,7 @@ export default function SystemPage() {
   }
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Мониторинг системы';
+    document.title = 'ГеоАтлас: Мониторинг системы';
   }, []);
 
   useEffect(() => {

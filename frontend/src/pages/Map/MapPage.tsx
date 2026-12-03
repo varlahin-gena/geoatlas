@@ -374,7 +374,7 @@ export default function MapPage() {
   });
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — SOC';
+    document.title = 'ГеоАтлас: SOC';
     document.body.classList.add('page-map');
     return () => document.body.classList.remove('page-map');
   }, []);

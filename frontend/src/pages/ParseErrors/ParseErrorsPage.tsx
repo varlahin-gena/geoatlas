@@ -173,7 +173,7 @@ export default function ParseErrorsPage() {
   }, [limit, search, toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Ошибки парсинга';
+    document.title = 'ГеоАтлас: Ошибки парсинга';
   }, []);
 
   useEffect(() => {

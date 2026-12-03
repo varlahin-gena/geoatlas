@@ -223,7 +223,7 @@ export default function GeoRangesPage() {
   }, [toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — База GeoIP';
+    document.title = 'ГеоАтлас: База GeoIP';
     const t = window.setTimeout(() => void load(), 300);
     return () => window.clearTimeout(t);
   }, [load]);

@@ -57,7 +57,7 @@ export default function TlsPage() {
   }, [toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — HTTPS-сертификаты';
+    document.title = 'ГеоАтлас: HTTPS-сертификаты';
     void load();
   }, [load]);
 

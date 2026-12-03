@@ -96,7 +96,7 @@ export default function InvestigatePage() {
   }, [toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Разбор инцидента';
+    document.title = 'ГеоАтлас: Разбор инцидента';
   }, []);
 
   useEffect(() => {

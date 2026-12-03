@@ -126,7 +126,7 @@ describe('sectionBadgeTitle', () => {
     const data = sections.find((s) => s.id === 'data')!;
     expect(sectionBadgeTitle(data, {})).toBe('Данные');
     expect(sectionBadgeTitle(data, { '/geo-missing': '41' })).toBe(
-      'Данные — IP без координат: 41',
+      'Данные: IP без координат: 41',
     );
   });
 });

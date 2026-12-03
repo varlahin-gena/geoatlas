@@ -8,7 +8,7 @@ export default function NotFoundPage() {
   const { user, loading } = useAuth();
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — 404';
+    document.title = 'ГеоАтлас: 404';
     document.body.classList.add('page-auth');
     return () => document.body.classList.remove('page-auth');
   }, []);
