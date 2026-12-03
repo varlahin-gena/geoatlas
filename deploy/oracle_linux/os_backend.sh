@@ -216,18 +216,25 @@ ga_os_configure_firewall() {
         [[ -f "${PROJECT_DIR}/certs/fullchain.pem" && -f "${PROJECT_DIR}/certs/privkey.pem" ]] && https_enabled=1
     fi
 
-    log "Открытие HTTP ${http_port}/tcp..."
-    systemctl enable --now firewalld || true
-
     _ga_os_source_firewall_helpers || true
-    # Keep admin SSH before reload (custom Port= from sshd_config included).
+    # Permanent SSH до enable/reload: иначе hardened-зона без ssh режет сессию при старте.
+    local ssh_ok=0
     if declare -F ga_firewalld_allow_ssh >/dev/null 2>&1; then
-        ga_firewalld_allow_ssh
+        if ga_firewalld_allow_ssh; then
+            ssh_ok=1
+        fi
     else
-        firewall-cmd --permanent --add-service=ssh || true
-        firewall-cmd --permanent --add-port=22/tcp || true
+        if firewall-cmd --permanent --add-service=ssh \
+            || firewall-cmd --permanent --add-port=22/tcp; then
+            ssh_ok=1
+        fi
+    fi
+    if ((ssh_ok != 1)); then
+        log "Не удалось открыть SSH в firewalld — экран не включаем (риск потери сессии)."
+        return 0
     fi
 
+    log "Открытие HTTP ${http_port}/tcp..."
     firewall-cmd --permanent --add-port="${http_port}/tcp" || true
     case "${https_enabled}" in
         1|true|TRUE|yes|YES|on|ON)
@@ -247,5 +254,6 @@ ga_os_configure_firewall() {
         log "Порт 514 пропущен (syslog отключён)."
     fi
 
+    systemctl enable --now firewalld || true
     firewall-cmd --reload || true
 }

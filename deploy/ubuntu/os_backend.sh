@@ -218,12 +218,20 @@ ga_os_configure_firewall() {
 
     _ga_os_source_firewall_helpers || true
     # SSH first: ufw --force enable defaults to deny incoming and would drop the session.
+    local ssh_ok=0
     if declare -F ga_ufw_allow_ssh >/dev/null 2>&1; then
-        ga_ufw_allow_ssh
+        if ga_ufw_allow_ssh; then
+            ssh_ok=1
+        fi
     else
         log "Открытие SSH 22/tcp..."
-        ufw allow OpenSSH 2>/dev/null || true
-        ufw allow 22/tcp || true
+        if ufw allow OpenSSH 2>/dev/null || ufw allow 22/tcp; then
+            ssh_ok=1
+        fi
+    fi
+    if ((ssh_ok != 1)); then
+        log "Не удалось открыть SSH в UFW — экран не включаем (риск потери сессии)."
+        return 0
     fi
 
     log "Открытие HTTP ${http_port}/tcp..."
