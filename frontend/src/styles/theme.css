@@ -62,7 +62,8 @@
   --text-dim: #9b9b9b;
   /* P0 a11y: ≥4.5:1 on --bg/#131209 and --panel/#181818 (was #6e6e6e ≈3.5:1). */
   --text-muted: #858585;
-  --accent: #58a6ff;
+  /* Desaturated SOC blue — sat under ~45%, still ≥4.5:1 on panel. */
+  --accent: #6b8fb8;
   --on-accent: #131209;
   --green: #3fb950;
   --red: #f85149;
@@ -109,23 +110,25 @@
   --map-arc-allow-rgb: 56, 148, 78;
   --map-arc-block-rgb: 248, 81, 73;
   --map-arc-unknown-rgb: 110, 118, 129;
-  --map-arc-mono-rgb: 88, 166, 255;
+  --map-arc-mono-rgb: 107, 143, 184;
   --map-arc-rep-rgb: 210, 153, 34;
   /* Nodes stay quieter than arcs — soft cool grey, not neon blue discs. */
   --map-node-rgb: 148, 163, 184;
 
-  /* 4px spacing scale (gate 24b). Prefer these over ad-hoc 6/10px. */
+  /* Spacing scale (Design Values): 0, 2, 4, 8, 12, 16, 24, 32, 40, 48… */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
 
-  /* UI density — comfortable desktop default (≥13px table text). */
+  /* UI density — snap to 12/14 type scale (no 13px). */
   --density-row-pad-y: var(--space-2);
   --density-row-pad-x: var(--space-2);
-  --density-font-table: 13px;
+  --density-font-table: 12px;
   --density-summary-gap: var(--space-2);
   --density-summary-pad: var(--space-2) var(--space-3);
 }
@@ -141,8 +144,8 @@ html[data-theme="light"] {
   --text: #111111;
   --text-dim: #555555;
   --text-muted: #6e6e6e;
-  /* P0 a11y: text/links on white ≥4.5:1 (was #3b82f6 ≈3.68:1). */
-  --accent: #2563eb;
+  /* Desaturated blue on light panels (≥4.5:1 on white). */
+  --accent: #3b6ea5;
   --on-accent: #ffffff;
   --green: #1a7f37;
   --red: #cf222e;
@@ -164,7 +167,7 @@ html[data-theme="light"] {
   --map-arc-allow-rgb: 26, 127, 55;
   --map-arc-block-rgb: 207, 34, 46;
   --map-arc-unknown-rgb: 110, 118, 129;
-  --map-arc-mono-rgb: 37, 99, 235;
+  --map-arc-mono-rgb: 59, 110, 165;
   --map-arc-rep-rgb: 122, 82, 0;
   --map-node-rgb: 100, 116, 139;
 }

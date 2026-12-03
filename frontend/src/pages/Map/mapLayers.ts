@@ -51,13 +51,14 @@ function arcRGB(
 }
 
 /** Quiet rank alpha (32–120). Status / endpoint / highlight scale this later. */
+/** Rank → alpha: top flows readable, long tail almost translucent (cuts spaghetti). */
 export function flowRankAlpha(rankIndex: number, total: number): number {
   const rankT = total <= 1 ? 1 : 1 - rankIndex / (total - 1);
-  return Math.round(32 + rankT * 88);
+  return Math.round(22 + rankT * 70);
 }
 
 /**
- * SOC + flow endpoint alpha. Allow muted, block sharp; source → target fade;
+ * SOC + flow endpoint alpha. Allow muted, block sharper; source → target fade;
  * highlight lifts the edge and dims siblings.
  */
 export function arcEndpointAlpha(
@@ -69,26 +70,26 @@ export function arcEndpointAlpha(
 ): number {
   let a = baseAlpha;
   if (!monoOrRep) {
-    if (status === 'blocked') a = Math.min(230, Math.round(a * 1.45));
-    else if (status !== 'unknown') a = Math.round(a * 0.72);
+    if (status === 'blocked') a = Math.min(200, Math.round(a * 1.28));
+    else if (status !== 'unknown') a = Math.round(a * 0.55);
   }
-  a = end === 'target' ? Math.round(a * 0.48) : Math.min(230, Math.round(a * 1.05));
-  if (role === 'highlight') return Math.min(255, Math.round(a * 1.35) + 40);
-  if (role === 'dim') return Math.max(18, Math.round(a * 0.38));
+  a = end === 'target' ? Math.round(a * 0.42) : Math.min(200, Math.round(a * 1.02));
+  if (role === 'highlight') return Math.min(240, Math.round(a * 1.35) + 36);
+  if (role === 'dim') return Math.max(14, Math.round(a * 0.32));
   return a;
 }
 
-/** Thin pixel width: 1–3.5 by count; blocked slightly thicker; highlight / dim. */
+/** Thin pixel width: 1–3 by count; blocked slightly thicker; highlight / dim. */
 export function arcPixelWidth(
   count: number,
   status: string | undefined,
   role: 'normal' | 'highlight' | 'dim',
   monoArcColor: boolean,
 ): number {
-  let w = Math.max(1, Math.min(3.5, 1 + Math.log2((count || 1) + 1) * 0.55));
-  if (!monoArcColor && status === 'blocked') w += 0.55;
-  if (role === 'highlight') return w + 1.8;
-  if (role === 'dim') return Math.max(0.8, w * 0.85);
+  let w = Math.max(0.9, Math.min(3, 0.9 + Math.log2((count || 1) + 1) * 0.48));
+  if (!monoArcColor && status === 'blocked') w += 0.4;
+  if (role === 'highlight') return w + 1.5;
+  if (role === 'dim') return Math.max(0.7, w * 0.8);
   return w;
 }
 

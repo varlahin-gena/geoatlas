@@ -37,10 +37,10 @@ describe('mapLayers helpers', () => {
     expect(statusRGB(undefined)).toEqual([56, 148, 78]);
   });
 
-  it('flowRankAlpha stays quiet (32–120)', () => {
-    expect(flowRankAlpha(0, 1)).toBe(120);
-    expect(flowRankAlpha(0, 5)).toBe(120);
-    expect(flowRankAlpha(4, 5)).toBe(32);
+  it('flowRankAlpha stays quiet (22–92)', () => {
+    expect(flowRankAlpha(0, 1)).toBe(92);
+    expect(flowRankAlpha(0, 5)).toBe(92);
+    expect(flowRankAlpha(4, 5)).toBe(22);
   });
 
   it('arcEndpointAlpha: block sharp, allow muted, target fades, dim siblings', () => {
@@ -60,7 +60,7 @@ describe('mapLayers helpers', () => {
   it('arcPixelWidth stays thin; blocked thicker; highlight lifts', () => {
     const allow = arcPixelWidth(16, 'allowed', 'normal', false);
     const block = arcPixelWidth(16, 'blocked', 'normal', false);
-    expect(allow).toBeLessThanOrEqual(3.5);
+    expect(allow).toBeLessThanOrEqual(3);
     expect(block).toBeGreaterThan(allow);
     expect(arcPixelWidth(16, 'allowed', 'highlight', false)).toBeGreaterThan(allow);
     expect(arcPixelWidth(16, 'allowed', 'dim', false)).toBeLessThan(allow);

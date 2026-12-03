@@ -3,8 +3,19 @@
   flex: 1;
   height: 100%;
   overflow: auto;
-  padding: 20px 24px;
+  padding: 24px;
   -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Short / empty panes: keep the empty state optically centered, not stuck under the hint. */
+.settings-content > .empty-state {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(52vh, 420px);
 }
 
 @media (max-width: 860px) {

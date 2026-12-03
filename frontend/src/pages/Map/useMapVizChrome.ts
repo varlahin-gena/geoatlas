@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { InfoDockTab } from './MapInfoDock';
 
 export type MapViewMode = 'map' | 'globe';
@@ -6,7 +6,6 @@ export type MapViewMode = 'map' | 'globe';
 /** Local viz chrome state (legend/stats/layers toggles) owned outside URL query. */
 export function useMapVizChrome() {
   const [viewMode, setViewMode] = useState<MapViewMode>('map');
-  const [showLegend, setShowLegend] = useState(true);
   const [showStats, setShowStats] = useState(true);
   const [infoDockTab, setInfoDockTab] = useState<InfoDockTab>('legend');
   const [showHeatmap, setShowHeatmap] = useState(false);
@@ -19,18 +18,21 @@ export function useMapVizChrome() {
     return true;
   });
 
+  // Legend always on — colour key must stay visible under dense city arcs.
+  const setShowLegend = useCallback((_v: boolean) => {
+    /* locked on */
+  }, []);
+
   useEffect(() => {
-    if (infoDockTab === 'legend' && !showLegend) {
-      setInfoDockTab(showStats ? 'stats' : 'legend');
-    } else if (infoDockTab === 'stats' && !showStats) {
-      setInfoDockTab(showLegend ? 'legend' : 'stats');
+    if (infoDockTab === 'stats' && !showStats) {
+      setInfoDockTab('legend');
     }
-  }, [showLegend, showStats, infoDockTab]);
+  }, [showStats, infoDockTab]);
 
   return {
     viewMode,
     setViewMode,
-    showLegend,
+    showLegend: true,
     setShowLegend,
     showStats,
     setShowStats,
@@ -44,6 +46,6 @@ export function useMapVizChrome() {
     setMonoArcs,
     autoRotate,
     setAutoRotate,
-    infoDockVisible: showLegend || showStats,
+    infoDockVisible: true,
   };
 }

@@ -86,16 +86,43 @@ export function projectionSpec(mode: 'map' | 'globe'): { type: 'globe' | 'mercat
   return { type: mode === 'globe' ? 'globe' : 'mercator' };
 }
 
-/** Inject projection into remote styles — CARTO JSON omits it and MapLibre resets to mercator. */
-export function styleSwapKeepProjection(mode: 'map' | 'globe') {
+/**
+ * Inject projection + token background into remote styles.
+ * CARTO omits projection (MapLibre resets to mercator) and briefly paints a light
+ * clear colour before its own background layer — pin both during setStyle.
+ */
+export function styleSwapKeepProjection(mode: 'map' | 'globe', backgroundColor?: string) {
   return {
     transformStyle: (
       _previous: maplibregl.StyleSpecification | undefined,
       next: maplibregl.StyleSpecification,
-    ): maplibregl.StyleSpecification => ({
-      ...next,
-      projection: projectionSpec(mode),
-    }),
+    ): maplibregl.StyleSpecification => {
+      const layers = [...(next.layers ?? [])];
+      if (backgroundColor) {
+        let hasBg = false;
+        for (let i = 0; i < layers.length; i++) {
+          const layer = layers[i];
+          if (layer?.type !== 'background') continue;
+          hasBg = true;
+          layers[i] = {
+            ...layer,
+            paint: { ...(layer.paint ?? {}), 'background-color': backgroundColor },
+          };
+        }
+        if (!hasBg) {
+          layers.unshift({
+            id: 'ga-token-bg',
+            type: 'background',
+            paint: { 'background-color': backgroundColor },
+          });
+        }
+      }
+      return {
+        ...next,
+        projection: projectionSpec(mode),
+        layers,
+      };
+    },
   };
 }
 

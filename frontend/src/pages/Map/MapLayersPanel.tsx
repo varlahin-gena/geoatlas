@@ -174,9 +174,9 @@ export function MapLayersPanel({
 
         <div className="map-chrome-panel-section">
           <div className="map-chrome-panel-label">Оверлеи</div>
-          <label className="side-toggle">
-            <input type="checkbox" checked={showLegend} onChange={(e) => setShowLegend(e.target.checked)} />
-            <span>Легенда (инфо-панель)</span>
+          <label className="side-toggle" title="Легенда всегда включена — ключ цветов дуг">
+            <input type="checkbox" checked={showLegend} disabled onChange={(e) => setShowLegend(e.target.checked)} />
+            <span>Легенда (всегда)</span>
           </label>
           <label className="side-toggle">
             <input type="checkbox" checked={showStats} onChange={(e) => setShowStats(e.target.checked)} />
