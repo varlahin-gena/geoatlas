@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  emptyStyleFallback,
   hideBasemapCountryLabels,
   isBasemapTextLabelLayer,
 } from './mapConstants';
+
+describe('emptyStyleFallback', () => {
+  it('embeds projection so setStyle does not reset globe→mercator', () => {
+    expect(emptyStyleFallback('globe').projection).toEqual({ type: 'globe' });
+    expect(emptyStyleFallback('map').projection).toEqual({ type: 'mercator' });
+  });
+});
 
 describe('isBasemapTextLabelLayer', () => {
   it('matches CARTO place/road/water/poi text layers (incl. hyphen / globe ids)', () => {

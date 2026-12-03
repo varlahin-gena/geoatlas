@@ -82,6 +82,23 @@ export function applyMapFitZoom(
   return vs;
 }
 
+export function projectionSpec(mode: 'map' | 'globe'): { type: 'globe' | 'mercator' } {
+  return { type: mode === 'globe' ? 'globe' : 'mercator' };
+}
+
+/** Inject projection into remote styles — CARTO JSON omits it and MapLibre resets to mercator. */
+export function styleSwapKeepProjection(mode: 'map' | 'globe') {
+  return {
+    transformStyle: (
+      _previous: maplibregl.StyleSpecification | undefined,
+      next: maplibregl.StyleSpecification,
+    ): maplibregl.StyleSpecification => ({
+      ...next,
+      projection: projectionSpec(mode),
+    }),
+  };
+}
+
 export function applyMapProjection(map: maplibregl.Map, mode: 'map' | 'globe'): boolean {
   if (!('setProjection' in map) || typeof (map as maplibregl.Map & { setProjection?: unknown }).setProjection !== 'function') {
     return false;
@@ -91,7 +108,7 @@ export function applyMapProjection(map: maplibregl.Map, mode: 'map' | 'globe'): 
       setProjection: (p: { type: string }) => void;
       setFog?: (fog: Record<string, unknown> | null) => void;
     };
-    m.setProjection({ type: mode === 'globe' ? 'globe' : 'mercator' });
+    m.setProjection(projectionSpec(mode));
     if (typeof m.setFog === 'function') {
       if (mode === 'globe') {
         m.setFog({

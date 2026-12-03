@@ -250,12 +250,14 @@ function mapBaseCss(): string {
 export function emptyStyleFallback(mode: 'map' | 'globe' = 'map') {
   // On globe, background paints the sphere — must contrast with fog/space,
   // otherwise the globe is invisible and only deck arcs remain.
+  // projection must be in the style JSON: MapLibre resets to mercator when omitted.
   const bg =
     mode === 'globe'
       ? cssVar('--map-ocean', '#15202b')
       : mapBaseCss();
   return {
     version: 8 as const,
+    projection: { type: mode === 'globe' ? ('globe' as const) : ('mercator' as const) },
     sources: {},
     layers: [{ id: 'background', type: 'background' as const, paint: { 'background-color': bg } }],
   };
