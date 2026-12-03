@@ -5,12 +5,21 @@
 
 ## [Unreleased]
 
+## [2.8.12] — 2026-12-03
+
+Патч: сайдбар IA «Разбор»/«Настройка», тише карта и auth, Dozzle v11.6.0.
+
 ### Changed
 - **UI / сайдбар**: IA «Разбор» + «Настройка»; подгруппы Эксплуатация / Парсеры / GeoIP / Доступ (сворачиваемые, persist в `localStorage`).
 - **UI**: auth без radial wash, text-gradient бренда; accent `#6b8fb8` / `#3b6ea5`; кнопки `8×12`; type/spacing snap.
 - **Карта**: тише дуги (alpha/width); легенда всегда on; без flash «Нет данных»/белого canvas при CARTO.
 - **Мониторинг**: overview без двух равных карточек — плотный асимметричный блок.
 - **Dozzle**: образ **v11.6.0** (`docker-compose`, `export-images`).
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.12**
 
 ## [2.8.11] — 2026-12-03
 
@@ -349,6 +358,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.12]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.12
 [2.8.11]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.11
 [2.8.10]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.10
 [2.8.9]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.9
