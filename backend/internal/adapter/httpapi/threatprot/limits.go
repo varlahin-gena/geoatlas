@@ -15,4 +15,6 @@ const (
 	MaxJSONStringLength = 8192
 	// MaxJSONStringLengthLarge covers TLS PEM upload (OpenAPI maxLength 65536).
 	MaxJSONStringLengthLarge = 65536
+	// MaxJSONStringLengthParseTest covers /api/parsers/dry-run sample text (body ≤ 8 MiB).
+	MaxJSONStringLengthParseTest = 8 << 20
 )

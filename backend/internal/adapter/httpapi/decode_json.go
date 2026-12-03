@@ -34,7 +34,10 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, maxBytes in
 		return false
 	}
 	maxStr := threatprot.MaxJSONStringLength
-	if maxBytes >= largeJSONBodyLimit {
+	switch {
+	case maxBytes >= int64(maxParseTestSize):
+		maxStr = threatprot.MaxJSONStringLengthParseTest
+	case maxBytes >= largeJSONBodyLimit:
 		maxStr = threatprot.MaxJSONStringLengthLarge
 	}
 	if err := threatprot.ValidateJSONStructure(body, threatprot.MaxJSONContainerDepth, maxStr); err != nil {

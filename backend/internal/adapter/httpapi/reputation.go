@@ -190,11 +190,15 @@ func (h *ReputationHandler) PutSettings(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "reputation settings unavailable"})
 		return
 	}
-	var req usecasereputation.Settings
+	var req struct {
+		FetchIntervalHours int `json:"fetch_interval_hours"`
+	}
 	if !decodeJSONBody(w, r, &req, defaultJSONBodyLimit) {
 		return
 	}
-	st, err := h.reputationSettings.Update(req)
+	st, err := h.reputationSettings.Update(usecasereputation.Settings{
+		FetchIntervalHours: req.FetchIntervalHours,
+	})
 	if err != nil {
 		writeDomainError(w, "reputation settings update failed", err)
 		return

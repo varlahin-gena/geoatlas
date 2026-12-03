@@ -120,6 +120,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
                 /** @description Нет сессии */
                 401: {
                     headers: {
@@ -272,9 +273,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": {
-                        username: string;
-                    };
+                    "application/json": components["schemas"]["AuthRevokeUserSessionsRequest"];
                 };
             };
             responses: {
@@ -290,6 +289,7 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -1186,6 +1186,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
             };
         };
         delete?: never;
@@ -1225,6 +1226,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
             };
         };
         post?: never;
@@ -1376,6 +1378,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiTokenCreateResponse"];
                     };
                 };
+                400: components["responses"]["ValidationError"];
             };
         };
         delete?: never;
@@ -1417,6 +1420,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
             };
         };
         options?: never;
@@ -1462,6 +1466,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiTokenCreateResponse"];
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 /** @description Not found or expired */
                 404: {
                     headers: {
@@ -2123,13 +2128,7 @@ export interface paths {
                         "application/json": components["schemas"]["AnomalyAssignResponse"];
                     };
                 };
-                /** @description Невалидный запрос */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description Модуль выключен */
                 503: {
                     headers: {
@@ -2257,13 +2256,7 @@ export interface paths {
                         "application/json": components["schemas"]["AnomalySettingsResponse"];
                     };
                 };
-                /** @description Невалидные значения */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description Модуль выключен */
                 503: {
                     headers: {
@@ -2432,13 +2425,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description validation / overlap */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -2491,13 +2478,7 @@ export interface paths {
                         "application/json": components["schemas"]["GeoRangeCreateResponse"];
                     };
                 };
-                /** @description validation error or overlapping range */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -2708,13 +2689,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description validation */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -3203,13 +3178,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description validation error */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -3373,13 +3342,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description validation error */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description not found */
                 404: {
                     headers: {
@@ -3457,13 +3420,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description invalid feed */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -3684,7 +3641,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ReputationSettings"];
+                    "application/json": components["schemas"]["ReputationSettingsUpdateRequest"];
                 };
             };
             responses: {
@@ -3700,13 +3657,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description validation error */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -3923,13 +3874,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description bad request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -3988,13 +3933,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description bad request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -4198,13 +4137,7 @@ export interface paths {
                         "application/json": components["schemas"]["LoginPolicy"];
                     };
                 };
-                /** @description invalid policy */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -4469,13 +4402,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Невалидные дни (нужно 1…730) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
             };
         };
         post?: never;
@@ -4546,13 +4473,7 @@ export interface paths {
                         "application/json": components["schemas"]["TlsMutationResponse"];
                     };
                 };
-                /** @description Невалидный PEM или несовпадение ключа */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
             };
         };
         post?: never;
@@ -4911,13 +4832,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Невалидные поля */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
             };
         };
         post?: never;
@@ -5092,6 +5007,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
                 /** @description unauthorized */
                 401: {
                     headers: {
@@ -5233,13 +5149,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description validation error */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                400: components["responses"]["ValidationError"];
                 /** @description conflict */
                 409: {
                     headers: {
@@ -5284,6 +5194,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
             };
         };
         post?: never;
@@ -5323,6 +5234,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
             };
         };
         delete?: never;
@@ -5389,6 +5301,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["ValidationError"];
             };
         };
         post?: never;
@@ -5457,6 +5370,9 @@ export interface components {
         ReauthRequest: {
             /** @description Пароль текущего пользователя (re-auth для cookie-сессии; Bearer может опустить) */
             current_password: string;
+        };
+        AuthRevokeUserSessionsRequest: {
+            username: string;
         };
         GeoWizardDismissRequest: {
             dismissed: boolean;
@@ -5782,9 +5698,9 @@ export interface components {
             enterprise_nets?: number;
         };
         LoginPolicy: {
-            max_fails?: number;
-            window_sec?: number;
-            lockout_sec?: number;
+            max_fails: number;
+            window_sec: number;
+            lockout_sec: number;
         };
         AuthSessionRecord: {
             id?: string;
@@ -6181,8 +6097,8 @@ export interface components {
         };
         ParserOrderRequest: {
             order: {
-                id?: string;
-                priority?: number;
+                id: string;
+                priority: number;
             }[];
         };
         ReputationFeed: {
@@ -6201,11 +6117,15 @@ export interface components {
             updated_at?: string;
             last_error?: string;
         };
+        ReputationSettingsUpdateRequest: {
+            /** @description Период опроса URL-фидов в часах (по умолчанию 6). */
+            fetch_interval_hours: number;
+        };
         ReputationSettings: {
             /** @description Период опроса URL-фидов в часах (по умолчанию 6). */
             fetch_interval_hours: number;
             /** Format: date-time */
-            updated_at?: string;
+            readonly updated_at?: string;
         };
         ReputationRefreshResult: {
             updated?: string[];

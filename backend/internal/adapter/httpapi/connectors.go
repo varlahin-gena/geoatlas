@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -54,8 +53,7 @@ func (h *ConnectorsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in connectors.CreateInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+	if !decodeJSONBody(w, r, &in, defaultJSONBodyLimit) {
 		return
 	}
 	c, err := h.connectorsUC.Create(in)
@@ -83,8 +81,7 @@ func (h *ConnectorsHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var in connectors.UpdateInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+	if !decodeJSONBody(w, r, &in, defaultJSONBodyLimit) {
 		return
 	}
 	c, err := h.connectorsUC.Update(id, in)

@@ -6,30 +6,40 @@ import (
 	"testing"
 )
 
-// mutationPaths lists POST/PUT/PATCH endpoints whose JSON requestBody must block
-// mass assignment (additionalProperties: false on object schemas).
+// mutationPaths lists JSON mutation endpoints whose requestBody must block
+// mass assignment (additionalProperties: false). Keep in sync with
+// scripts/schema_security_check.py MUTATION_PATHS.
 var mutationPaths = []struct {
 	method string
 	path   string
 }{
 	{"post", "/api/auth/login"},
+	{"post", "/api/auth/logout-all"},
 	{"post", "/api/auth/change-password"},
 	{"patch", "/api/auth/me/preferences"},
 	{"post", "/api/auth/geo-wizard-dismiss"},
+	{"post", "/api/auth/sessions/revoke-user"},
 	{"post", "/api/users"},
 	{"post", "/api/users/{username}/role"},
 	{"post", "/api/users/{username}/full-name"},
 	{"post", "/api/users/{username}/enabled"},
 	{"post", "/api/users/{username}/reset-password"},
+	{"delete", "/api/users/{username}"},
 	{"post", "/api/tokens"},
+	{"delete", "/api/tokens/{id}"},
+	{"post", "/api/tokens/{id}/rotate"},
 	{"post", "/api/anomalies/{fingerprint}/assign"},
 	{"put", "/api/anomalies/settings"},
 	{"post", "/api/geo-ranges"},
 	{"put", "/api/geo-ranges"},
 	{"post", "/api/enterprise-nets"},
 	{"post", "/api/reputation/feeds"},
+	{"put", "/api/reputation/settings"},
 	{"post", "/api/connectors"},
 	{"patch", "/api/connectors/{id}"},
+	{"put", "/api/system/login-policy"},
+	{"post", "/api/system/alerts/ack"},
+	{"delete", "/api/system/alerts/ack"},
 	{"put", "/api/system/retention"},
 	{"put", "/api/system/tls"},
 	{"put", "/api/system/backup-schedule"},
