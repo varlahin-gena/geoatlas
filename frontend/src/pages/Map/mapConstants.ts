@@ -224,6 +224,24 @@ export function cssRgb(varName: string, fallback = 0): [number, number, number] 
     : [fallback, fallback, fallback];
 }
 
+/** Like cssRgb, but falls back to a full RGB tuple when the token is missing (tests / SSR). */
+export function cssRgbOr(
+  varName: string,
+  fallback: [number, number, number],
+): [number, number, number] {
+  try {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    const parts = raw
+      .split(/[\s,]+/)
+      .map(Number)
+      .filter((n) => !Number.isNaN(n));
+    if (parts.length >= 3) return [parts[0], parts[1], parts[2]];
+  } catch {
+    /* no document */
+  }
+  return fallback;
+}
+
 function mapBaseCss(): string {
   const rgb = cssRgb('--map-base-rgb');
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;

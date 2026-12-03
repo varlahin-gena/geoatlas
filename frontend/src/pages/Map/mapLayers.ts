@@ -1,5 +1,5 @@
 import { ArcLayer, GeoJsonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
-import { LABEL_CHARSET, cssRgb } from './mapConstants';
+import { LABEL_CHARSET, cssRgb, cssRgbOr } from './mapConstants';
 import {
   buildCountryCentroids,
   getCountryStatsCache,
@@ -19,14 +19,22 @@ import type {
   ViewState,
 } from './mapTypes';
 
+const ARC_FALLBACK = {
+  allow: [56, 148, 78] as [number, number, number],
+  block: [248, 81, 73] as [number, number, number],
+  unknown: [110, 118, 129] as [number, number, number],
+  mono: [88, 166, 255] as [number, number, number],
+  rep: [210, 153, 34] as [number, number, number],
+};
+
 export function statusRGB(status: string | undefined): [number, number, number] {
-  if (status === 'blocked') return [248, 81, 73];
-  if (status === 'unknown') return [110, 118, 129];
-  return [63, 185, 80];
+  if (status === 'blocked') return cssRgbOr('--map-arc-block-rgb', ARC_FALLBACK.block);
+  if (status === 'unknown') return cssRgbOr('--map-arc-unknown-rgb', ARC_FALLBACK.unknown);
+  return cssRgbOr('--map-arc-allow-rgb', ARC_FALLBACK.allow);
 }
 
 function monoArcRGB(): [number, number, number] {
-  return [88, 166, 255];
+  return cssRgbOr('--map-arc-mono-rgb', ARC_FALLBACK.mono);
 }
 
 function arcRGB(
@@ -36,8 +44,60 @@ function arcRGB(
   repColorArcs: boolean,
 ): [number, number, number] {
   if (monoArcColor) return monoArcRGB();
-  if (repColorArcs && lineHasReputationHits(line)) return [210, 153, 34];
+  if (repColorArcs && lineHasReputationHits(line)) {
+    return cssRgbOr('--map-arc-rep-rgb', ARC_FALLBACK.rep);
+  }
   return statusRGB(status);
+}
+
+/** Quiet rank alpha (32–120). Status / endpoint / highlight scale this later. */
+export function flowRankAlpha(rankIndex: number, total: number): number {
+  const rankT = total <= 1 ? 1 : 1 - rankIndex / (total - 1);
+  return Math.round(32 + rankT * 88);
+}
+
+/**
+ * SOC + flow endpoint alpha. Allow muted, block sharp; source → target fade;
+ * highlight lifts the edge and dims siblings.
+ */
+export function arcEndpointAlpha(
+  baseAlpha: number,
+  status: string | undefined,
+  end: 'source' | 'target',
+  role: 'normal' | 'highlight' | 'dim',
+  monoOrRep: boolean,
+): number {
+  let a = baseAlpha;
+  if (!monoOrRep) {
+    if (status === 'blocked') a = Math.min(230, Math.round(a * 1.45));
+    else if (status !== 'unknown') a = Math.round(a * 0.72);
+  }
+  a = end === 'target' ? Math.round(a * 0.48) : Math.min(230, Math.round(a * 1.05));
+  if (role === 'highlight') return Math.min(255, Math.round(a * 1.35) + 40);
+  if (role === 'dim') return Math.max(18, Math.round(a * 0.38));
+  return a;
+}
+
+/** Thin pixel width: 1–3.5 by count; blocked slightly thicker; highlight / dim. */
+export function arcPixelWidth(
+  count: number,
+  status: string | undefined,
+  role: 'normal' | 'highlight' | 'dim',
+  monoArcColor: boolean,
+): number {
+  let w = Math.max(1, Math.min(3.5, 1 + Math.log2((count || 1) + 1) * 0.55));
+  if (!monoArcColor && status === 'blocked') w += 0.55;
+  if (role === 'highlight') return w + 1.8;
+  if (role === 'dim') return Math.max(0.8, w * 0.85);
+  return w;
+}
+
+function arcRole(
+  line: MapLine,
+  highlightKeys: string[] | undefined,
+): 'normal' | 'highlight' | 'dim' {
+  if (!highlightKeys?.length) return 'normal';
+  return highlightKeys.includes(edgeKey(line.src, line.dst)) ? 'highlight' : 'dim';
 }
 
 export function hasCoords(line: MapLine): boolean {
@@ -278,8 +338,7 @@ function decorateFlowLines(lines: MapLine[]): MapLine[] {
   const n = sorted.length;
   const corridorTilt = new Map<string, number>();
   return sorted.map((line, idx) => {
-    const rankT = n <= 1 ? 1 : 1 - idx / (n - 1);
-    const alpha = Math.round(60 + rankT * 150);
+    const alpha = flowRankAlpha(idx, n);
     const edgeId = `${line.src}\0${line.dst}`;
     let tilt = corridorTilt.get(edgeId);
     if (tilt === undefined) {
@@ -577,8 +636,26 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
 
   const nodeOpacity = 150;
 
+  const hoverAccent = cssRgbOr('--map-arc-mono-rgb', ARC_FALLBACK.mono);
+
   const pushArcLayer = (id: string, arcLines: MapLine[], greatCircle: boolean) => {
     if (!arcLines.length) return;
+    const endpointRgba = (
+      d: MapLine,
+      end: 'source' | 'target',
+    ): [number, number, number, number] => {
+      const rgb = arcRGB(d.status, d, opts.monoArcColor, opts.repColorArcs);
+      const monoOrRep =
+        opts.monoArcColor || (opts.repColorArcs && lineHasReputationHits(d));
+      const alpha = arcEndpointAlpha(
+        d._flowAlpha || 100,
+        d.status,
+        end,
+        arcRole(d, opts.highlightEdgeKeys),
+        monoOrRep,
+      );
+      return [rgb[0], rgb[1], rgb[2], alpha];
+    };
     layers.push(
       new ArcLayer({
         id,
@@ -609,19 +686,15 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
           if (!isGlobe && !greatCircle) return [unwrapLonNear(sLon, tLon), tLat];
           return [tLon, tLat];
         },
-        getSourceColor: (d: MapLine) => [
-          ...arcRGB(d.status, d, opts.monoArcColor, opts.repColorArcs),
-          d._flowAlpha || 210,
-        ],
-        getTargetColor: (d: MapLine) => [
-          ...arcRGB(d.status, d, opts.monoArcColor, opts.repColorArcs),
-          d._flowAlpha || 210,
-        ],
-        getWidth: (d: MapLine) => {
-          const base = Math.max(1.2, Math.min(7, 1.2 + Math.log2((d.count || 1) + 1) * 0.9));
-          if (opts.highlightEdgeKeys?.includes(edgeKey(d.src, d.dst))) return base + 2.5;
-          return base;
-        },
+        getSourceColor: (d: MapLine) => endpointRgba(d, 'source'),
+        getTargetColor: (d: MapLine) => endpointRgba(d, 'target'),
+        getWidth: (d: MapLine) =>
+          arcPixelWidth(
+            d.count || 1,
+            d.status,
+            arcRole(d, opts.highlightEdgeKeys),
+            opts.monoArcColor,
+          ),
         widthUnits: 'pixels',
         getHeight: (d: MapLine) => arcHeightWithSpread(d, opts.points, lineFallback, isGlobe),
         getTilt: (d: MapLine) => {
@@ -646,11 +719,23 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
           return arcTilt(d) * 0.5;
         },
         autoHighlight: true,
-        highlightColor: [255, 255, 255, 140],
+        // Soft accent lift — no white flash over the basemap.
+        highlightColor: [hoverAccent[0], hoverAccent[1], hoverAccent[2], 55],
         parameters: isGlobe ? GLOBE_LAYER_PARAMETERS : { depthTest: false },
         updateTriggers: {
-          getWidth: [opts.highlightEdgeKeys],
-          getSourceColor: [opts.monoArcColor, opts.repColorArcs],
+          getWidth: [opts.highlightEdgeKeys, opts.monoArcColor],
+          getSourceColor: [
+            opts.monoArcColor,
+            opts.repColorArcs,
+            opts.highlightEdgeKeys,
+            opts.theme,
+          ],
+          getTargetColor: [
+            opts.monoArcColor,
+            opts.repColorArcs,
+            opts.highlightEdgeKeys,
+            opts.theme,
+          ],
           getTargetPosition: [isGlobe],
         },
         onClick: (info: { object?: MapLine }) => {
