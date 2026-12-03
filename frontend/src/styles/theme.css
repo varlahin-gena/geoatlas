@@ -103,6 +103,12 @@
   --map-base-rgb: 19, 18, 9;
   --map-land-rgb: 39, 39, 39;
   --map-outline-rgb: 19, 18, 9;
+  /* Map arcs: allow muted vs UI --green; block/rep/mono stay sharp. */
+  --map-arc-allow-rgb: 56, 148, 78;
+  --map-arc-block-rgb: 248, 81, 73;
+  --map-arc-unknown-rgb: 110, 118, 129;
+  --map-arc-mono-rgb: 88, 166, 255;
+  --map-arc-rep-rgb: 210, 153, 34;
 
   /* UI density — comfortable desktop default (≥13px table text). */
   --density-row-pad-y: 6px;
@@ -143,6 +149,11 @@ html[data-theme="light"] {
   --map-base-rgb: 244, 244, 244;
   --map-land-rgb: 228, 228, 228;
   --map-outline-rgb: 176, 176, 176;
+  --map-arc-allow-rgb: 26, 127, 55;
+  --map-arc-block-rgb: 207, 34, 46;
+  --map-arc-unknown-rgb: 110, 118, 129;
+  --map-arc-mono-rgb: 37, 99, 235;
+  --map-arc-rep-rgb: 122, 82, 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

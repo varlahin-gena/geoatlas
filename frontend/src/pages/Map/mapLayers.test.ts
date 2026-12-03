@@ -11,6 +11,9 @@ vi.mock('@deck.gl/layers', () => ({
 
 import {
   arcCrossesAntimeridian,
+  arcEndpointAlpha,
+  arcPixelWidth,
+  flowRankAlpha,
   greatCircleOffScreenOnMercator,
   hasCoords,
   statusRGB,
@@ -27,11 +30,40 @@ import {
 import type { MapLine } from './mapTypes';
 
 describe('mapLayers helpers', () => {
-  it('statusRGB maps blocked/unknown/allowed', () => {
+  it('statusRGB maps blocked/unknown/allowed from tokens (fallback)', () => {
     expect(statusRGB('blocked')).toEqual([248, 81, 73]);
     expect(statusRGB('unknown')).toEqual([110, 118, 129]);
-    expect(statusRGB('allowed')).toEqual([63, 185, 80]);
-    expect(statusRGB(undefined)).toEqual([63, 185, 80]);
+    expect(statusRGB('allowed')).toEqual([56, 148, 78]);
+    expect(statusRGB(undefined)).toEqual([56, 148, 78]);
+  });
+
+  it('flowRankAlpha stays quiet (32–120)', () => {
+    expect(flowRankAlpha(0, 1)).toBe(120);
+    expect(flowRankAlpha(0, 5)).toBe(120);
+    expect(flowRankAlpha(4, 5)).toBe(32);
+  });
+
+  it('arcEndpointAlpha: block sharp, allow muted, target fades, dim siblings', () => {
+    const allowSrc = arcEndpointAlpha(100, 'allowed', 'source', 'normal', false);
+    const allowTgt = arcEndpointAlpha(100, 'allowed', 'target', 'normal', false);
+    const blockSrc = arcEndpointAlpha(100, 'blocked', 'source', 'normal', false);
+    expect(blockSrc).toBeGreaterThan(allowSrc);
+    expect(allowTgt).toBeLessThan(allowSrc);
+    expect(arcEndpointAlpha(100, 'allowed', 'source', 'dim', false)).toBeLessThan(
+      Math.round(allowSrc * 0.5),
+    );
+    expect(arcEndpointAlpha(100, 'blocked', 'source', 'highlight', false)).toBeGreaterThan(
+      blockSrc,
+    );
+  });
+
+  it('arcPixelWidth stays thin; blocked thicker; highlight lifts', () => {
+    const allow = arcPixelWidth(16, 'allowed', 'normal', false);
+    const block = arcPixelWidth(16, 'blocked', 'normal', false);
+    expect(allow).toBeLessThanOrEqual(3.5);
+    expect(block).toBeGreaterThan(allow);
+    expect(arcPixelWidth(16, 'allowed', 'highlight', false)).toBeGreaterThan(allow);
+    expect(arcPixelWidth(16, 'allowed', 'dim', false)).toBeLessThan(allow);
   });
 
   it('hasCoords rejects missing or zero endpoints', () => {
