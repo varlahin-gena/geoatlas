@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [2.8.10] — 2026-12-03
+
+Патч: status без точек, пунктуация UI без middot/em dash.
+
+### Changed
+- **UI**: status/health/container — цветная левая кромка вместо декоративных точек (#244).
+- **Копирайт**: middot и em dash в операторских строках → запятые / двоеточия / скобки (#244).
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.10**
+
 ## [2.8.9] — 2026-12-03
 
 Патч: глобус без basemap-лейблов, тихие точки на карте, sticky scroll мониторинга, chrome polish.
@@ -317,6 +330,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.10]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.10
 [2.8.9]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.9
 [2.8.8]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.8
 [2.8.7]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.7
