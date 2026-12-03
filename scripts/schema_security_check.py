@@ -15,15 +15,23 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 OPENAPI = ROOT / "openapi.yaml"
 
+# Keep in sync with backend/internal/adapter/httpapi/openapi_security_test.go mutationPaths.
 MUTATION_PATHS: list[tuple[str, str]] = [
     ("post", "/api/auth/login"),
+    ("post", "/api/auth/logout-all"),
     ("post", "/api/auth/change-password"),
+    ("patch", "/api/auth/me/preferences"),
     ("post", "/api/auth/geo-wizard-dismiss"),
+    ("post", "/api/auth/sessions/revoke-user"),
     ("post", "/api/users"),
     ("post", "/api/users/{username}/role"),
     ("post", "/api/users/{username}/full-name"),
+    ("post", "/api/users/{username}/enabled"),
     ("post", "/api/users/{username}/reset-password"),
+    ("delete", "/api/users/{username}"),
     ("post", "/api/tokens"),
+    ("delete", "/api/tokens/{id}"),
+    ("post", "/api/tokens/{id}/rotate"),
     ("post", "/api/anomalies/{fingerprint}/assign"),
     ("put", "/api/anomalies/settings"),
     ("post", "/api/geo-ranges"),
@@ -31,10 +39,19 @@ MUTATION_PATHS: list[tuple[str, str]] = [
     ("post", "/api/enterprise-nets"),
     ("post", "/api/reputation/feeds"),
     ("put", "/api/reputation/settings"),
+    ("post", "/api/connectors"),
+    ("patch", "/api/connectors/{id}"),
+    ("put", "/api/system/login-policy"),
+    ("post", "/api/system/alerts/ack"),
+    ("delete", "/api/system/alerts/ack"),
     ("put", "/api/system/retention"),
     ("put", "/api/system/tls"),
     ("put", "/api/system/backup-schedule"),
     ("post", "/api/parse-errors/delete"),
+    ("post", "/api/parsers"),
+    ("put", "/api/parsers/order"),
+    ("post", "/api/parsers/dry-run"),
+    ("put", "/api/parsers/{id}"),
     ("post", "/api/me/hunts"),
     ("put", "/api/me/hunts/{id}"),
 ]
@@ -46,7 +63,11 @@ CLOSED_REQUEST_SCHEMAS: list[str] = [
     "AuthCreateUserRequest",
     "AuthSetRoleRequest",
     "AuthSetFullNameRequest",
+    "AuthSetEnabledRequest",
     "AuthResetPasswordRequest",
+    "AuthRevokeUserSessionsRequest",
+    "AuthPreferencesRequest",
+    "ReauthRequest",
     "GeoWizardDismissRequest",
     "ApiTokenCreateRequest",
     "AnomalyAssignRequest",
@@ -55,12 +76,20 @@ CLOSED_REQUEST_SCHEMAS: list[str] = [
     "GeoRangeUpdateRequest",
     "EnterpriseNetCreateRequest",
     "ReputationFeedCreateRequest",
-    "ReputationSettings",
+    "ReputationSettingsUpdateRequest",
+    "SyslogConnectorCreateRequest",
+    "SyslogConnectorUpdateRequest",
+    "ParserRuleCreate",
+    "ParserRuleUpdate",
+    "ParserDryRun",
+    "ParserOrderRequest",
     "TlsCertUploadRequest",
     "BackupScheduleUpdateRequest",
     "ParseErrorsDeleteRequest",
     "RetentionSettings",
     "SavedHuntInput",
+    "LoginPolicy",
+    "SystemAlertAckRequest",
 ]
 
 SENSITIVE_RESPONSE_SCHEMAS: list[str] = [
@@ -68,6 +97,7 @@ SENSITIVE_RESPONSE_SCHEMAS: list[str] = [
     "AuthUserPublic",
     "ValidationError",
     "AnomalyThresholds",
+    "ReputationSettings",
 ]
 
 
@@ -98,6 +128,8 @@ def check_string_bounds(schema_name: str, schema: dict, errors: list[str]) -> No
         if prop.get("$ref"):
             continue
         if prop.get("type") != "string":
+            continue
+        if prop.get("readOnly") is True:
             continue
         if "maxLength" not in prop and "enum" not in prop and prop.get("format") != "date-time":
             errors.append(f"{schema_name}.{field}: missing maxLength")

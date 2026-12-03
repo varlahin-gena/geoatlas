@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -47,8 +46,7 @@ func (h *ParseHandler) CreateParser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in parsers.CreateInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+	if !decodeJSONBody(w, r, &in, defaultJSONBodyLimit) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.queryTimeout)
@@ -78,8 +76,7 @@ func (h *ParseHandler) UpdateParser(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var in parsers.UpdateInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+	if !decodeJSONBody(w, r, &in, defaultJSONBodyLimit) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.queryTimeout)
@@ -136,8 +133,7 @@ func (h *ParseHandler) ReorderParsers(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Order []parsers.OrderEntry `json:"order"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+	if !decodeJSONBody(w, r, &body, defaultJSONBodyLimit) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.queryTimeout)
@@ -155,8 +151,7 @@ func (h *ParseHandler) DryRunParser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in parsers.DryRunInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+	if !decodeJSONBody(w, r, &in, int64(maxParseTestSize)) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.queryTimeout)

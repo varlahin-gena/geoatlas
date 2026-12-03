@@ -2,11 +2,49 @@ extends:
   - spectral:oas
 
 rules:
-  # Mass-assignment guards on closed request schemas
-  auth-login-closed:
-    description: AuthLoginRequest must set additionalProperties false.
+  # Mass-assignment guards — keep names aligned with scripts/schema_security_check.py
+  # CLOSED_REQUEST_SCHEMAS (+ sensitive response schemas).
+  closed-object-schemas:
+    description: Closed schemas must set additionalProperties false.
     severity: error
-    given: $.components.schemas.AuthLoginRequest
+    given:
+      - $.components.schemas.AuthLoginRequest
+      - $.components.schemas.AuthChangePasswordRequest
+      - $.components.schemas.AuthCreateUserRequest
+      - $.components.schemas.AuthSetRoleRequest
+      - $.components.schemas.AuthSetFullNameRequest
+      - $.components.schemas.AuthSetEnabledRequest
+      - $.components.schemas.AuthResetPasswordRequest
+      - $.components.schemas.AuthRevokeUserSessionsRequest
+      - $.components.schemas.AuthPreferencesRequest
+      - $.components.schemas.ReauthRequest
+      - $.components.schemas.GeoWizardDismissRequest
+      - $.components.schemas.ApiTokenCreateRequest
+      - $.components.schemas.AnomalyAssignRequest
+      - $.components.schemas.AnomalyEngineSettings
+      - $.components.schemas.AnomalyThresholds
+      - $.components.schemas.GeoRangeAppendRequest
+      - $.components.schemas.GeoRangeUpdateRequest
+      - $.components.schemas.EnterpriseNetCreateRequest
+      - $.components.schemas.ReputationFeedCreateRequest
+      - $.components.schemas.ReputationSettingsUpdateRequest
+      - $.components.schemas.ReputationSettings
+      - $.components.schemas.SyslogConnectorCreateRequest
+      - $.components.schemas.SyslogConnectorUpdateRequest
+      - $.components.schemas.ParserRuleCreate
+      - $.components.schemas.ParserRuleUpdate
+      - $.components.schemas.ParserDryRun
+      - $.components.schemas.ParserOrderRequest
+      - $.components.schemas.TlsCertUploadRequest
+      - $.components.schemas.BackupScheduleUpdateRequest
+      - $.components.schemas.ParseErrorsDeleteRequest
+      - $.components.schemas.RetentionSettings
+      - $.components.schemas.SavedHuntInput
+      - $.components.schemas.LoginPolicy
+      - $.components.schemas.SystemAlertAckRequest
+      - $.components.schemas.AuthUser
+      - $.components.schemas.AuthUserPublic
+      - $.components.schemas.ValidationError
     then:
       field: additionalProperties
       function: schema
@@ -14,117 +52,7 @@ rules:
         schema:
           const: false
 
-  auth-change-password-closed:
-    description: AuthChangePasswordRequest must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.AuthChangePasswordRequest
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  auth-create-user-closed:
-    description: AuthCreateUserRequest must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.AuthCreateUserRequest
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  auth-set-role-closed:
-    description: AuthSetRoleRequest must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.AuthSetRoleRequest
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  auth-set-fullname-closed:
-    description: AuthSetFullNameRequest must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.AuthSetFullNameRequest
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  auth-reset-password-closed:
-    description: AuthResetPasswordRequest must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.AuthResetPasswordRequest
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  retention-closed:
-    description: RetentionSettings must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.RetentionSettings
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  anomaly-settings-closed:
-    description: AnomalyEngineSettings must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.AnomalyEngineSettings
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  anomaly-thresholds-closed:
-    description: AnomalyThresholds must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.AnomalyThresholds
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  saved-hunt-closed:
-    description: SavedHuntInput must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.SavedHuntInput
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  api-token-create-closed:
-    description: ApiTokenCreateRequest must set additionalProperties false.
-    severity: error
-    given: $.components.schemas.ApiTokenCreateRequest
-    then:
-      field: additionalProperties
-      function: schema
-      functionOptions:
-        schema:
-          const: false
-
-  # String bounds (DoS / oversized payload)
+  # String bounds (DoS / oversized payload) — representative high-risk fields.
   auth-login-username-bounds:
     description: Login username must declare maxLength.
     severity: error
@@ -141,10 +69,42 @@ rules:
       field: maxLength
       function: defined
 
+  auth-revoke-user-username-bounds:
+    description: Revoke-user username must declare maxLength.
+    severity: error
+    given: $.components.schemas.AuthRevokeUserSessionsRequest.properties.username
+    then:
+      field: maxLength
+      function: defined
+
   saved-hunt-name-bounds:
     description: SavedHuntInput.name must declare maxLength.
     severity: error
     given: $.components.schemas.SavedHuntInput.properties.name
+    then:
+      field: maxLength
+      function: defined
+
+  alert-ack-code-bounds:
+    description: SystemAlertAckRequest.code must declare maxLength.
+    severity: error
+    given: $.components.schemas.SystemAlertAckRequest.properties.code
+    then:
+      field: maxLength
+      function: defined
+
+  connector-create-id-bounds:
+    description: SyslogConnectorCreateRequest.id must declare maxLength.
+    severity: error
+    given: $.components.schemas.SyslogConnectorCreateRequest.properties.id
+    then:
+      field: maxLength
+      function: defined
+
+  parser-dry-run-text-bounds:
+    description: ParserDryRun.text must declare maxLength.
+    severity: error
+    given: $.components.schemas.ParserDryRun.properties.text
     then:
       field: maxLength
       function: defined

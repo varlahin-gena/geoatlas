@@ -109,6 +109,15 @@ func TestParsersHandlerCRUD(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad json %d", rec.Code)
 	}
+
+	rec = call(h.CreateParser, http.MethodPost, "/api/parsers", `{
+		"id":"x","name":"X","vendor":"x","priority":1,
+		"spec":{"kind":"kv","match":{"required_keys":["src","dst"]},"fields":{"src":"src","dst":"dst"}},
+		"is_admin":true
+	}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field create %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestParsersHandlerUnavailable(t *testing.T) {

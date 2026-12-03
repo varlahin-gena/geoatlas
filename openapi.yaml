@@ -90,6 +90,8 @@ paths:
       responses:
         "200":
           description: OK
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: Нет сессии
   /api/auth/sessions:
@@ -152,10 +154,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [username]
-              properties:
-                username: { type: string }
+              $ref: "#/components/schemas/AuthRevokeUserSessionsRequest"
       responses:
         "200":
           description: OK
@@ -166,6 +165,8 @@ paths:
                 properties:
                   ok: { type: boolean }
                   revoked: { type: integer }
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
         "403":
@@ -523,6 +524,8 @@ paths:
       responses:
         "200":
           description: created
+        "400":
+          $ref: "#/components/responses/ValidationError"
   /api/me/hunts/{id}:
     put:
       tags: [events]
@@ -544,6 +547,8 @@ paths:
       responses:
         "200":
           description: updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
     delete:
       tags: [events]
       summary: Удалить saved hunt
@@ -610,6 +615,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiTokenCreateResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
   /api/tokens/{id}:
     delete:
       tags: [auth]
@@ -628,6 +635,8 @@ paths:
       responses:
         "200":
           description: OK
+        "400":
+          $ref: "#/components/responses/ValidationError"
   /api/tokens/{id}/rotate:
     post:
       tags: [auth]
@@ -653,6 +662,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiTokenCreateResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "404":
           description: Not found or expired
 
@@ -1006,7 +1017,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AnomalyAssignResponse"
         "400":
-          description: Невалидный запрос
+          $ref: "#/components/responses/ValidationError"
         "503":
           description: Модуль выключен
 
@@ -1082,7 +1093,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AnomalySettingsResponse"
         "400":
-          description: Невалидные значения
+          $ref: "#/components/responses/ValidationError"
         "503":
           description: Модуль выключен
 
@@ -1194,7 +1205,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/GeoRangeCreateResponse"
         "400":
-          description: validation error or overlapping range
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
         "403":
@@ -1224,7 +1235,7 @@ paths:
                 properties:
                   updated: { type: string }
         "400":
-          description: validation / overlap
+          $ref: "#/components/responses/ValidationError"
         "404":
           description: original range not found
         "401":
@@ -1326,7 +1337,7 @@ paths:
                   item:
                     $ref: "#/components/schemas/EnterpriseNet"
         "400":
-          description: validation
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
         "403":
@@ -1570,7 +1581,7 @@ paths:
         "200":
           description: created
         "400":
-          description: validation error
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
   /api/connectors/apply:
@@ -1626,7 +1637,7 @@ paths:
         "200":
           description: updated
         "400":
-          description: validation error
+          $ref: "#/components/responses/ValidationError"
         "404":
           description: not found
     delete:
@@ -1689,7 +1700,7 @@ paths:
         "200":
           description: added
         "400":
-          description: invalid feed
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
 
@@ -1801,7 +1812,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReputationSettings"
+              $ref: "#/components/schemas/ReputationSettingsUpdateRequest"
       responses:
         "200":
           description: saved
@@ -1814,7 +1825,7 @@ paths:
                   settings:
                     $ref: "#/components/schemas/ReputationSettings"
         "400":
-          description: validation error
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
         "503":
@@ -1909,7 +1920,7 @@ paths:
                 type: object
                 additionalProperties: true
         "400":
-          description: bad request
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
         "404":
@@ -1941,7 +1952,7 @@ paths:
                 type: object
                 additionalProperties: true
         "400":
-          description: bad request
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
         "503":
@@ -2033,7 +2044,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/LoginPolicy"
         "400":
-          description: invalid policy
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
         "403":
@@ -2171,7 +2182,7 @@ paths:
                   retention:
                     $ref: '#/components/schemas/RetentionSettings'
         "400":
-          description: Невалидные дни (нужно 1…730)
+          $ref: "#/components/responses/ValidationError"
 
   /api/system/tls:
     get:
@@ -2218,7 +2229,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/TlsMutationResponse"
         "400":
-          description: Невалидный PEM или несовпадение ключа
+          $ref: "#/components/responses/ValidationError"
 
   /api/system/tls/reload:
     post:
@@ -2407,7 +2418,7 @@ paths:
                   schedule:
                     $ref: "#/components/schemas/BackupSchedule"
         "400":
-          description: Невалидные поля
+          $ref: "#/components/responses/ValidationError"
 
   /api/dr/history:
     get:
@@ -2512,6 +2523,8 @@ paths:
       responses:
         "200":
           description: deleted
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "401":
           description: unauthorized
 
@@ -2570,7 +2583,7 @@ paths:
         "200":
           description: created
         "400":
-          description: validation error
+          $ref: "#/components/responses/ValidationError"
         "409":
           description: conflict
 
@@ -2590,6 +2603,8 @@ paths:
       responses:
         "200":
           description: ok
+        "400":
+          $ref: "#/components/responses/ValidationError"
 
   /api/parsers/dry-run:
     post:
@@ -2607,6 +2622,8 @@ paths:
       responses:
         "200":
           description: parse-test shaped result
+        "400":
+          $ref: "#/components/responses/ValidationError"
 
   /api/parsers/{id}:
     get:
@@ -2645,6 +2662,8 @@ paths:
       responses:
         "200":
           description: updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
     delete:
       tags: [parse]
       summary: Удалить CEF/KV правило
@@ -2758,6 +2777,13 @@ components:
           minLength: 1
           maxLength: 256
           description: Пароль текущего пользователя (re-auth для cookie-сессии; Bearer может опустить)
+
+    AuthRevokeUserSessionsRequest:
+      type: object
+      required: [username]
+      additionalProperties: false
+      properties:
+        username: { type: string, minLength: 1, maxLength: 128 }
 
     GeoWizardDismissRequest:
       type: object
@@ -3190,6 +3216,8 @@ components:
 
     LoginPolicy:
       type: object
+      required: [max_fails, window_sec, lockout_sec]
+      additionalProperties: false
       properties:
         max_fails: { type: integer, minimum: 3, maximum: 100 }
         window_sec: { type: integer, minimum: 30, maximum: 86400 }
@@ -3276,9 +3304,10 @@ components:
     SystemAlertAckRequest:
       type: object
       required: [code]
+      additionalProperties: false
       properties:
-        code: { type: string }
-        target: { type: string }
+        code: { type: string, minLength: 1, maxLength: 128 }
+        target: { type: string, maxLength: 256 }
 
     SystemFailedLogin:
       type: object
@@ -3646,9 +3675,13 @@ components:
       additionalProperties: false
       required: [id, name, port, protocols, enabled]
       properties:
-        id: { type: string }
-        name: { type: string }
-        port: { type: integer }
+        id:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '^[a-z][a-z0-9_-]{0,31}$'
+        name: { type: string, minLength: 1, maxLength: 128 }
+        port: { type: integer, minimum: 1, maximum: 65535 }
         protocols: { type: string, enum: [udp, tcp, both] }
         enabled: { type: boolean }
         builtin: { type: boolean }
@@ -3657,17 +3690,21 @@ components:
       additionalProperties: false
       required: [id, name, port]
       properties:
-        id: { type: string }
-        name: { type: string }
-        port: { type: integer }
+        id:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '^[a-z][a-z0-9_-]{0,31}$'
+        name: { type: string, minLength: 1, maxLength: 128 }
+        port: { type: integer, minimum: 1, maximum: 65535 }
         protocols: { type: string, enum: [udp, tcp, both] }
         enabled: { type: boolean }
     SyslogConnectorUpdateRequest:
       type: object
       additionalProperties: false
       properties:
-        name: { type: string }
-        port: { type: integer }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        port: { type: integer, minimum: 1, maximum: 65535 }
         protocols: { type: string, enum: [udp, tcp, both] }
         enabled: { type: boolean }
 
@@ -3676,18 +3713,19 @@ components:
       additionalProperties: false
       required: [id, spec]
       properties:
-        id: { type: string }
-        name: { type: string }
-        vendor: { type: string }
+        id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, maxLength: 128 }
+        vendor: { type: string, maxLength: 128 }
         enabled: { type: boolean }
         priority: { type: integer }
+        # Nested RuleSpec validated by Go types + DisallowUnknownFields at runtime.
         spec: { type: object, additionalProperties: true }
     ParserRuleUpdate:
       type: object
       additionalProperties: false
       properties:
-        name: { type: string }
-        vendor: { type: string }
+        name: { type: string, maxLength: 128 }
+        vendor: { type: string, maxLength: 128 }
         enabled: { type: boolean }
         priority: { type: integer }
         spec: { type: object, additionalProperties: true }
@@ -3696,10 +3734,10 @@ components:
       additionalProperties: false
       required: [text]
       properties:
-        text: { type: string }
-        rule_id: { type: string }
-        vendor: { type: string }
-        name: { type: string }
+        text: { type: string, minLength: 1, maxLength: 8388608 }
+        rule_id: { type: string, maxLength: 128 }
+        vendor: { type: string, maxLength: 128 }
+        name: { type: string, maxLength: 128 }
         spec: { type: object, additionalProperties: true }
     ParserOrderRequest:
       type: object
@@ -3708,11 +3746,13 @@ components:
       properties:
         order:
           type: array
+          maxItems: 256
           items:
             type: object
             additionalProperties: false
+            required: [id, priority]
             properties:
-              id: { type: string }
+              id: { type: string, minLength: 1, maxLength: 128 }
               priority: { type: integer }
 
     ReputationFeed:
@@ -3737,6 +3777,17 @@ components:
         updated_at: { type: string }
         last_error: { type: string }
 
+    ReputationSettingsUpdateRequest:
+      type: object
+      required: [fetch_interval_hours]
+      additionalProperties: false
+      properties:
+        fetch_interval_hours:
+          type: integer
+          minimum: 1
+          maximum: 168
+          description: Период опроса URL-фидов в часах (по умолчанию 6).
+
     ReputationSettings:
       type: object
       required: [fetch_interval_hours]
@@ -3747,7 +3798,10 @@ components:
           minimum: 1
           maximum: 168
           description: Период опроса URL-фидов в часах (по умолчанию 6).
-        updated_at: { type: string, format: date-time }
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
 
     ReputationRefreshResult:
       type: object

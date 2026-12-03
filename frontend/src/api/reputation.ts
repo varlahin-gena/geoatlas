@@ -5,6 +5,8 @@ export type ReputationFeed = components['schemas']['ReputationFeed'];
 export type ReputationList = components['schemas']['ReputationListMeta'];
 export type ReputationRefreshResult = components['schemas']['ReputationRefreshResult'];
 export type ReputationSettings = components['schemas']['ReputationSettings'];
+export type ReputationSettingsUpdateRequest =
+  components['schemas']['ReputationSettingsUpdateRequest'];
 
 export function listReputationFeeds(): Promise<{ feeds?: ReputationFeed[] }> {
   return apiGet('/api/reputation/feeds');
@@ -42,7 +44,7 @@ export function getReputationSettings(): Promise<{ settings?: ReputationSettings
 }
 
 export function putReputationSettings(
-  body: ReputationSettings,
+  body: ReputationSettingsUpdateRequest,
 ): Promise<{ settings?: ReputationSettings }> {
   return apiPut('/api/reputation/settings', body);
 }
