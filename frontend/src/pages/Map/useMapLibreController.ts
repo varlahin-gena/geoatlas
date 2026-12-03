@@ -26,6 +26,7 @@ import {
   applyMapProjection,
   globeCullKey,
   readViewStateFromMap,
+  styleSwapKeepProjection,
 } from './mapViewport';
 import './maplibreSetup';
 import type { ViewState } from './mapTypes';
@@ -96,6 +97,22 @@ export function useMapLibreController(opts: {
     const bearing = map.getBearing();
     const pitch = map.getPitch();
 
+    const restoreCameraForMode = (mode: 'map' | 'globe') => {
+      // Flat-map fit zoom is far too high for globe — MapLibre blends globe→mercator
+      // and auto-rotate looks like a flat map sliding sideways. Always re-fit globe.
+      if (mode === 'globe') {
+        const gvs = applyGlobeFitZoom(map, {
+          longitude: center.lng,
+          latitude: center.lat,
+          bearing,
+        });
+        globeViewRef.current = gvs;
+        lastGlobeCullKeyRef.current = globeCullKey(gvs.longitude, gvs.latitude);
+        return;
+      }
+      map.jumpTo({ center, zoom, bearing, pitch });
+    };
+
     const finishOk = () => {
       if (settled || gen !== basemapGenRef.current || !mapRef.current) return;
       settled = true;
@@ -104,12 +121,15 @@ export function useMapLibreController(opts: {
       setMapTilesFailed(false);
       try {
         hideBasemapCountryLabels(map);
-        map.jumpTo({ center, zoom, bearing, pitch });
-        applyMapProjection(map, viewModeRef.current);
+        const mode = viewModeRef.current;
+        applyMapProjection(map, mode);
+        restoreCameraForMode(mode);
         map.triggerRepaint();
         map.once('idle', () => {
           try {
             hideBasemapCountryLabels(map);
+            // Style settle can still drop projection/fog; re-assert without re-fitting.
+            applyMapProjection(map, viewModeRef.current);
           } catch {
             /* ignore */
           }
@@ -121,13 +141,15 @@ export function useMapLibreController(opts: {
     };
 
     try {
+      const mode = viewModeRef.current;
       // Token ground first so CARTO/Positron never paints a white frame over dark chrome.
-      map.setStyle(emptyStyleFallback(viewModeRef.current));
+      map.setStyle(emptyStyleFallback(mode));
       map.once('style.load', () => {
         if (gen !== basemapGenRef.current || !mapRef.current) return;
         map.once('style.load', finishOk);
         try {
-          map.setStyle(styleUrl);
+          // CARTO styles omit projection → inject so setStyle does not reset globe→mercator.
+          map.setStyle(styleUrl, styleSwapKeepProjection(viewModeRef.current));
         } catch (e) {
           console.warn('Remote basemap setStyle failed:', e);
         }
@@ -145,14 +167,10 @@ export function useMapLibreController(opts: {
       setMapTilesFailed(true);
       console.warn('Remote basemap slow/unavailable, keeping local style');
       try {
-        map.setStyle(emptyStyleFallback(viewModeRef.current));
-        applyMapProjection(map, viewModeRef.current);
-      } catch {
-        /* ignore */
-      }
-      try {
-        map.jumpTo({ center, zoom, bearing, pitch });
-        applyMapProjection(map, viewModeRef.current);
+        const mode = viewModeRef.current;
+        map.setStyle(emptyStyleFallback(mode));
+        applyMapProjection(map, mode);
+        restoreCameraForMode(mode);
       } catch {
         /* ignore */
       }
@@ -375,6 +393,7 @@ export function useMapLibreController(opts: {
     map.once('idle', () => {
       try {
         hideBasemapCountryLabels(map);
+        applyMapProjection(map, viewModeRef.current);
       } catch {
         /* ignore */
       }
@@ -391,7 +410,11 @@ export function useMapLibreController(opts: {
       }
       applyMapProjection(map, viewModeRef.current);
       if (viewModeRef.current === 'globe') {
-        const gvs = applyGlobeFitZoom(map);
+        const gvs = applyGlobeFitZoom(map, {
+          longitude: globeViewRef.current.longitude ?? DEFAULT_GLOBE_VIEW.longitude,
+          latitude: globeViewRef.current.latitude ?? DEFAULT_GLOBE_VIEW.latitude,
+          bearing: globeViewRef.current.bearing ?? DEFAULT_GLOBE_VIEW.bearing,
+        });
         globeViewRef.current = gvs;
         lastGlobeCullKeyRef.current = globeCullKey(gvs.longitude, gvs.latitude);
       } else {
