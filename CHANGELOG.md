@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [2.8.11] — 2026-12-03
+
+Патч: режим Глобуса снова сфера после подгрузки CARTO, без плоского сдвига.
+
+### Fixed
+- **Карта / глобус**: `setStyle` CARTO больше не сбрасывает projection в mercator; после settle — `applyGlobeFitZoom` вместо flat-map zoom (#246).
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.11**
+
 ## [2.8.10] — 2026-12-03
 
 Патч: status без точек, пунктуация UI без middot/em dash.
@@ -330,6 +342,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.11]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.11
 [2.8.10]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.10
 [2.8.9]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.9
 [2.8.8]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.8
