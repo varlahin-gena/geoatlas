@@ -142,7 +142,7 @@ export function describeActiveMapFilters(opts: {
   return chips;
 }
 
-export function MapFilterChipsBar({
+function MapFilterChipsBar({
   chips,
   onResetAll,
 }: {
