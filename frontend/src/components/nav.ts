@@ -1,4 +1,6 @@
-type NavGroupId = 'workspace' | 'triage' | 'system' | 'data' | 'access';
+type NavGroupId = 'workspace' | 'triage' | 'configure';
+
+type NavSubgroupId = 'ops' | 'parsers' | 'geo' | 'access';
 
 export interface NavItem {
   href: string;
@@ -6,6 +8,8 @@ export interface NavItem {
   /** Full name for tooltip / aria when `label` is abbreviated. */
   title?: string;
   group: NavGroupId;
+  /** Collapsible cluster inside `configure` (ops → parsers → geo → access). */
+  subgroup?: NavSubgroupId;
   match?: string[];
   adminOnly?: boolean;
   requiresReputation?: boolean;
@@ -14,31 +18,30 @@ export interface NavItem {
   external?: boolean;
 }
 
-const NAV_GROUP_ORDER: NavGroupId[] = [
-  'workspace',
-  'triage',
-  'system',
-  'data',
-  'access',
-];
+const NAV_GROUP_ORDER: NavGroupId[] = ['workspace', 'triage', 'configure'];
 
-/** Sections rendered under the workspace link (flat headers, ≤2 levels). */
-const SIDEBAR_SECTION_ORDER: NavGroupId[] = ['triage', 'system', 'data', 'access'];
+/** Sections under the workspace link. */
+const SIDEBAR_SECTION_ORDER: NavGroupId[] = ['triage', 'configure'];
 
 const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
   workspace: 'Рабочее место',
   triage: 'Разбор',
-  system: 'Система',
-  data: 'Данные',
+  configure: 'Настройка',
+};
+
+const SUBGROUP_ORDER: NavSubgroupId[] = ['ops', 'parsers', 'geo', 'access'];
+
+const SUBGROUP_LABELS: Record<NavSubgroupId, string> = {
+  ops: 'Эксплуатация',
+  parsers: 'Парсеры',
+  geo: 'GeoIP',
   access: 'Доступ',
 };
 
 /** Icon kind for collapsed section flyout triggers (navIcons). */
 export const NAV_SECTION_ICONS: Record<string, string> = {
   triage: 'anomalies',
-  system: 'system',
-  data: 'geo',
-  access: 'settings',
+  configure: 'settings',
 };
 
 export const PAGE_NAV: NavItem[] = [
@@ -64,11 +67,13 @@ export const PAGE_NAV: NavItem[] = [
     match: ['/hunts'],
     adminOnly: false,
   },
+  // Настройка → Эксплуатация
   {
     href: '/system',
     label: 'Мониторинг',
     title: 'Мониторинг системы',
-    group: 'system',
+    group: 'configure',
+    subgroup: 'ops',
     match: ['/system', '/system.html'],
     adminOnly: true,
   },
@@ -76,16 +81,27 @@ export const PAGE_NAV: NavItem[] = [
     href: '/dozzle/',
     label: 'Dozzle',
     title: 'Dozzle: логи контейнеров',
-    group: 'system',
+    group: 'configure',
+    subgroup: 'ops',
     match: ['/dozzle', '/dozzle/'],
     adminOnly: true,
     external: true,
   },
   {
+    href: '/connectors',
+    label: 'Коннекторы',
+    title: 'Syslog-коннекторы',
+    group: 'configure',
+    subgroup: 'ops',
+    match: ['/connectors'],
+    adminOnly: true,
+  },
+  // Настройка → плоские (между ops и parsers)
+  {
     href: '/anomalies/engine',
     label: 'Движок аномалий',
     title: 'Движок аномалий',
-    group: 'system',
+    group: 'configure',
     match: ['/anomalies/engine'],
     adminOnly: true,
   },
@@ -93,61 +109,62 @@ export const PAGE_NAV: NavItem[] = [
     href: '/reputation',
     label: 'Репутация',
     title: 'Репутация IP',
-    group: 'system',
+    group: 'configure',
     match: ['/reputation', '/reputation.html'],
     adminOnly: true,
     requiresReputation: true,
   },
-  {
-    href: '/connectors',
-    label: 'Коннекторы',
-    title: 'Syslog-коннекторы',
-    group: 'system',
-    match: ['/connectors'],
-    adminOnly: true,
-  },
-  {
-    href: '/parse-errors',
-    label: 'Ошибки',
-    title: 'Ошибки парсинга',
-    group: 'data',
-    match: ['/parse-errors', '/parse-errors.html'],
-    adminOnly: true,
-  },
+  // Настройка → Парсеры (Ошибки третьим)
   {
     href: '/parsers',
     label: 'Парсеры',
     title: 'Правила парсеров',
-    group: 'data',
+    group: 'configure',
+    subgroup: 'parsers',
     match: ['/parsers'],
     adminOnly: true,
   },
   {
     href: '/parser-test',
     label: 'Тест парсеров',
-    group: 'data',
+    group: 'configure',
+    subgroup: 'parsers',
     match: ['/parser-test', '/parser-test.html'],
     adminOnly: true,
   },
   {
+    href: '/parse-errors',
+    label: 'Ошибки',
+    title: 'Ошибки парсинга',
+    group: 'configure',
+    subgroup: 'parsers',
+    match: ['/parse-errors', '/parse-errors.html'],
+    adminOnly: true,
+  },
+  // Настройка → GeoIP
+  {
     href: '/geo-missing',
     label: 'Без гео',
     title: 'IP без координат',
-    group: 'data',
+    group: 'configure',
+    subgroup: 'geo',
     match: ['/geo-missing', '/geo-missing.html'],
     adminOnly: true,
   },
   {
     href: '/geo-ranges',
     label: 'База GeoIP',
-    group: 'data',
+    group: 'configure',
+    subgroup: 'geo',
     match: ['/geo-ranges', '/geo-ranges.html'],
     adminOnly: true,
   },
+  // Настройка → Доступ
   {
     href: '/users',
     label: 'Пользователи',
-    group: 'access',
+    group: 'configure',
+    subgroup: 'access',
     match: ['/users', '/users.html'],
     adminOnly: true,
     requiresUIAuth: true,
@@ -155,7 +172,8 @@ export const PAGE_NAV: NavItem[] = [
   {
     href: '/api-tokens',
     label: 'API-токены',
-    group: 'access',
+    group: 'configure',
+    subgroup: 'access',
     match: ['/api-tokens', '/api-tokens.html'],
     adminOnly: true,
   },
@@ -163,7 +181,8 @@ export const PAGE_NAV: NavItem[] = [
     href: '/tls',
     label: 'HTTPS',
     title: 'HTTPS-сертификаты',
-    group: 'access',
+    group: 'configure',
+    subgroup: 'access',
     match: ['/tls', '/tls.html'],
     adminOnly: true,
   },
@@ -174,11 +193,54 @@ export function navItemTitle(item: Pick<NavItem, 'label' | 'title'>): string {
   return item.title || item.label;
 }
 
-export type NavGroupSection = {
-  id: string;
+export type NavSubgroup = {
+  id: NavSubgroupId;
   label: string;
   items: NavItem[];
 };
+
+export type NavGroupSection = {
+  id: string;
+  label: string;
+  /** Flat links (no subgroup), rendered after ops and before parsers. */
+  items: NavItem[];
+  subgroups: NavSubgroup[];
+};
+
+/** All links in section order: ops → flat → parsers → geo → access. */
+export function sectionAllItems(section: NavGroupSection): NavItem[] {
+  const byId = new Map(section.subgroups.map((g) => [g.id, g.items]));
+  const ops = byId.get('ops') ?? [];
+  const rest = SUBGROUP_ORDER.filter((id) => id !== 'ops').flatMap((id) => byId.get(id) ?? []);
+  return [...ops, ...section.items, ...rest];
+}
+
+function buildSection(id: NavGroupId, items: NavItem[]): NavGroupSection {
+  const flat: NavItem[] = [];
+  const bySub = new Map<NavSubgroupId, NavItem[]>();
+  for (const item of items) {
+    if (!item.subgroup) {
+      flat.push(item);
+      continue;
+    }
+    const list = bySub.get(item.subgroup);
+    if (list) list.push(item);
+    else bySub.set(item.subgroup, [item]);
+  }
+  const subgroups = SUBGROUP_ORDER.filter((sid) => (bySub.get(sid)?.length ?? 0) > 0).map(
+    (sid) => ({
+      id: sid,
+      label: SUBGROUP_LABELS[sid],
+      items: bySub.get(sid)!,
+    }),
+  );
+  return {
+    id,
+    label: NAV_GROUP_LABELS[id],
+    items: flat,
+    subgroups,
+  };
+}
 
 function groupNavByOrder(items: NavItem[], order: NavGroupId[]): NavGroupSection[] {
   const byGroup = new Map<NavGroupId, NavItem[]>();
@@ -187,11 +249,9 @@ function groupNavByOrder(items: NavItem[], order: NavGroupId[]): NavGroupSection
     if (list) list.push(item);
     else byGroup.set(item.group, [item]);
   }
-  return order.filter((id) => (byGroup.get(id)?.length ?? 0) > 0).map((id) => ({
-    id,
-    label: NAV_GROUP_LABELS[id],
-    items: byGroup.get(id)!,
-  }));
+  return order
+    .filter((id) => (byGroup.get(id)?.length ?? 0) > 0)
+    .map((id) => buildSection(id, byGroup.get(id)!));
 }
 
 export function groupNav(items: NavItem[]): NavGroupSection[] {
@@ -210,15 +270,29 @@ export function splitNavItems(items: NavItem[]): {
   return { workspace, sections };
 }
 
+export function subgroupBadgeTotal(
+  subgroup: NavSubgroup,
+  badges: Record<string, string | null | undefined>,
+): string | null {
+  let sum = 0;
+  for (const item of subgroup.items) {
+    const raw = badges[item.href];
+    if (!raw) continue;
+    const n = parseInt(raw, 10);
+    if (Number.isFinite(n)) sum += n;
+  }
+  return formatNavBadge(sum, 99);
+}
+
 export function sectionBadgeTotal(
   section: NavGroupSection,
   badges: Record<string, string | null | undefined>,
 ): string | null {
   let sum = 0;
-  for (const item of section.items) {
+  for (const item of sectionAllItems(section)) {
     const raw = badges[item.href];
     if (!raw) continue;
-    const n = raw.endsWith('+') ? parseInt(raw, 10) : parseInt(raw, 10);
+    const n = parseInt(raw, 10);
     if (Number.isFinite(n)) sum += n;
   }
   return formatNavBadge(sum, 99);
@@ -230,7 +304,7 @@ export function sectionBadgeTitle(
   badges: Record<string, string | null | undefined>,
 ): string {
   const parts: string[] = [];
-  for (const item of section.items) {
+  for (const item of sectionAllItems(section)) {
     const raw = badges[item.href];
     if (!raw) continue;
     parts.push(`${navItemTitle(item)}: ${raw}`);
@@ -291,7 +365,17 @@ export function sectionBadgeTone(
   section: NavGroupSection,
   badges: Record<string, string | null | undefined>,
 ): NavBadgeTone {
-  for (const item of section.items) {
+  for (const item of sectionAllItems(section)) {
+    if (badges[item.href] && navBadgeTone(item.href) === 'danger') return 'danger';
+  }
+  return 'muted';
+}
+
+export function subgroupBadgeTone(
+  subgroup: NavSubgroup,
+  badges: Record<string, string | null | undefined>,
+): NavBadgeTone {
+  for (const item of subgroup.items) {
     if (badges[item.href] && navBadgeTone(item.href) === 'danger') return 'danger';
   }
   return 'muted';

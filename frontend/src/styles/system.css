@@ -248,8 +248,8 @@ body.page-admin {
         content: '▸';
         display: inline-block;
         color: var(--text-muted);
-        transition: transform 0.15s;
-        font-size: 10px;
+        transition: transform var(--duration-fast) var(--ease-out);
+        font-size: 12px;
     }
     .section-details[open] > summary.card-title::before {
         transform: rotate(90deg);
@@ -260,20 +260,46 @@ body.page-admin {
     .row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
     .row.cols-5 { grid-template-columns: repeat(5, 1fr); }
 
+    /* Overview: asymmetric dense strip — not two equal marketing cards. */
+    .overview-dense {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+        gap: 12px 24px;
+        align-items: start;
+        padding: 4px 0 8px;
+        border-bottom: 1px solid var(--border);
+    }
+    .overview-block {
+        min-width: 0;
+        padding: 0;
+        background: transparent;
+        border: none;
+    }
+    .overview-block .card-title {
+        margin-bottom: 8px;
+    }
+    .overview-block.edges-card {
+        padding-top: 4px;
+    }
+
     @media (max-width: 1100px) {
         .row.cols-2, .row.cols-3, .row.cols-5 {
             grid-template-columns: 1fr;
+        }
+        .overview-dense {
+            grid-template-columns: 1fr;
+            gap: 16px;
         }
     }
 
     .card {
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 10px;
-        padding: 14px 16px;
+        border-radius: 8px;
+        padding: 16px;
     }
     .card-title {
-        font-size: 11px;
+        font-size: 12px;
         letter-spacing: 0.02em;
         color: var(--text-muted);
         margin: 0 0 8px 0;
@@ -325,17 +351,21 @@ body.page-admin {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
     }
+    .overview-dense .container-strip {
+        grid-template-columns: 1fr;
+        gap: 4px;
+    }
     .container-chip {
         min-width: 0;
-        background: var(--panel-2);
-        border: 1px solid var(--border);
+        background: transparent;
+        border: none;
         border-left: 3px solid var(--text-muted);
-        border-radius: 6px;
-        padding: 8px 10px;
+        border-radius: 0;
+        padding: 4px 8px;
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        font-size: 11px;
+        gap: 2px;
+        font-size: 12px;
     }
     .container-chip.up { border-left-color: var(--green); }
     .container-chip.down { border-left-color: var(--text-muted); }
@@ -460,7 +490,7 @@ body.page-admin {
     .details-toggle > summary::before {
         content: '▸ ';
         display: inline-block;
-        transition: transform 0.15s;
+        transition: transform var(--duration-fast) var(--ease-out);
     }
     .details-toggle[open] > summary::before {
         transform: rotate(90deg);

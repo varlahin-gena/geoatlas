@@ -19,6 +19,7 @@ import {
   MAP_STYLE_LIGHT,
   emptyStyleFallback,
   hideBasemapCountryLabels,
+  mapTokenBackgroundCss,
 } from './mapConstants';
 import {
   applyGlobeFitZoom,
@@ -149,7 +150,10 @@ export function useMapLibreController(opts: {
         map.once('style.load', finishOk);
         try {
           // CARTO styles omit projection → inject so setStyle does not reset globe→mercator.
-          map.setStyle(styleUrl, styleSwapKeepProjection(viewModeRef.current));
+          map.setStyle(
+            styleUrl,
+            styleSwapKeepProjection(viewModeRef.current, mapTokenBackgroundCss()),
+          );
         } catch (e) {
           console.warn('Remote basemap setStyle failed:', e);
         }

@@ -55,7 +55,8 @@ export function useMapEvents(
   } = opts;
   const [points, setPoints] = useState<Record<string, MapPoint>>({});
   const [lines, setLines] = useState<MapLine[]>([]);
-  const [loading, setLoading] = useState(false);
+  // True until first fetch settles — avoids empty-overlay flash before data arrives.
+  const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [eventStats, setEventStats] = useState({
     rawPairs: 0,

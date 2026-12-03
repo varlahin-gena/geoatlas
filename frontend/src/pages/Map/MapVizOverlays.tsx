@@ -33,21 +33,23 @@ export function MapVizOverlays({
 }) {
   return (
     <>
-      <div className={`viz-overlay${emptyOverlay ? ' visible' : ''}`}>
-        <div className={`viz-overlay-card${emptyOverlay?.action ? ' has-action' : ''}`}>
-          <h4>{emptyOverlay?.title || 'Нет данных'}</h4>
-          <p>{emptyOverlay?.text || ''}</p>
-          {emptyOverlay?.action && onEmptyAction ? (
-            <button
-              type="button"
-              className="btn primary viz-overlay-cta"
-              onClick={() => onEmptyAction(emptyOverlay.action!.kind)}
-            >
-              {emptyOverlay.action.label}
-            </button>
-          ) : null}
+      {emptyOverlay ? (
+        <div className="viz-overlay visible">
+          <div className={`viz-overlay-card${emptyOverlay.action ? ' has-action' : ''}`}>
+            <h4>{emptyOverlay.title}</h4>
+            <p>{emptyOverlay.text}</p>
+            {emptyOverlay.action && onEmptyAction ? (
+              <button
+                type="button"
+                className="btn primary viz-overlay-cta"
+                onClick={() => onEmptyAction(emptyOverlay.action!.kind)}
+              >
+                {emptyOverlay.action.label}
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div
         className={`map-loading${loading ? ' visible' : ''}`}

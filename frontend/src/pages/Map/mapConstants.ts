@@ -242,7 +242,8 @@ export function cssRgbOr(
   return fallback;
 }
 
-function mapBaseCss(): string {
+/** Token basemap ground — used by empty style and CARTO transformStyle (no white flash). */
+export function mapTokenBackgroundCss(): string {
   const rgb = cssRgb('--map-base-rgb');
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
 }
@@ -254,7 +255,7 @@ export function emptyStyleFallback(mode: 'map' | 'globe' = 'map') {
   const bg =
     mode === 'globe'
       ? cssVar('--map-ocean', '#15202b')
-      : mapBaseCss();
+      : mapTokenBackgroundCss();
   return {
     version: 8 as const,
     projection: { type: mode === 'globe' ? ('globe' as const) : ('mercator' as const) },

@@ -14,6 +14,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-size: 14px;
+  line-height: 1.45;
 }
 
 .skip-link {
@@ -235,8 +236,58 @@ body.page-admin .admin-main {
   pointer-events: none;
 }
 
-.nav-nested-link { padding-left: 10px; font-size: 12px; }
+.nav-nested-link { padding-left: 12px; font-size: 12px; }
 .nav-nested-link .icon { width: 16px; height: 16px; }
+
+.nav-subgroup {
+  margin: 4px 0;
+}
+.nav-subgroup-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.nav-subgroup-summary::-webkit-details-marker { display: none; }
+.nav-subgroup-summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--text-muted);
+  transition: transform var(--duration-fast) var(--ease-out);
+  font-size: 12px;
+}
+.nav-subgroup[open] > .nav-subgroup-summary::before {
+  transform: rotate(90deg);
+}
+.nav-subgroup-summary:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.nav-subgroup-label {
+  flex: 1;
+  min-width: 0;
+}
+.nav-subgroup-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 4px;
+}
+.app.sidebar-collapsed .nav-subgroup {
+  display: none;
+}
 
 .nav-section-collapsed {
   position: relative;
@@ -352,9 +403,9 @@ body.page-admin .topbar-actions {
   flex-shrink: 0;
 }
 body.page-admin .topbar-actions .btn {
-  min-height: 28px;
-  padding: 0 12px;
-  font-size: 13px;
+  min-height: 32px;
+  padding: 8px 12px;
+  font-size: 14px;
 }
 @media (max-width: 860px) {
   body.page-admin .topbar {
@@ -433,15 +484,18 @@ body.page-admin .admin-main > .content {
 }
 .page-content h1,
 .content h1 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
-  margin: 0 0 6px 0;
+  margin: 0 0 8px 0;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 .hint {
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: 14px;
   margin: 0 0 16px 0;
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .card {
@@ -465,8 +519,8 @@ body.page-admin .admin-main > .content {
   border: 1px solid var(--border);
   border-radius: 4px;
   color: var(--text);
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: 8px 12px;
+  font-size: 14px;
 }
 .ctrl,
 select.ctrl,
@@ -476,8 +530,8 @@ select.limit {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   color: var(--text);
-  padding: 7px 10px;
-  font-size: 13px;
+  padding: 8px 12px;
+  font-size: 14px;
 }
 .field input:focus,
 .field select:focus,
@@ -500,15 +554,15 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   /* Quiet secondary — primary/ghost/danger carry the role. */
   background: transparent;
   border: 1px solid var(--border-strong);
   color: var(--text);
   border-radius: 8px;
-  padding: 7px 14px;
+  padding: 8px 12px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   transition:
     background var(--duration-fast) var(--ease-out),
@@ -936,24 +990,28 @@ tbody tr:hover { background: var(--panel-2); }
 
 .empty-state {
   text-align: center;
-  padding: 32px 16px;
+  padding: 48px 24px;
   color: var(--text-dim);
+  max-width: 32rem;
+  margin: 0 auto;
 }
 .empty-state-compact {
-  padding: 20px 12px;
+  padding: 24px 16px;
 }
 .empty-state-title {
-  margin: 0 0 6px;
-  font-size: 14px;
+  margin: 0 0 8px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text);
+  text-wrap: balance;
 }
 .empty-state-desc {
-  margin: 0 auto 14px;
+  margin: 0 auto 16px;
   max-width: 36rem;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--text-dim);
+  text-wrap: pretty;
 }
 .empty-state-action {
   display: flex;
@@ -962,7 +1020,22 @@ tbody tr:hover { background: var(--panel-2); }
   gap: 8px;
 }
 td.empty .empty-state {
-  padding: 16px 8px;
+  padding: 24px 12px;
+  max-width: none;
+}
+
+/* Short admin pages: lift empty / thin content out of the black void. */
+.page-content-inner:has(.empty-state) {
+  display: flex;
+  flex-direction: column;
+  min-height: min(70vh, 640px);
+}
+.page-content-inner > .empty-state {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(48vh, 400px);
 }
 
 .not-found {

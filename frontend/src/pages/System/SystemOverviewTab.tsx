@@ -91,8 +91,8 @@ export function SystemOverviewTab({
         </section>
       ) : null}
 
-      <section className="row cols-2">
-        <div className="card card-compact">
+      <section className="overview-dense">
+        <div className="overview-block">
           <h3 className="card-title">Состояние сервисов</h3>
           <div className="health-grid">
             {([
@@ -136,7 +136,7 @@ export function SystemOverviewTab({
           </div>
         </div>
 
-        <div className="card card-compact">
+        <div className="overview-block">
           <h3 className="card-title">Контейнеры</h3>
           <div className="container-strip">
             {CONTAINERS.map((name) => {
@@ -156,7 +156,7 @@ export function SystemOverviewTab({
         </div>
       </section>
 
-      <section className="card card-compact edges-card">
+      <section className="overview-block edges-card">
         <h3 className="card-title">
           Сводки для карты{' '}
           <span className="profile-badge">

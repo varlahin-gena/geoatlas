@@ -1,4 +1,4 @@
-import { useEffect, useState, type MutableRefObject, type RefObject } from 'react';
+import { useLayoutEffect, useState, type MutableRefObject, type RefObject } from 'react';
 import type { MapboxOverlay } from '@deck.gl/mapbox';
 import type { Theme } from '@/auth/theme';
 import type { GeoFeature, GeoFeatureCollection } from '../mapHeatmap';
@@ -61,7 +61,8 @@ export function useMapDeckLayers(args: UseMapDeckLayersArgs) {
     onCountryClick,
   } = args;
 
-  useEffect(() => {
+  // Layout effect: sync deck before paint so empty-overlay never races stale arcs.
+  useLayoutEffect(() => {
     const overlay = overlayRef.current;
     if (!overlay || !mapReady) return;
     if (layersRefreshBusy.current) return;

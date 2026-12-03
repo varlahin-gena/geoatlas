@@ -23,7 +23,7 @@
 .geo-wizard-header h3 {
   margin: 0 0 6px;
   font-size: 18px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
 }
@@ -73,7 +73,7 @@
   height: 20px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 600;
   background: color-mix(in srgb, var(--text-muted) 18%, transparent);
   color: inherit;
   flex-shrink: 0;

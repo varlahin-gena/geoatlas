@@ -4,6 +4,7 @@ import {
   formatNavBadge,
   groupNav,
   navBadgeTone,
+  sectionAllItems,
   sectionBadgeTitle,
   sectionBadgeTone,
   splitNavItems,
@@ -12,7 +13,7 @@ import {
 } from './nav';
 
 describe('filterNav role access', () => {
-  it('operator and dashboard share non-admin nav (map + triage, no system)', () => {
+  it('operator and dashboard share non-admin nav (map + triage, no configure)', () => {
     const opts = { isAdmin: false, reputationEnabled: true, uiAuthEnabled: true };
     const operatorNav = filterNav(PAGE_NAV, opts);
     const dashboardNav = filterNav(PAGE_NAV, opts);
@@ -24,37 +25,47 @@ describe('filterNav role access', () => {
 });
 
 describe('groupNav', () => {
-  it('orders sections and skips empty groups', () => {
+  it('orders sections and nests configure subgroups', () => {
     const items = filterNav(PAGE_NAV, {
       isAdmin: true,
       reputationEnabled: true,
       uiAuthEnabled: true,
     });
     const sections = groupNav(items);
-    expect(sections.map((s) => s.id)).toEqual([
-      'workspace',
-      'triage',
-      'system',
-      'data',
-      'access',
-    ]);
+    expect(sections.map((s) => s.id)).toEqual(['workspace', 'triage', 'configure']);
     expect(sections.find((s) => s.id === 'triage')?.items.map((i) => i.href)).toEqual([
       '/anomalies',
       '/hunts',
     ]);
-    expect(sections.find((s) => s.id === 'system')?.items.map((i) => i.href)).toEqual([
+    expect(sections.find((s) => s.id === 'triage')?.subgroups).toEqual([]);
+
+    const configure = sections.find((s) => s.id === 'configure')!;
+    expect(configure.subgroups.map((g) => g.id)).toEqual(['ops', 'parsers', 'geo', 'access']);
+    expect(configure.subgroups.find((g) => g.id === 'ops')?.items.map((i) => i.href)).toEqual([
       '/system',
       '/dozzle/',
-      '/anomalies/engine',
-      '/reputation',
       '/connectors',
     ]);
-    expect(sections.find((s) => s.id === 'data')?.items.map((i) => i.href)).toEqual([
-      '/parse-errors',
+    expect(configure.items.map((i) => i.href)).toEqual(['/anomalies/engine', '/reputation']);
+    expect(configure.subgroups.find((g) => g.id === 'parsers')?.items.map((i) => i.href)).toEqual([
       '/parsers',
       '/parser-test',
+      '/parse-errors',
+    ]);
+    expect(sectionAllItems(configure).map((i) => i.href)).toEqual([
+      '/system',
+      '/dozzle/',
+      '/connectors',
+      '/anomalies/engine',
+      '/reputation',
+      '/parsers',
+      '/parser-test',
+      '/parse-errors',
       '/geo-missing',
       '/geo-ranges',
+      '/users',
+      '/api-tokens',
+      '/tls',
     ]);
   });
 
@@ -66,13 +77,13 @@ describe('groupNav', () => {
       adminLinksOnly: true,
     });
     const sections = groupNav(items);
-    expect(sections.map((s) => s.id)).toEqual(['system', 'data', 'access']);
-    expect(sections.every((s) => s.items.every((i: NavItem) => i.adminOnly))).toBe(true);
+    expect(sections.map((s) => s.id)).toEqual(['configure']);
+    expect(sectionAllItems(sections[0]).every((i: NavItem) => i.adminOnly)).toBe(true);
   });
 });
 
 describe('splitNavItems', () => {
-  it('separates workspace and flat sidebar sections', () => {
+  it('separates workspace and sidebar sections', () => {
     const items = filterNav(PAGE_NAV, {
       isAdmin: true,
       reputationEnabled: true,
@@ -80,7 +91,7 @@ describe('splitNavItems', () => {
     });
     const { workspace, sections } = splitNavItems(items);
     expect(workspace.map((i) => i.href)).toEqual(['/']);
-    expect(sections.map((s) => s.id)).toEqual(['triage', 'system', 'data', 'access']);
+    expect(sections.map((s) => s.id)).toEqual(['triage', 'configure']);
     expect(sections.find((s) => s.id === 'triage')?.items.map((i) => i.label)).toEqual([
       'Аномалии',
       'Охоты',
@@ -108,9 +119,9 @@ describe('navBadgeTone', () => {
       uiAuthEnabled: true,
     });
     const { sections } = splitNavItems(items);
-    const data = sections.find((s) => s.id === 'data')!;
+    const configure = sections.find((s) => s.id === 'configure')!;
     const triage = sections.find((s) => s.id === 'triage')!;
-    expect(sectionBadgeTone(data, { '/parse-errors': '99+' })).toBe('muted');
+    expect(sectionBadgeTone(configure, { '/parse-errors': '99+' })).toBe('muted');
     expect(sectionBadgeTone(triage, { '/anomalies': '5' })).toBe('danger');
   });
 });
@@ -123,10 +134,10 @@ describe('sectionBadgeTitle', () => {
       uiAuthEnabled: true,
     });
     const { sections } = splitNavItems(items);
-    const data = sections.find((s) => s.id === 'data')!;
-    expect(sectionBadgeTitle(data, {})).toBe('Данные');
-    expect(sectionBadgeTitle(data, { '/geo-missing': '41' })).toBe(
-      'Данные: IP без координат: 41',
+    const configure = sections.find((s) => s.id === 'configure')!;
+    expect(sectionBadgeTitle(configure, {})).toBe('Настройка');
+    expect(sectionBadgeTitle(configure, { '/geo-missing': '41' })).toBe(
+      'Настройка: IP без координат: 41',
     );
   });
 });

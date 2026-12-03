@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -6,16 +14,41 @@ import {
   NAV_SECTION_ICONS,
   navBadgeTone,
   navItemTitle,
+  sectionAllItems,
   sectionBadgeTitle,
   sectionBadgeTone,
   sectionBadgeTotal,
   splitNavItems,
+  subgroupBadgeTone,
+  subgroupBadgeTotal,
   type NavGroupSection,
   type NavItem,
+  type NavSubgroup,
 } from './nav';
 import { NavIcon, NAV_ICONS } from './navIcons';
 import { useSidebarCollapsed } from './useSidebarCollapsed';
 import type { NavBadges } from './useNavBadges';
+
+const SUBGROUP_LS_PREFIX = 'ga.nav.subgroup.';
+
+function readSubgroupOpen(id: string): boolean | null {
+  try {
+    const raw = localStorage.getItem(`${SUBGROUP_LS_PREFIX}${id}`);
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+  } catch {
+    /* private mode */
+  }
+  return null;
+}
+
+function writeSubgroupOpen(id: string, open: boolean): void {
+  try {
+    localStorage.setItem(`${SUBGROUP_LS_PREFIX}${id}`, open ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+}
 
 function NavLinkItem({
   item,
@@ -86,6 +119,7 @@ function SectionFlyout({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const items = useMemo(() => sectionAllItems(section), [section]);
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
@@ -95,7 +129,7 @@ function SectionFlyout({
     const place = () => {
       const a = anchor.getBoundingClientRect();
       const h = panel.offsetHeight;
-      const gap = 6;
+      const gap = 8;
       let top = a.top;
       if (top + h > window.innerHeight - 8) {
         top = Math.max(8, window.innerHeight - h - 8);
@@ -139,7 +173,7 @@ function SectionFlyout({
       style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden' }}
     >
       <div className="nav-flyout-title">{section.label}</div>
-      {section.items.map((item) => (
+      {items.map((item) => (
         <NavLinkItem
           key={item.href}
           item={item}
@@ -151,6 +185,68 @@ function SectionFlyout({
       ))}
     </div>,
     document.body,
+  );
+}
+
+function NavSubgroupBlock({
+  subgroup,
+  badges,
+  pathname,
+}: {
+  subgroup: NavSubgroup;
+  badges: NavBadges;
+  pathname: string;
+}) {
+  const forcedOpen = useMemo(() => {
+    if (subgroupBadgeTotal(subgroup, badges)) return true;
+    return subgroup.items.some((item) => isNavActive(item, pathname));
+  }, [subgroup, badges, pathname]);
+
+  const [storedOpen, setStoredOpen] = useState(() => readSubgroupOpen(subgroup.id) ?? false);
+  const open = forcedOpen || storedOpen;
+
+  useEffect(() => {
+    if (forcedOpen) setStoredOpen(true);
+  }, [forcedOpen]);
+
+  return (
+    <details
+      className="nav-subgroup"
+      open={open}
+      onToggle={(e) => {
+        const next = e.currentTarget.open;
+        if (forcedOpen && !next) {
+          e.currentTarget.open = true;
+          return;
+        }
+        setStoredOpen(next);
+        writeSubgroupOpen(subgroup.id, next);
+      }}
+    >
+      <summary className="nav-subgroup-summary">
+        <span className="nav-subgroup-label">{subgroup.label}</span>
+        {(() => {
+          const badge = subgroupBadgeTotal(subgroup, badges);
+          if (!badge) return null;
+          return (
+            <span className={`side-btn-badge is-${subgroupBadgeTone(subgroup, badges)}`}>
+              {badge}
+            </span>
+          );
+        })()}
+      </summary>
+      <div className="nav-subgroup-body">
+        {subgroup.items.map((item) => (
+          <NavLinkItem
+            key={item.href}
+            item={item}
+            active={isNavActive(item, pathname)}
+            badge={badges[item.href]}
+            nested
+          />
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -169,13 +265,17 @@ function NavSectionBlock({
 }) {
   const [flyoutOpen, setFlyoutOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const allItems = useMemo(() => sectionAllItems(section), [section]);
   const badge = sectionBadgeTotal(section, badges);
   const badgeTone = sectionBadgeTone(section, badges);
   const hasActive = useMemo(
-    () => section.items.some((item) => isNavActive(item, pathname)),
-    [section.items, pathname],
+    () => allItems.some((item) => isNavActive(item, pathname)),
+    [allItems, pathname],
   );
   const iconKind = NAV_SECTION_ICONS[section.id] || 'settings';
+
+  const ops = section.subgroups.find((g) => g.id === 'ops');
+  const restSubgroups = section.subgroups.filter((g) => g.id !== 'ops');
 
   useEffect(() => {
     if (!collapsed) setFlyoutOpen(false);
@@ -214,12 +314,21 @@ function NavSectionBlock({
   return (
     <div className={sectionClassName}>
       <div className="sidebar-section-title">{section.label}</div>
+      {ops ? <NavSubgroupBlock subgroup={ops} badges={badges} pathname={pathname} /> : null}
       {section.items.map((item) => (
         <NavLinkItem
           key={item.href}
           item={item}
           active={isNavActive(item, pathname)}
           badge={badges[item.href]}
+        />
+      ))}
+      {restSubgroups.map((subgroup) => (
+        <NavSubgroupBlock
+          key={subgroup.id}
+          subgroup={subgroup}
+          badges={badges}
+          pathname={pathname}
         />
       ))}
     </div>

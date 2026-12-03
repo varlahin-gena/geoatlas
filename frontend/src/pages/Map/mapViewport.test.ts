@@ -27,4 +27,38 @@ describe('styleSwapKeepProjection', () => {
     expect(next.projection).toEqual({ type: 'globe' });
     expect(projectionSpec('map')).toEqual({ type: 'mercator' });
   });
+
+  it('pins background-color to the token ground during remote style swap', () => {
+    const { transformStyle } = styleSwapKeepProjection('map', 'rgb(19, 18, 9)');
+    const next = transformStyle(undefined, {
+      version: 8,
+      sources: {},
+      layers: [
+        {
+          id: 'background',
+          type: 'background',
+          paint: { 'background-color': '#ffffff' },
+        },
+      ],
+    });
+    expect(next.layers?.[0]).toMatchObject({
+      id: 'background',
+      type: 'background',
+      paint: { 'background-color': 'rgb(19, 18, 9)' },
+    });
+  });
+
+  it('inserts a token background layer when the remote style has none', () => {
+    const { transformStyle } = styleSwapKeepProjection('map', 'rgb(19, 18, 9)');
+    const next = transformStyle(undefined, {
+      version: 8,
+      sources: {},
+      layers: [{ id: 'water', type: 'fill', source: 'x', paint: {} }],
+    });
+    expect(next.layers?.[0]).toMatchObject({
+      id: 'ga-token-bg',
+      type: 'background',
+      paint: { 'background-color': 'rgb(19, 18, 9)' },
+    });
+  });
 });
