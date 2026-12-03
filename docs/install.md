@@ -149,7 +149,7 @@ sudo firewall-cmd --permanent --add-port=514/udp
 sudo firewall-cmd --reload
 ```
 
-Установщик сам открывает SSH (порт из `sshd_config` или 22) перед включением UFW / reload firewalld.
+Установщик сам открывает SSH перед включением UFW / стартом firewalld: порты из `/etc/ssh/sshd_config` с рекурсивным разбором `Include=` (glob и относительные пути → `/etc/ssh/…`; иначе 22). Профиль OpenSSH / service `ssh` (:22) добавляется только если sshd слушает 22. Если правило SSH не удалось записать — экран оставляют выключенным (установка продолжается), чтобы не отрезать сессию.
 
 ## Удаление
 
