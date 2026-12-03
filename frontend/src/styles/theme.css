@@ -1,6 +1,6 @@
 /* Hallmark · checked: 2026-12-02 · genre: modern-minimal (inferred) · copy: verbatim · built: the project · redesign: polish · scope: app · v2.0.0
  * floor: fixed 4, 10a, 30a, 33, 34, 39a, 48, 56, 63, 67 · reflex: waived 38iii */
-/* Hallmark · answered F7 · operator console keeps one chrome: fields 4px panel, buttons 8px panel-2, segmented tracks match */
+/* Hallmark · answered F7 · fields inset 4px; ctrl tool 6px; btn quiet / primary / ghost / danger by role */
 /* Общие токены и меню пользователя ГеоАтлас.
  *
  * Page scoping (no CSS modules): body.page-map | body.page-admin | body.page-auth;
@@ -110,12 +110,20 @@
   --map-arc-mono-rgb: 88, 166, 255;
   --map-arc-rep-rgb: 210, 153, 34;
 
+  /* 4px spacing scale (gate 24b). Prefer these over ad-hoc 6/10px. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
   /* UI density — comfortable desktop default (≥13px table text). */
-  --density-row-pad-y: 6px;
-  --density-row-pad-x: 8px;
+  --density-row-pad-y: var(--space-2);
+  --density-row-pad-x: var(--space-2);
   --density-font-table: 13px;
-  --density-summary-gap: 8px;
-  --density-summary-pad: 6px 10px;
+  --density-summary-gap: var(--space-2);
+  --density-summary-pad: var(--space-2) var(--space-3);
 }
 
 html[data-theme="light"] {

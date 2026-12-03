@@ -113,9 +113,18 @@ export function useMapLibreController(opts: {
       setLayersTick((t) => t + 1);
     };
 
-    map.once('style.load', finishOk);
     try {
-      map.setStyle(styleUrl);
+      // Token ground first so CARTO/Positron never paints a white frame over dark chrome.
+      map.setStyle(emptyStyleFallback(viewModeRef.current));
+      map.once('style.load', () => {
+        if (gen !== basemapGenRef.current || !mapRef.current) return;
+        map.once('style.load', finishOk);
+        try {
+          map.setStyle(styleUrl);
+        } catch (e) {
+          console.warn('Remote basemap setStyle failed:', e);
+        }
+      });
     } catch (e) {
       console.warn('Remote basemap upgrade failed to start:', e);
       return;
@@ -144,16 +153,16 @@ export function useMapLibreController(opts: {
     }, 12000);
   }, [viewModeRef]);
 
-  // Init map once — start with remote basemap (CARTO). Empty style only as fallback.
+  // Init map once — local token-coloured style first (no white flash), then upgrade to CARTO.
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
     const host = mapContainer.current;
     host.innerHTML = '';
 
-    const initialStyleUrl = theme === 'light' ? MAP_STYLE_LIGHT : MAP_STYLE_DARK;
     lastThemeBasemapRef.current = theme;
-    setMapTilesFailed(false);
-    mapTilesFailedRef.current = false;
+    // Empty style until remote basemap settles (heatmap/land fill use this flag).
+    setMapTilesFailed(true);
+    mapTilesFailedRef.current = true;
     basemapOkRef.current = false;
 
     const vs = viewMode === 'globe' ? DEFAULT_GLOBE_VIEW : DEFAULT_MAP_VIEW;
@@ -161,7 +170,7 @@ export function useMapLibreController(opts: {
     try {
       map = new maplibregl.Map({
         container: host,
-        style: initialStyleUrl,
+        style: emptyStyleFallback(viewMode),
         center: [vs.longitude, vs.latitude],
         zoom: vs.zoom,
         bearing: vs.bearing,
@@ -184,20 +193,6 @@ export function useMapLibreController(opts: {
     });
     mapRef.current = map;
 
-    const fallbackToEmpty = (why: string) => {
-      if (basemapOkRef.current || mapTilesFailedRef.current) return;
-      console.warn('Basemap fallback:', why);
-      mapTilesFailedRef.current = true;
-      setMapTilesFailed(true);
-      try {
-        map.setStyle(emptyStyleFallback(viewModeRef.current));
-        applyMapProjection(map, viewModeRef.current);
-      } catch {
-        /* ignore */
-      }
-      setLayersTick((t) => t + 1);
-    };
-
     map.on('error', (e) => {
       const msg = (e && e.error && e.error.message) || String(e.error || '');
       if (!/Failed to fetch|NetworkError|AJAX|tile|style|load/i.test(msg) && !e.error) return;
@@ -205,18 +200,14 @@ export function useMapLibreController(opts: {
         console.warn('Basemap tile/style warning (keeping remote style)', e.error || e);
         return;
       }
-      fallbackToEmpty(msg || 'map error');
+      // Already on empty fallback — keep it; upgrade path will retry via theme/user.
+      console.warn('Basemap upgrade error (keeping local style):', msg || e.error || e);
     });
 
     let readyOnce = false;
     const onReady = () => {
       if (readyOnce) return;
       readyOnce = true;
-      if (!mapTilesFailedRef.current) {
-        basemapOkRef.current = true;
-        mapTilesFailedRef.current = false;
-        setMapTilesFailed(false);
-      }
       try {
         hideBasemapCountryLabels(map);
       } catch {
@@ -253,6 +244,10 @@ export function useMapLibreController(opts: {
       overlayRef.current = overlay;
       setMapReady(true);
 
+      // Paint token bg first, then swap to CARTO (same path as theme changes).
+      const remoteStyle = theme === 'light' ? MAP_STYLE_LIGHT : MAP_STYLE_DARK;
+      beginRemoteBasemapUpgrade(remoteStyle);
+
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           const enable = () => {
@@ -275,10 +270,7 @@ export function useMapLibreController(opts: {
     if (map.isStyleLoaded()) onReady();
     else map.once('load', onReady);
     const t = window.setTimeout(() => {
-      if (!readyOnce) {
-        fallbackToEmpty('initial style timeout');
-        onReady();
-      }
+      if (!readyOnce) onReady();
     }, 12000);
 
     map.on('move', () => {

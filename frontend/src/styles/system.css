@@ -222,15 +222,17 @@ body.page-admin {
     .tab-panels {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
         min-width: 0;
     }
 
     .tab-panel {
         display: none;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-3);
         min-width: 0;
+        /* Pack content; avoid a tall empty slab under short overview tabs. */
+        flex: 0 0 auto;
     }
     .tab-panel.active {
         display: flex;
@@ -309,6 +311,13 @@ body.page-admin {
     }
     .pipeline-stage .stage-value {
         font-size: 16px; font-weight: 700; color: var(--text);
+        font-variant-numeric: tabular-nums;
+    }
+    .ga-system .data-table td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-family: var(--font-mono);
+        font-size: 12px;
     }
     .pipeline-stage .stage-meta {
         font-size: 10px; color: var(--text-dim);

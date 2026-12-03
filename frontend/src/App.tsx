@@ -53,9 +53,10 @@ const InvestigatePage = lazyRetry(() => import('@/pages/Investigate/InvestigateP
 const NotFoundPage = lazyRetry(() => import('@/pages/NotFound/NotFoundPage'), { label: '404' });
 
 function Lazy({ children, label }: { children: React.ReactNode; label?: string }) {
+  const loadingLabel = label ? `Загрузка: ${label}` : 'Загрузка…';
   return (
     <ErrorBoundary label={label}>
-      <Suspense fallback={<PageLoading />}>{children}</Suspense>
+      <Suspense fallback={<PageLoading label={loadingLabel} />}>{children}</Suspense>
     </ErrorBoundary>
   );
 }

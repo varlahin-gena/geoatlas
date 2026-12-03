@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { AnomalySummary } from '@/api/anomalies';
 
-/** Alert counts on the map. Learning baseline is shown under chrome chips, not here. */
+/** Alert counts on the map. Learning baseline lives inside Фильтры, not here. */
 export function AnomalyStrip({ summary }: { summary: AnomalySummary | null }) {
   if (!summary?.enabled) return null;
   if (summary.learning && !summary.total) return null;

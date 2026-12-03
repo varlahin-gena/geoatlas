@@ -13,12 +13,12 @@
 }
 .search-builder-toggle .icon { width: 14px; height: 14px; }
 .search-builder-panel {
-    display: none; position: absolute; top: calc(100% + 8px); left: 0; z-index: var(--z-dropdown);
-    /* Prefer viewport clamp: 100% is the search field, not the map chrome. */
+    display: none; position: absolute; top: calc(100% + var(--space-2)); left: 0; z-index: var(--z-dropdown);
+    /* Clamp to nearest container (map-chrome / anomaly sheet) — never 100vw. */
     width: 780px;
-    max-width: calc(100vw - 280px);
+    max-width: calc(100cqi - var(--space-5));
     background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: var(--shadow); padding: 12px;
+    box-shadow: var(--shadow); padding: var(--space-3);
 }
 .search-builder-panel.open { display: block; }
 .search-builder-tabs {
@@ -306,7 +306,7 @@
 @media (max-width: 980px) {
     .search-builder-panel {
         width: 560px;
-        max-width: calc(100vw - 32px);
+        max-width: calc(100cqi - var(--space-4));
     }
     .search-builder-row {
         grid-template-columns: 56px 48px minmax(148px, 1fr) 72px;

@@ -28,6 +28,10 @@ export type MapFiltersPanelProps = {
     repTree: Record<string, Set<string>>;
   };
   onReset: () => void;
+  /** Active filter chips — live under Фильтры, not on the map chrome. */
+  chips?: ActiveMapFilterChip[];
+  /** Quiet status (e.g. anomaly baseline learning). */
+  learningNote?: string | null;
 };
 
 /** Count of non-default filter dimensions for the topbar badge (excludes search). */
@@ -105,7 +109,7 @@ export function describeActiveMapFilters(opts: {
   if (opts.repFilterCount > 0) {
     chips.push({
       id: 'rep',
-      label: `Репутация · ${opts.repFilterCount}`,
+      label: `Репутация: ${opts.repFilterCount}`,
       clear: () => {
         opts.setRepCategories?.(new Set());
         opts.setRepLists?.(new Set());
@@ -170,7 +174,14 @@ export function MapFilterChipsBar({
   );
 }
 
-export function MapFiltersPanel({ open, grouping, reputation, onReset }: MapFiltersPanelProps) {
+export function MapFiltersPanel({
+  open,
+  grouping,
+  reputation,
+  onReset,
+  chips = [],
+  learningNote,
+}: MapFiltersPanelProps) {
   const { groupBy, setGroupBy, filter, setFilter, hideIntraCountry, setHideIntraCountry } = grouping;
   const {
     reputationEnabled,
@@ -196,6 +207,17 @@ export function MapFiltersPanel({ open, grouping, reputation, onReset }: MapFilt
           Сбросить
         </button>
       </div>
+
+      {chips.length || learningNote ? (
+        <div className="map-chrome-panel-section map-filters-active">
+          <MapFilterChipsBar chips={chips} onResetAll={onReset} />
+          {learningNote ? (
+            <p className="map-learning-note" role="status">
+              {learningNote}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="map-chrome-panel-section">
         <div className="map-chrome-panel-label">Группировка</div>

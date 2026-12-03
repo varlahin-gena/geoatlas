@@ -1,6 +1,6 @@
 /* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 /* Hallmark · waive 38iii · system tab name · topbar carries the active monitor tab beside the page title */
-/* Hallmark · answered F7 · operator console keeps one chrome: fields 4px panel, buttons 8px panel-2, segmented tracks match */
+/* Hallmark · answered F7 · fields inset 4px; ctrl tool 6px; btn quiet / primary / ghost / danger by role */
 /* Общий каркас UI: topbar, кнопки, таблицы, toasts, формы. */
 
 * { box-sizing: border-box; }
@@ -473,6 +473,7 @@ body.page-admin .admin-main > .content {
 .field-hint { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 .field input,
 .field select {
+  /* Form inset — quieter than chrome tools. */
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -483,11 +484,12 @@ body.page-admin .admin-main > .content {
 .ctrl,
 select.ctrl,
 select.limit {
+  /* Toolbar / filter tools — mid weight between field and button. */
   background: var(--panel-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   color: var(--text);
-  padding: 8px 10px;
+  padding: 7px 10px;
   font-size: 13px;
 }
 .field input:focus,
@@ -512,8 +514,9 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
+  /* Quiet secondary — primary/ghost/danger carry the role. */
+  background: transparent;
+  border: 1px solid var(--border-strong);
   color: var(--text);
   border-radius: 8px;
   padding: 7px 14px;
@@ -526,7 +529,7 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
     border-color var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
-.btn:hover { background: var(--panel-3); color: var(--text); }
+.btn:hover { background: var(--panel-2); color: var(--text); border-color: var(--border-strong); }
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .btn.primary,
 .btn-primary {
@@ -534,6 +537,24 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
   color: var(--on-accent);
   border-color: var(--accent);
   font-weight: 600;
+}
+.btn.primary:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--neutral-hover);
+  color: var(--text);
+  border-color: transparent;
 }
 .btn.danger,
 .btn-danger {
@@ -544,6 +565,16 @@ label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
 .btn.danger:hover:not(:disabled),
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-bg-hover);
+}
+.btn.danger.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--red);
+}
+.btn.danger.ghost:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--red);
 }
 .btn.status-on {
   background: var(--green);

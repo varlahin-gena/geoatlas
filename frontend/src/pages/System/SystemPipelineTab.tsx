@@ -138,15 +138,15 @@ export function SystemPipelineTab({
                     <td>
                       <code>{c.id}</code>
                     </td>
-                    <td>
+                    <td className="num">
                       {fmtNumber(c.syslog_udp_processed)} / {fmtNumber(c.syslog_tcp_processed)}
                     </td>
-                    <td>
+                    <td className="num">
                       {fmtNumber(c.syslog_queued)} / {fmtNumber(c.syslog_dropped)}
                     </td>
-                    <td>{fmtNumber(c.received_per_sec)}</td>
-                    <td>{fmtNumber(c.received_total)}</td>
-                    <td>
+                    <td className="num">{fmtNumber(c.received_per_sec)}</td>
+                    <td className="num">{fmtNumber(c.received_total)}</td>
+                    <td className="num">
                       {fmtNumber(c.dropped_total)} / {fmtNumber(c.auth_rejected_total)}
                     </td>
                     <td>{c.last_event_at ? fmtDate(c.last_event_at) : 'н/д'}</td>
