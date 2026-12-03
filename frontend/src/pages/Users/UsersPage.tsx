@@ -60,7 +60,7 @@ export default function UsersPage() {
   }, []);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Пользователи';
+    document.title = 'ГеоАтлас: Пользователи';
     void load();
   }, [load]);
 

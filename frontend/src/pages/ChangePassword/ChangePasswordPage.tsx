@@ -20,7 +20,7 @@ export default function ChangePasswordPage() {
 
   useEffect(() => {
     document.body.classList.add('page-auth');
-    document.title = 'ГеоАтлас — Смена пароля';
+    document.title = 'ГеоАтлас: Смена пароля';
     return () => document.body.classList.remove('page-auth');
   }, []);
 

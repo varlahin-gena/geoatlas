@@ -79,7 +79,7 @@ export default function ParserTestPage() {
   const [fromParseErrors, setFromParseErrors] = useState(false);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Тест парсеров';
+    document.title = 'ГеоАтлас: Тест парсеров';
     try {
       const pre = localStorage.getItem('nm.parserTest.prefill');
       if (pre) {

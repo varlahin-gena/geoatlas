@@ -321,7 +321,7 @@ export default function HuntsPage() {
   }, [toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — Охоты';
+    document.title = 'ГеоАтлас: Охоты';
   }, []);
 
   useEffect(() => {

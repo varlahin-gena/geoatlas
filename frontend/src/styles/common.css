@@ -392,16 +392,10 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
   border-radius: 50%;
   background: var(--text-muted);
 }
-.status-pill.ok .dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
-.status-pill.warn .dot { background: var(--orange); box-shadow: 0 0 6px var(--orange); }
-.status-pill.bad .dot { background: var(--red); box-shadow: 0 0 6px var(--red); }
-@media (prefers-contrast: more) {
-  .status-pill.ok .dot,
-  .status-pill.warn .dot,
-  .status-pill.bad .dot {
-    box-shadow: none;
-  }
-}
+/* Solid state mark only — no glow (gate 63 decorative status dots). */
+.status-pill.ok .dot { background: var(--green); }
+.status-pill.warn .dot { background: var(--orange); }
+.status-pill.bad .dot { background: var(--red); }
 .status-pill.warn { color: var(--orange); }
 .status-pill.bad { color: var(--red); }
 .status-pill .status-pill-icon { margin-left: 4px; opacity: 0.6; flex-shrink: 0; }

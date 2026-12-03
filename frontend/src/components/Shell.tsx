@@ -57,7 +57,7 @@ export function UserMenu() {
         if (!label) return;
         let text = `Версия: ${label}`;
         if (data.source === 'main' && data.commit) {
-          text = `Версия: main · ${data.commit}`;
+          text = `Версия: main (${data.commit})`;
         } else if (data.source === 'release' && data.version && !label.includes(data.version)) {
           text = `Версия: ${label} (${data.version})`;
         }
@@ -118,7 +118,7 @@ export function UserMenu() {
         <div className="ga-user-menu-meta">
           <div className="ga-meta-name">{displayName}</div>
           <div className="ga-meta-role">
-            {fio ? `@${user.username} · ` : ''}
+            {fio ? `@${user.username}, ` : ''}
             {roleRu}
           </div>
           {versionText ? (

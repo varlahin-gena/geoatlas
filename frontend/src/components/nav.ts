@@ -75,7 +75,7 @@ export const PAGE_NAV: NavItem[] = [
   {
     href: '/dozzle/',
     label: 'Dozzle',
-    title: 'Dozzle — логи контейнеров',
+    title: 'Dozzle: логи контейнеров',
     group: 'system',
     match: ['/dozzle', '/dozzle/'],
     adminOnly: true,
@@ -236,7 +236,7 @@ export function sectionBadgeTitle(
     parts.push(`${navItemTitle(item)}: ${raw}`);
   }
   if (!parts.length) return section.label;
-  return `${section.label} — ${parts.join(', ')}`;
+  return `${section.label}: ${parts.join(', ')}`;
 }
 
 function normalizePath(pathname: string): string {

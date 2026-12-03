@@ -128,7 +128,7 @@ export default function GeoMissingPage() {
   }, [period, limit, toast]);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — IP без координат';
+    document.title = 'ГеоАтлас: IP без координат';
     void load();
   }, [load]);
 

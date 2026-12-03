@@ -55,7 +55,7 @@ export default function ApiTokensPage() {
   }, []);
 
   useEffect(() => {
-    document.title = 'ГеоАтлас — API-токены';
+    document.title = 'ГеоАтлас: API-токены';
     void load();
   }, [load]);
 
