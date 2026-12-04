@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **Карта / глобус**: CARTO `water` filter `geometry-type` → `$type` (MapLibre v5+), океаны снова рисуются и континенты читаются на сфере.
+
 ## [2.8.14] — 2026-12-04
 
 Патч: континенты на глобусе (CARTO land background).

@@ -87,6 +87,23 @@ export function projectionSpec(mode: 'map' | 'globe'): { type: 'globe' | 'mercat
 }
 
 /**
+ * MapLibre v5+ broke `["geometry-type"]` in filters (oceans vanish). CARTO Dark Matter
+ * still ships `["==", ["geometry-type"], "Polygon"]` on `water` — rewrite to `$type`.
+ * @see https://github.com/maplibre/maplibre-gl-js/issues/5289
+ */
+export function migrateGeometryTypeFilter(filter: unknown): unknown {
+  if (!Array.isArray(filter)) return filter;
+  if (
+    (filter[0] === '==' || filter[0] === '!=') &&
+    Array.isArray(filter[1]) &&
+    filter[1][0] === 'geometry-type'
+  ) {
+    return [filter[0], '$type', filter[2]];
+  }
+  return filter.map((part) => migrateGeometryTypeFilter(part));
+}
+
+/**
  * Inject projection + token background into remote styles.
  * CARTO omits projection (MapLibre resets to mercator) and briefly paints a light
  * clear colour before its own background layer — pin both during setStyle.
@@ -98,24 +115,27 @@ export function styleSwapKeepProjection(mode: 'map' | 'globe', backgroundColor?:
       next: maplibregl.StyleSpecification,
     ): maplibregl.StyleSpecification => {
       const layers = [...(next.layers ?? [])];
-      if (backgroundColor) {
-        let hasBg = false;
-        for (let i = 0; i < layers.length; i++) {
-          const layer = layers[i];
-          if (layer?.type !== 'background') continue;
-          hasBg = true;
-          layers[i] = {
-            ...layer,
-            paint: { ...(layer.paint ?? {}), 'background-color': backgroundColor },
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i];
+        if (!layer) continue;
+        const nextLayer = { ...layer };
+        if ('filter' in nextLayer && nextLayer.filter != null) {
+          nextLayer.filter = migrateGeometryTypeFilter(nextLayer.filter) as typeof nextLayer.filter;
+        }
+        if (backgroundColor && nextLayer.type === 'background') {
+          nextLayer.paint = {
+            ...(nextLayer.paint ?? {}),
+            'background-color': backgroundColor,
           };
         }
-        if (!hasBg) {
-          layers.unshift({
-            id: 'ga-token-bg',
-            type: 'background',
-            paint: { 'background-color': backgroundColor },
-          });
-        }
+        layers[i] = nextLayer;
+      }
+      if (backgroundColor && !layers.some((l) => l?.type === 'background')) {
+        layers.unshift({
+          id: 'ga-token-bg',
+          type: 'background',
+          paint: { 'background-color': backgroundColor },
+        });
       }
       return {
         ...next,

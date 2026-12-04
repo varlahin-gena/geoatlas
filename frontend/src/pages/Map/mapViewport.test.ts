@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   globeCullKey,
+  migrateGeometryTypeFilter,
   projectionSpec,
   styleSwapKeepProjection,
 } from './mapViewport';
@@ -79,5 +80,54 @@ describe('styleSwapKeepProjection', () => {
     expect(next.layers?.[0]).toMatchObject({
       paint: { 'background-color': '#0e0e0e' },
     });
+  });
+
+  it('rewrites CARTO water geometry-type filter to $type (MapLibre v5+)', () => {
+    const { transformStyle } = styleSwapKeepProjection('globe');
+    const next = transformStyle(undefined, {
+      version: 8,
+      sources: {},
+      layers: [
+        {
+          id: 'background',
+          type: 'background',
+          paint: { 'background-color': '#0e0e0e' },
+        },
+        {
+          id: 'water',
+          type: 'fill',
+          source: 'protomaps',
+          'source-layer': 'water',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': '#2C353C' },
+        },
+      ],
+    });
+    expect(next.layers?.[1]).toMatchObject({
+      id: 'water',
+      filter: ['==', '$type', 'Polygon'],
+    });
+  });
+});
+
+describe('migrateGeometryTypeFilter', () => {
+  it('rewrites == / != geometry-type and walks nested all/any', () => {
+    expect(migrateGeometryTypeFilter(['==', ['geometry-type'], 'Polygon'])).toEqual([
+      '==',
+      '$type',
+      'Polygon',
+    ]);
+    expect(migrateGeometryTypeFilter(['!=', ['geometry-type'], 'LineString'])).toEqual([
+      '!=',
+      '$type',
+      'LineString',
+    ]);
+    expect(
+      migrateGeometryTypeFilter([
+        'all',
+        ['==', ['geometry-type'], 'Polygon'],
+        ['!=', 'class', 'dock'],
+      ]),
+    ).toEqual(['all', ['==', '$type', 'Polygon'], ['!=', 'class', 'dock']]);
   });
 });
