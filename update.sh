@@ -20,10 +20,7 @@ DO_STOP=1
 DO_START=1
 PACKAGE="${GA_INSTALL_PACKAGE:-}"
 GA_FORCE="${GA_FORCE:-${FORCE:-0}}"
-GA_WIZARD_USED=0
 PACKAGE_FROM_CLI=0
-STOP_FROM_CLI=0
-START_FROM_CLI=0
 
 log() { echo "[$(date +'%F %T')] [update] $*"; }
 
@@ -37,13 +34,13 @@ usage() {
   sudo ./update.sh --package /path/to/geoatlas-X.Y.Z
 
 В интерактивном режиме: приветствие, аудит версий, выбор пакета (если не указан),
-план (остановить / запустить), подтверждение. Данные и .env сохраняются.
+подтверждение. Остановка и запуск системы обязательны. Данные и .env сохраняются.
 
 Опции:
   --package PATH      tar.gz или распакованный каталог
   --project-dir DIR   каталог установки (по умолчанию /opt/geoatlas)
-  --no-stop           не останавливать систему до обновления
-  --no-start          не запускать ./start.sh после наложения
+  --no-stop           не останавливать систему (только CI/особые случаи)
+  --no-start          не запускать ./start.sh (только CI/особые случаи)
   -y, --yes           без подтверждений (FORCE=1), для CI/скриптов
   -h, --help          эта справка
 
@@ -125,12 +122,10 @@ parse_args() {
                 ;;
             --no-stop)
                 DO_STOP=0
-                STOP_FROM_CLI=1
                 shift
                 ;;
             --no-start)
                 DO_START=0
-                START_FROM_CLI=1
                 shift
                 ;;
             -y|--yes)
@@ -304,51 +299,6 @@ _ga_show_audit() {
     fi
 }
 
-_ga_plan_stop_start() {
-    if [[ "$STOP_FROM_CLI" == "1" || "$START_FROM_CLI" == "1" ]]; then
-        return 0
-    fi
-    if ! _ga_want_wizard; then
-        return 0
-    fi
-    _ga_ensure_ui || true
-    GA_WIZARD_USED=1
-
-    if declare -F ga_ui_checklist >/dev/null 2>&1; then
-        local stop_def="ON" start_def="ON" selected=""
-        [[ "$DO_STOP" == "1" ]] || stop_def="OFF"
-        [[ "$DO_START" == "1" ]] || start_def="OFF"
-        if selected="$(ga_ui_checklist \
-            "План обновления" \
-            "Отметьте шаги:" \
-            stop "Остановить систему перед обновлением" "$stop_def" \
-            start "Запустить систему после обновления" "$start_def")"; then
-            DO_STOP=0
-            DO_START=0
-            local list=",${selected},"
-            [[ "$list" == *",stop,"* ]] && DO_STOP=1
-            [[ "$list" == *",start,"* ]] && DO_START=1
-            return 0
-        else
-            log "Отменено пользователем."
-            exit 0
-        fi
-    fi
-
-    if declare -F ga_ui_yesno >/dev/null 2>&1; then
-        if ga_ui_yesno "Обновление ГеоАтлас" "Остановить систему перед обновлением?" 1; then
-            DO_STOP=1
-        else
-            DO_STOP=0
-        fi
-        if ga_ui_yesno "Обновление ГеоАтлас" "Запустить систему после обновления?" 1; then
-            DO_START=1
-        else
-            DO_START=0
-        fi
-    fi
-}
-
 _ga_confirm() {
     local current="$1" pkg_ver="$2"
     if [[ "$GA_FORCE" == "1" ]]; then
@@ -360,16 +310,11 @@ _ga_confirm() {
     fi
     _ga_ensure_ui || true
 
-    local stop_l="нет" start_l="нет"
-    [[ "$DO_STOP" == "1" ]] && stop_l="да"
-    [[ "$DO_START" == "1" ]] && start_l="да"
-
     local prompt
     prompt="Обновить ${PROJECT_DIR}?
 Сейчас: ${current} → пакет: ${pkg_ver:-?}
-Остановить до обновления: ${stop_l}
-Запустить после: ${start_l}
 
+Система будет остановлена, пакет наложен и снова запущена.
 Данные и .env сохраняются. Продолжить?"
 
     if declare -F ga_ui_yesno >/dev/null 2>&1; then
@@ -515,7 +460,6 @@ main() {
 
     if _ga_want_wizard; then
         _ga_show_audit "$current" "${ver:-?}"
-        _ga_plan_stop_start
         _ga_confirm "$current" "${ver:-?}"
     fi
 
