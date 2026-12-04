@@ -5,8 +5,17 @@
 
 ## [Unreleased]
 
+## [2.8.15] — 2026-12-04
+
+Патч: океаны на глобусе (CARTO water `$type` filter).
+
 ### Fixed
 - **Карта / глобус**: CARTO `water` filter `geometry-type` → `$type` (MapLibre v5+), океаны снова рисуются и континенты читаются на сфере.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.15**
 
 ## [2.8.14] — 2026-12-04
 
@@ -386,6 +395,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.15]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.15
 [2.8.14]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.14
 [2.8.13]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.13
 [2.8.12]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.12
