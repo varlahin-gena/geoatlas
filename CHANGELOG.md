@@ -5,9 +5,18 @@
 
 ## [Unreleased]
 
+## [2.8.13] — 2026-12-04
+
+Патч: сворачивание сайдбар-подгрупп с badge и читаемый глобус.
+
 ### Fixed
 - **UI / сайдбар**: подгруппы с badge (Парсеры, GeoIP) снова сворачиваются; force-open только на активном маршруте.
 - **Карта / глобус**: сфера больше не красится chrome `#131209`; ocean token + fog с контрастом к space.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.13**
 
 ## [2.8.12] — 2026-12-03
 
@@ -362,6 +371,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.13]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.13
 [2.8.12]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.12
 [2.8.11]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.11
 [2.8.10]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.10
