@@ -1,6 +1,14 @@
 import type * as maplibregl from 'maplibre-gl';
-import { DEFAULT_GLOBE_VIEW, DEFAULT_MAP_VIEW } from './mapConstants';
+import {
+  DEFAULT_GLOBE_VIEW,
+  DEFAULT_MAP_VIEW,
+  cartoOceanBackgroundCss,
+  globeLandFillCss,
+} from './mapConstants';
 import type { ViewState } from './mapTypes';
+
+export const GLOBE_LAND_SOURCE = 'ga-globe-land';
+export const GLOBE_LAND_LAYER = 'ga-globe-land-fill';
 
 function computeGlobeFitZoom(lat: number, width: number, height: number): number {
   const padding = 6;
@@ -157,6 +165,84 @@ export function pinBasemapBackground(map: maplibregl.Map, backgroundColor: strin
     } catch {
       /* layer may vanish mid-style swap */
     }
+  }
+}
+
+/** Minimal GeoJSON shape — accepts app `GeoFeatureCollection` without strict Feature typing. */
+type LandGeoJSON = {
+  type: string;
+  features?: unknown[];
+};
+
+/**
+ * Reliable continents on globe: MapLibre native fill (subdivides for the sphere).
+ * CARTO water tiles are flaky on MapLibre 6 + Dark Matter filters — own land wins.
+ */
+export function syncGlobeLandSilhouette(
+  map: maplibregl.Map,
+  mode: 'map' | 'globe',
+  geojson: LandGeoJSON | null | undefined,
+  theme: 'light' | 'dark' = 'dark',
+): void {
+  const removeLand = () => {
+    try {
+      if (map.getLayer(GLOBE_LAND_LAYER)) map.removeLayer(GLOBE_LAND_LAYER);
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (map.getSource(GLOBE_LAND_SOURCE)) map.removeSource(GLOBE_LAND_SOURCE);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  if (mode !== 'globe' || !geojson?.features?.length) {
+    removeLand();
+    return;
+  }
+
+  pinBasemapBackground(map, cartoOceanBackgroundCss(theme));
+  const landColor = globeLandFillCss(theme);
+
+  try {
+    const existing = map.getSource(GLOBE_LAND_SOURCE) as maplibregl.GeoJSONSource | undefined;
+    if (existing && typeof existing.setData === 'function') {
+      existing.setData(geojson as GeoJSON.GeoJSON);
+    } else {
+      removeLand();
+      map.addSource(GLOBE_LAND_SOURCE, { type: 'geojson', data: geojson as GeoJSON.GeoJSON });
+    }
+  } catch (e) {
+    console.warn('globe land source failed:', e);
+    return;
+  }
+
+  if (map.getLayer(GLOBE_LAND_LAYER)) {
+    try {
+      map.setPaintProperty(GLOBE_LAND_LAYER, 'fill-color', landColor);
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+
+  const beforeId = map.getStyle()?.layers?.find((l) => l.type === 'symbol')?.id;
+  try {
+    map.addLayer(
+      {
+        id: GLOBE_LAND_LAYER,
+        type: 'fill',
+        source: GLOBE_LAND_SOURCE,
+        paint: {
+          'fill-color': landColor,
+          'fill-opacity': 1,
+        },
+      },
+      beforeId,
+    );
+  } catch (e) {
+    console.warn('globe land layer failed:', e);
   }
 }
 

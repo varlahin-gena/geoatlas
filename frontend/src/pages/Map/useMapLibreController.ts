@@ -22,6 +22,7 @@ import {
   hideBasemapCountryLabels,
   mapBasemapGroundCss,
 } from './mapConstants';
+import type { GeoFeatureCollection } from './mapHeatmap';
 import {
   applyGlobeFitZoom,
   applyMapFitZoom,
@@ -30,6 +31,7 @@ import {
   pinBasemapBackground,
   readViewStateFromMap,
   styleSwapKeepProjection,
+  syncGlobeLandSilhouette,
 } from './mapViewport';
 import './maplibreSetup';
 import type { ViewState } from './mapTypes';
@@ -49,8 +51,10 @@ export function useMapLibreController(opts: {
   setViewMode: Dispatch<SetStateAction<'map' | 'globe'>>;
   autoRotate: boolean;
   toast: ToastFn;
+  /** Country polygons for globe land silhouette (MapLibre fill). */
+  countriesGeoJSON?: GeoFeatureCollection | null;
 }) {
-  const { theme, viewMode, setViewMode, autoRotate, toast } = opts;
+  const { theme, viewMode, setViewMode, autoRotate, toast, countriesGeoJSON = null } = opts;
 
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -127,6 +131,7 @@ export function useMapLibreController(opts: {
         const mode = viewModeRef.current;
         applyMapProjection(map, mode);
         pinBasemapBackground(map, basemapPinColor(mode, theme));
+        syncGlobeLandSilhouette(map, mode, countriesGeoJSON, theme);
         restoreCameraForMode(mode);
         map.triggerRepaint();
         map.once('idle', () => {
@@ -185,7 +190,7 @@ export function useMapLibreController(opts: {
       }
       setLayersTick((t) => t + 1);
     }, 12000);
-  }, [theme, viewModeRef]);
+  }, [theme, countriesGeoJSON, viewModeRef]);
 
   // Init map once: local token-coloured style first (no white flash), then upgrade to CARTO.
   useEffect(() => {
@@ -382,6 +387,7 @@ export function useMapLibreController(opts: {
         return;
       }
       pinBasemapBackground(map, basemapPinColor('globe', theme));
+      syncGlobeLandSilhouette(map, 'globe', countriesGeoJSON, theme);
       const gvs = applyGlobeFitZoom(map, {
         longitude: globeViewRef.current.longitude ?? DEFAULT_GLOBE_VIEW.longitude,
         latitude: globeViewRef.current.latitude ?? DEFAULT_GLOBE_VIEW.latitude,
@@ -392,6 +398,7 @@ export function useMapLibreController(opts: {
       if (autoRotate) startGlobeAutoRotate();
     } else {
       applyMapProjection(map, 'map');
+      syncGlobeLandSilhouette(map, 'map', null, theme);
       pinBasemapBackground(map, basemapPinColor('map', theme));
       applyMapFitZoom(map, { ...DEFAULT_MAP_VIEW });
     }
@@ -441,6 +448,7 @@ export function useMapLibreController(opts: {
   }, [
     viewMode,
     theme,
+    countriesGeoJSON,
     mapReady,
     autoRotate,
     startGlobeAutoRotate,
@@ -450,6 +458,13 @@ export function useMapLibreController(opts: {
     globeViewRef,
     viewModeRef,
   ]);
+
+  // Countries often load after the map — attach land once GeoJSON arrives.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || viewMode !== 'globe') return;
+    syncGlobeLandSilhouette(map, 'globe', countriesGeoJSON, theme);
+  }, [countriesGeoJSON, mapReady, viewMode, theme]);
 
   function resetView() {
     const map = mapRef.current;

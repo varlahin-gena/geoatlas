@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  GLOBE_LAND_LAYER,
+  GLOBE_LAND_SOURCE,
   globeCullKey,
   migrateGeometryTypeFilter,
   projectionSpec,
   styleSwapKeepProjection,
+  syncGlobeLandSilhouette,
 } from './mapViewport';
 
 describe('globeCullKey', () => {
@@ -129,5 +132,57 @@ describe('migrateGeometryTypeFilter', () => {
         ['!=', 'class', 'dock'],
       ]),
     ).toEqual(['all', ['==', '$type', 'Polygon'], ['!=', 'class', 'dock']]);
+  });
+});
+
+describe('syncGlobeLandSilhouette', () => {
+  it('adds a MapLibre land fill on globe and removes it on map', () => {
+    const layers: Array<{ id: string; type: string }> = [
+      { id: 'background', type: 'background' },
+    ];
+    const sources = new Map<string, unknown>();
+    const map = {
+      getStyle: () => ({ layers }),
+      getLayer: (id: string) => layers.find((l) => l.id === id),
+      getSource: (id: string) => sources.get(id),
+      setPaintProperty: vi.fn(),
+      addSource: (id: string, spec: unknown) => {
+        sources.set(id, { ...((spec as object) || {}), setData: vi.fn() });
+      },
+      removeSource: (id: string) => {
+        sources.delete(id);
+      },
+      addLayer: (layer: { id: string; type: string }) => {
+        layers.push(layer);
+      },
+      removeLayer: (id: string) => {
+        const i = layers.findIndex((l) => l.id === id);
+        if (i >= 0) layers.splice(i, 1);
+      },
+    };
+
+    const geo = {
+      type: 'FeatureCollection' as const,
+      features: [
+        {
+          type: 'Feature' as const,
+          properties: {},
+          geometry: { type: 'Polygon' as const, coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
+        },
+      ],
+    };
+
+    syncGlobeLandSilhouette(map as never, 'globe', geo, 'dark');
+    expect(sources.has(GLOBE_LAND_SOURCE)).toBe(true);
+    expect(layers.some((l) => l.id === GLOBE_LAND_LAYER)).toBe(true);
+    expect(map.setPaintProperty).toHaveBeenCalledWith(
+      'background',
+      'background-color',
+      '#2C353C',
+    );
+
+    syncGlobeLandSilhouette(map as never, 'map', geo, 'dark');
+    expect(sources.has(GLOBE_LAND_SOURCE)).toBe(false);
+    expect(layers.some((l) => l.id === GLOBE_LAND_LAYER)).toBe(false);
   });
 });
