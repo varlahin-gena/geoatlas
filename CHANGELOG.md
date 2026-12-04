@@ -5,8 +5,17 @@
 
 ## [Unreleased]
 
+## [2.8.17] — 2026-12-04
+
+Патч: порядок и chrome сайдбара.
+
 ### Changed
 - **UI / сайдбар**: «Движок аномалий» и «Репутация» выше «Эксплуатация»; type/spacing snap, caret SVG, сильнее иерархия секций.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.17**
 
 ## [2.8.16] — 2026-12-04
 
@@ -410,6 +419,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.17]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.17
 [2.8.16]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.16
 [2.8.15]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.15
 [2.8.14]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.14
