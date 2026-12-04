@@ -62,8 +62,8 @@ describe('styleSwapKeepProjection', () => {
     });
   });
 
-  it('can pin a cooler ocean ground for globe without touching projection', () => {
-    const { transformStyle } = styleSwapKeepProjection('globe', '#1a2332');
+  it('leaves CARTO land background untouched when no override is passed', () => {
+    const { transformStyle } = styleSwapKeepProjection('globe');
     const next = transformStyle(undefined, {
       version: 8,
       sources: {},
@@ -71,13 +71,13 @@ describe('styleSwapKeepProjection', () => {
         {
           id: 'background',
           type: 'background',
-          paint: { 'background-color': 'rgb(19, 18, 9)' },
+          paint: { 'background-color': '#0e0e0e' },
         },
       ],
     });
     expect(next.projection).toEqual({ type: 'globe' });
     expect(next.layers?.[0]).toMatchObject({
-      paint: { 'background-color': '#1a2332' },
+      paint: { 'background-color': '#0e0e0e' },
     });
   });
 });

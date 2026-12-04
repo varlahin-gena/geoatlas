@@ -248,21 +248,31 @@ function mapTokenBackgroundCss(): string {
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
 }
 
-/** Globe sphere fill — cooler ocean token so land/arcs read against space fog. */
-function mapOceanBackgroundCss(): string {
-  return cssVar('--map-ocean', '#1a2332');
+/**
+ * CARTO Dark Matter / Positron paint *land* as the style background and *oceans*
+ * as the `water` fill. Overwriting background with an ocean colour erases continents.
+ */
+export function cartoLandBackgroundCss(theme: 'light' | 'dark' = 'dark'): string {
+  return theme === 'light' ? '#fafaf8' : '#0e0e0e';
 }
 
-/** Mode-aware basemap ground for empty style + remote transformStyle. */
-export function mapBasemapGroundCss(mode: 'map' | 'globe' = 'map'): string {
-  return mode === 'globe' ? mapOceanBackgroundCss() : mapTokenBackgroundCss();
+/**
+ * Flat map: chrome token (avoid white flash).
+ * Globe remote `transformStyle`: undefined — keep CARTO land background.
+ */
+export function mapBasemapGroundCss(mode: 'map' | 'globe' = 'map'): string | undefined {
+  return mode === 'globe' ? undefined : mapTokenBackgroundCss();
 }
 
-export function emptyStyleFallback(mode: 'map' | 'globe' = 'map') {
-  // On globe, background paints the sphere — must contrast with fog/space,
-  // otherwise the globe is invisible and only deck arcs remain.
+/** Paint to apply after mode switch / style settle (always a concrete colour). */
+export function basemapPinColor(mode: 'map' | 'globe', theme: 'light' | 'dark' = 'dark'): string {
+  return mode === 'globe' ? cartoLandBackgroundCss(theme) : mapTokenBackgroundCss();
+}
+
+export function emptyStyleFallback(mode: 'map' | 'globe' = 'map', theme: 'light' | 'dark' = 'dark') {
+  // Globe empty style uses CARTO land colour (background = continents).
   // projection must be in the style JSON: MapLibre resets to mercator when omitted.
-  const bg = mapBasemapGroundCss(mode);
+  const bg = mode === 'globe' ? cartoLandBackgroundCss(theme) : mapTokenBackgroundCss();
   return {
     version: 8 as const,
     projection: { type: mode === 'globe' ? ('globe' as const) : ('mercator' as const) },
@@ -316,15 +326,6 @@ export function hideBasemapCountryLabels(map: {
     } catch {
       /* layer may disappear mid-style swap */
     }
-  }
-}
-
-function cssVar(name: string, fallback: string): string {
-  try {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return v || fallback;
-  } catch {
-    return fallback;
   }
 }
 
