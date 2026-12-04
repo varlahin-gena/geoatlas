@@ -221,6 +221,12 @@ function NavSubgroupBlock({
       }}
     >
       <summary className="nav-subgroup-summary">
+        <svg className="nav-subgroup-caret" viewBox="0 0 256 256" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"
+          />
+        </svg>
         <span className="nav-subgroup-label">{subgroup.label}</span>
         {(() => {
           const badge = subgroupBadgeTotal(subgroup, badges);
@@ -311,7 +317,6 @@ function NavSectionBlock({
   return (
     <div className={sectionClassName}>
       <div className="sidebar-section-title">{section.label}</div>
-      {ops ? <NavSubgroupBlock subgroup={ops} badges={badges} pathname={pathname} /> : null}
       {section.items.map((item) => (
         <NavLinkItem
           key={item.href}
@@ -320,6 +325,7 @@ function NavSectionBlock({
           badge={badges[item.href]}
         />
       ))}
+      {ops ? <NavSubgroupBlock subgroup={ops} badges={badges} pathname={pathname} /> : null}
       {restSubgroups.map((subgroup) => (
         <NavSubgroupBlock
           key={subgroup.id}

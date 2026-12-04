@@ -53,11 +53,11 @@ describe('groupNav', () => {
       '/parse-errors',
     ]);
     expect(sectionAllItems(configure).map((i) => i.href)).toEqual([
+      '/anomalies/engine',
+      '/reputation',
       '/system',
       '/dozzle/',
       '/connectors',
-      '/anomalies/engine',
-      '/reputation',
       '/parsers',
       '/parser-test',
       '/parse-errors',
