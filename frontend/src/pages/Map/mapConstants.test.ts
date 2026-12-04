@@ -10,6 +10,14 @@ describe('emptyStyleFallback', () => {
     expect(emptyStyleFallback('globe').projection).toEqual({ type: 'globe' });
     expect(emptyStyleFallback('map').projection).toEqual({ type: 'mercator' });
   });
+
+  it('uses a cooler ocean ground on globe than flat-map chrome', () => {
+    const globeBg = emptyStyleFallback('globe').layers[0].paint?.['background-color'];
+    const mapBg = emptyStyleFallback('map').layers[0].paint?.['background-color'];
+    expect(globeBg).toBeTruthy();
+    expect(mapBg).toBeTruthy();
+    expect(globeBg).not.toBe(mapBg);
+  });
 });
 
 describe('isBasemapTextLabelLayer', () => {

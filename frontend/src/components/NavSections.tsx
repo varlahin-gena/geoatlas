@@ -197,17 +197,14 @@ function NavSubgroupBlock({
   badges: NavBadges;
   pathname: string;
 }) {
-  const forcedOpen = useMemo(() => {
-    if (subgroupBadgeTotal(subgroup, badges)) return true;
-    return subgroup.items.some((item) => isNavActive(item, pathname));
-  }, [subgroup, badges, pathname]);
+  // Only the active route keeps a subgroup open — badges stay on the summary when collapsed.
+  const routeOpen = useMemo(
+    () => subgroup.items.some((item) => isNavActive(item, pathname)),
+    [subgroup, pathname],
+  );
 
   const [storedOpen, setStoredOpen] = useState(() => readSubgroupOpen(subgroup.id) ?? false);
-  const open = forcedOpen || storedOpen;
-
-  useEffect(() => {
-    if (forcedOpen) setStoredOpen(true);
-  }, [forcedOpen]);
+  const open = routeOpen || storedOpen;
 
   return (
     <details
@@ -215,7 +212,7 @@ function NavSubgroupBlock({
       open={open}
       onToggle={(e) => {
         const next = e.currentTarget.open;
-        if (forcedOpen && !next) {
+        if (routeOpen && !next) {
           e.currentTarget.open = true;
           return;
         }

@@ -242,20 +242,27 @@ export function cssRgbOr(
   return fallback;
 }
 
-/** Token basemap ground — used by empty style and CARTO transformStyle (no white flash). */
-export function mapTokenBackgroundCss(): string {
+/** Flat-map chrome ground — pins CARTO clear colour so dark UI never flashes white. */
+function mapTokenBackgroundCss(): string {
   const rgb = cssRgb('--map-base-rgb');
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+}
+
+/** Globe sphere fill — cooler ocean token so land/arcs read against space fog. */
+function mapOceanBackgroundCss(): string {
+  return cssVar('--map-ocean', '#1a2332');
+}
+
+/** Mode-aware basemap ground for empty style + remote transformStyle. */
+export function mapBasemapGroundCss(mode: 'map' | 'globe' = 'map'): string {
+  return mode === 'globe' ? mapOceanBackgroundCss() : mapTokenBackgroundCss();
 }
 
 export function emptyStyleFallback(mode: 'map' | 'globe' = 'map') {
   // On globe, background paints the sphere — must contrast with fog/space,
   // otherwise the globe is invisible and only deck arcs remain.
   // projection must be in the style JSON: MapLibre resets to mercator when omitted.
-  const bg =
-    mode === 'globe'
-      ? cssVar('--map-ocean', '#15202b')
-      : mapTokenBackgroundCss();
+  const bg = mapBasemapGroundCss(mode);
   return {
     version: 8 as const,
     projection: { type: mode === 'globe' ? ('globe' as const) : ('mercator' as const) },
