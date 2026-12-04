@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **Карта / глобус**: суша через MapLibre GeoJSON fill (`countries.geojson`) + ocean background; не зависим от CARTO water tiles.
+
 ## [2.8.15] — 2026-12-04
 
 Патч: океаны на глобусе (CARTO water `$type` filter).

@@ -248,17 +248,26 @@ function mapTokenBackgroundCss(): string {
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
 }
 
-/**
- * CARTO Dark Matter / Positron paint *land* as the style background and *oceans*
- * as the `water` fill. Overwriting background with an ocean colour erases continents.
- */
+/** CARTO Dark Matter / Positron land-as-background colours (kept for flat fallbacks). */
 export function cartoLandBackgroundCss(theme: 'light' | 'dark' = 'dark'): string {
   return theme === 'light' ? '#fafaf8' : '#0e0e0e';
 }
 
 /**
+ * Globe sphere fill when we draw continents ourselves (MapLibre GeoJSON land).
+ * Matches CARTO `water` so the ocean reads even if vector water tiles fail.
+ */
+export function cartoOceanBackgroundCss(theme: 'light' | 'dark' = 'dark'): string {
+  return theme === 'light' ? '#d4dadc' : '#2C353C';
+}
+
+export function globeLandFillCss(theme: 'light' | 'dark' = 'dark'): string {
+  return theme === 'light' ? '#f0f0f0' : '#1a1a1a';
+}
+
+/**
  * Flat map: chrome token (avoid white flash).
- * Globe remote `transformStyle`: undefined — keep CARTO land background.
+ * Globe remote `transformStyle`: undefined — do not clobber CARTO; we pin ocean after load.
  */
 export function mapBasemapGroundCss(mode: 'map' | 'globe' = 'map'): string | undefined {
   return mode === 'globe' ? undefined : mapTokenBackgroundCss();
@@ -266,13 +275,13 @@ export function mapBasemapGroundCss(mode: 'map' | 'globe' = 'map'): string | und
 
 /** Paint to apply after mode switch / style settle (always a concrete colour). */
 export function basemapPinColor(mode: 'map' | 'globe', theme: 'light' | 'dark' = 'dark'): string {
-  return mode === 'globe' ? cartoLandBackgroundCss(theme) : mapTokenBackgroundCss();
+  return mode === 'globe' ? cartoOceanBackgroundCss(theme) : mapTokenBackgroundCss();
 }
 
 export function emptyStyleFallback(mode: 'map' | 'globe' = 'map', theme: 'light' | 'dark' = 'dark') {
-  // Globe empty style uses CARTO land colour (background = continents).
+  // Globe empty style uses ocean — continents come from ga-globe-land GeoJSON fill.
   // projection must be in the style JSON: MapLibre resets to mercator when omitted.
-  const bg = mode === 'globe' ? cartoLandBackgroundCss(theme) : mapTokenBackgroundCss();
+  const bg = mode === 'globe' ? cartoOceanBackgroundCss(theme) : mapTokenBackgroundCss();
   return {
     version: 8 as const,
     projection: { type: mode === 'globe' ? ('globe' as const) : ('mercator' as const) },

@@ -320,6 +320,7 @@ export default function MapPage() {
     setViewMode: viz.setViewMode,
     autoRotate: viz.autoRotate,
     toast,
+    countriesGeoJSON,
   });
 
   const anomalies = useMapAnomalies();

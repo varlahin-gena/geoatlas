@@ -14,19 +14,19 @@ describe('emptyStyleFallback', () => {
     expect(emptyStyleFallback('map').projection).toEqual({ type: 'mercator' });
   });
 
-  it('uses CARTO land colour on globe (background = continents, not ocean)', () => {
-    expect(emptyStyleFallback('globe', 'dark').layers[0].paint?.['background-color']).toBe('#0e0e0e');
-    expect(emptyStyleFallback('globe', 'light').layers[0].paint?.['background-color']).toBe('#fafaf8');
-    expect(emptyStyleFallback('map').layers[0].paint?.['background-color']).not.toBe('#0e0e0e');
+  it('uses ocean colour on globe (continents come from ga-globe-land fill)', () => {
+    expect(emptyStyleFallback('globe', 'dark').layers[0].paint?.['background-color']).toBe('#2C353C');
+    expect(emptyStyleFallback('globe', 'light').layers[0].paint?.['background-color']).toBe('#d4dadc');
+    expect(emptyStyleFallback('map').layers[0].paint?.['background-color']).not.toBe('#2C353C');
   });
 });
 
 describe('mapBasemapGroundCss', () => {
-  it('skips background override on globe so CARTO land is preserved', () => {
+  it('skips background override on globe; pin uses ocean for land silhouette', () => {
     expect(mapBasemapGroundCss('globe')).toBeUndefined();
     expect(mapBasemapGroundCss('map')).toMatch(/^rgb\(/);
     expect(cartoLandBackgroundCss('dark')).toBe('#0e0e0e');
-    expect(basemapPinColor('globe', 'dark')).toBe('#0e0e0e');
+    expect(basemapPinColor('globe', 'dark')).toBe('#2C353C');
   });
 });
 
