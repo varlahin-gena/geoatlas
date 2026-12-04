@@ -22,7 +22,7 @@
 - **Репутация IP.** Offline-списки и URL-фиды: фильтр и подсветка дуг на карте.
 - **Один пакет.** `geoatlas-X.Y.Z.tar.gz` для Ubuntu 20.04+ и Oracle Linux 8+ / RHEL; syslog `:514`, ClickHouse, React SPA на одном хосте (IPv4-only, доставка at-most-once).
 
-**Актуальный релиз:** [v2.8.13](https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.13) (`VERSION` = 2.8.13, pre-release). Лимиты appliance — [архитектура](docs/architecture.md).
+**Актуальный релиз:** [v2.8.14](https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.14) (`VERSION` = 2.8.14, pre-release). Лимиты appliance — [архитектура](docs/architecture.md).
 
 ![Карта сетевых связей в ГеоАтлас](docs/images/map-overview.png)
 
