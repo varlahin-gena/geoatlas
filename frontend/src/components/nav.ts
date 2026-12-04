@@ -67,6 +67,24 @@ export const PAGE_NAV: NavItem[] = [
     match: ['/hunts'],
     adminOnly: false,
   },
+  // Настройка → плоские (выше Эксплуатации)
+  {
+    href: '/anomalies/engine',
+    label: 'Движок аномалий',
+    title: 'Движок аномалий',
+    group: 'configure',
+    match: ['/anomalies/engine'],
+    adminOnly: true,
+  },
+  {
+    href: '/reputation',
+    label: 'Репутация',
+    title: 'Репутация IP',
+    group: 'configure',
+    match: ['/reputation', '/reputation.html'],
+    adminOnly: true,
+    requiresReputation: true,
+  },
   // Настройка → Эксплуатация
   {
     href: '/system',
@@ -95,24 +113,6 @@ export const PAGE_NAV: NavItem[] = [
     subgroup: 'ops',
     match: ['/connectors'],
     adminOnly: true,
-  },
-  // Настройка → плоские (между ops и parsers)
-  {
-    href: '/anomalies/engine',
-    label: 'Движок аномалий',
-    title: 'Движок аномалий',
-    group: 'configure',
-    match: ['/anomalies/engine'],
-    adminOnly: true,
-  },
-  {
-    href: '/reputation',
-    label: 'Репутация',
-    title: 'Репутация IP',
-    group: 'configure',
-    match: ['/reputation', '/reputation.html'],
-    adminOnly: true,
-    requiresReputation: true,
   },
   // Настройка → Парсеры (Ошибки третьим)
   {
@@ -202,17 +202,17 @@ export type NavSubgroup = {
 export type NavGroupSection = {
   id: string;
   label: string;
-  /** Flat links (no subgroup), rendered after ops and before parsers. */
+  /** Flat links (no subgroup), rendered before ops (engine / reputation). */
   items: NavItem[];
   subgroups: NavSubgroup[];
 };
 
-/** All links in section order: ops → flat → parsers → geo → access. */
+/** All links in section order: flat → ops → parsers → geo → access. */
 export function sectionAllItems(section: NavGroupSection): NavItem[] {
   const byId = new Map(section.subgroups.map((g) => [g.id, g.items]));
   const ops = byId.get('ops') ?? [];
   const rest = SUBGROUP_ORDER.filter((id) => id !== 'ops').flatMap((id) => byId.get(id) ?? []);
-  return [...ops, ...section.items, ...rest];
+  return [...section.items, ...ops, ...rest];
 }
 
 function buildSection(id: NavGroupId, items: NavItem[]): NavGroupSection {
