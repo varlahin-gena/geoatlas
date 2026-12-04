@@ -117,7 +117,7 @@ export const PAGE_NAV: NavItem[] = [
   // Настройка → Парсеры (Ошибки третьим)
   {
     href: '/parsers',
-    label: 'Парсеры',
+    label: 'Правила',
     title: 'Правила парсеров',
     group: 'configure',
     subgroup: 'parsers',

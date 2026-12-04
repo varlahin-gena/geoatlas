@@ -400,10 +400,10 @@ body.page-admin .topbar {
 }
 body.page-admin .topbar .topbar-title,
 body.page-admin .topbar .title {
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -413,8 +413,9 @@ body.page-admin .topbar .title {
 body.page-admin .topbar .title .sub {
   color: inherit;
   font-weight: inherit;
-  font-size: 13px;
-  margin-left: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  margin-left: var(--space-2);
 }
 .topbar-spacer { flex: 1; min-width: 12px; }
 body.page-admin .topbar-actions {
@@ -430,8 +431,8 @@ body.page-admin .topbar-actions .btn {
 }
 @media (max-width: 860px) {
   body.page-admin .topbar {
-    padding: 0 16px;
-    gap: 10px;
+    padding: 0 var(--space-4);
+    gap: var(--space-3);
   }
   body.page-admin .topbar .topbar-title,
   body.page-admin .topbar .title {
@@ -446,13 +447,13 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: 28px;
-  padding: 0 10px 0 8px;
+  padding: 0 var(--space-3) 0 var(--space-2);
   background: var(--panel-2);
   border: 1px solid var(--border);
   border-left: 3px solid var(--text-muted);
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-dim);
@@ -472,7 +473,7 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
   overflow-x: clip;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 20px 24px;
+  padding: var(--space-5) var(--space-5);
 }
 
 /* Контент мониторинга (.content) и прочих админ-страниц */
@@ -496,8 +497,8 @@ body.page-admin .admin-main > .content {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  margin: 0 0 14px;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
 }
 
 .page-actions .btn {
@@ -506,27 +507,77 @@ body.page-admin .admin-main > .content {
 .page-content h1,
 .content h1 {
   font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
-  margin: 0 0 8px 0;
+  margin: 0 0 var(--space-2) 0;
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
 .hint {
   color: var(--text-dim);
   font-size: 14px;
-  margin: 0 0 16px 0;
+  margin: 0 0 var(--space-4) 0;
   line-height: 1.5;
   text-wrap: pretty;
+}
+
+.page-lead {
+  margin: 0 0 var(--space-3);
+  max-width: 40rem;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+/* Collapsible page help: one-line lead stays visible; rest behind summary. */
+.hint-more {
+  margin: 0 0 var(--space-4);
+  max-width: 48rem;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-dim);
+}
+.hint-more > summary {
+  cursor: pointer;
+  user-select: none;
+  color: var(--accent);
+  font-weight: 500;
+  width: fit-content;
+}
+.hint-more > summary:hover {
+  color: var(--text);
+}
+.hint-more[open] > summary {
+  margin-bottom: var(--space-2);
+}
+.hint-more > :not(summary) {
+  margin: 0 0 var(--space-2);
+  max-width: 40rem;
+  text-wrap: pretty;
+}
+.hint-more > :not(summary):last-child {
+  margin-bottom: 0;
+}
+.hint-more ol {
+  padding-left: 1.25rem;
+}
+.hint-more li + li {
+  margin-top: var(--space-2);
+}
+.hint-more code {
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 .card {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 16px;
+  border-radius: 8px;
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
 }
-.card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.card h2 { margin: 0 0 var(--space-3); font-size: 14px; font-weight: 600; }
 .form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .form-row > .btn,
 .form-row > label.checkbox { align-self: flex-end; }
@@ -692,9 +743,9 @@ td.actions {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: var(--space-4);
 }
 .toolbar .spacer,
 .spacer { flex: 1; }
@@ -705,14 +756,15 @@ body.page-admin .search-box input {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 7px 12px 7px 32px;
-  font-size: 13px;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6);
+  font-size: 14px;
+  line-height: 20px;
   outline: none;
 }
 body.page-admin .search-box input:focus { background: var(--panel-3); }
 body.page-admin .search-box svg {
   position: absolute;
-  left: 9px;
+  left: var(--space-3);
   top: 50%;
   transform: translateY(-50%);
   width: 14px;
@@ -727,10 +779,10 @@ body.page-admin .search-box svg {
   overflow: auto;
   -webkit-overflow-scrolling: touch;
 }
-table { width: 100%; border-collapse: collapse; font-size: var(--density-font-table, 13px); }
+table { width: 100%; border-collapse: collapse; font-size: var(--density-font-table, 12px); }
 th, td {
   text-align: left;
-  padding: var(--density-row-pad-y, 6px) var(--density-row-pad-x, 8px);
+  padding: var(--density-row-pad-y, 8px) var(--density-row-pad-x, 8px);
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
@@ -743,14 +795,53 @@ th {
   white-space: nowrap;
 }
 tbody tr:hover { background: var(--panel-2); }
+
+/* Opt-in: tighter rows for wide admin grids. */
+.table-wrap--dense th,
+.table-wrap--dense td {
+  padding: var(--space-1) var(--space-2);
+}
+.table-wrap--dense code,
+.table-wrap--dense .mono {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/*
+ * Opt-in sticky identity column. Use border-collapse:separate so position:sticky
+ * holds while .table-wrap scrolls horizontally.
+ */
+.table-wrap--sticky-col table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table-wrap--sticky-col .sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: 1px 0 0 var(--border);
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table-wrap--sticky-col thead .sticky-col {
+  z-index: 2;
+  background: var(--panel-2);
+}
+.table-wrap--sticky-col tbody tr:hover .sticky-col {
+  background: var(--panel-2);
+}
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .empty { text-align: center; padding: 40px; color: var(--text-muted); }
 
 .badge {
   display: inline-block;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 11px;
+  padding: 0 var(--space-2);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 600;
   white-space: nowrap;
   background: var(--panel-3);
@@ -762,17 +853,18 @@ tbody tr:hover { background: var(--panel-2); }
 .summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 .stat {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: var(--space-3);
 }
 .stat .lbl {
-  font-size: 10px;
+  font-size: 12px;
+  line-height: 16px;
   letter-spacing: 0.02em;
   color: var(--text-muted);
 }
@@ -850,19 +942,20 @@ tbody tr:hover { background: var(--panel-2); }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .data-section-nav-label {
-  font-size: 10px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-muted);
-  margin-right: 4px;
+  margin-right: var(--space-1);
 }
 .data-section-nav-group a {
   display: inline-flex;
   align-items: center;
-  padding: 5px 10px;
+  padding: var(--space-1) var(--space-3);
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
@@ -895,11 +988,11 @@ tbody tr:hover { background: var(--panel-2); }
   max-width: 400px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 20px;
+  border-radius: 8px;
+  padding: var(--space-5);
 }
-.modal h3 { margin: 0 0 12px; font-size: 15px; }
-.modal .field { margin-bottom: 10px; }
+.modal h3 { margin: 0 0 var(--space-3); font-size: 14px; line-height: 20px; }
+.modal .field { margin-bottom: var(--space-3); }
 .modal-actions {
   display: flex;
   justify-content: flex-end;

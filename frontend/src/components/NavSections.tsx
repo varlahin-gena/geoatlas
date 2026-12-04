@@ -197,7 +197,7 @@ function NavSubgroupBlock({
   badges: NavBadges;
   pathname: string;
 }) {
-  // Only the active route keeps a subgroup open — badges stay on the summary when collapsed.
+  // Active route forces open; badges do not. First visit → closed unless on that route.
   const routeOpen = useMemo(
     () => subgroup.items.some((item) => isNavActive(item, pathname)),
     [subgroup, pathname],
@@ -216,6 +216,8 @@ function NavSubgroupBlock({
           e.currentTarget.open = true;
           return;
         }
+        // Route auto-open must not stick in LS — otherwise Карта inherits a bloated nav.
+        if (routeOpen) return;
         setStoredOpen(next);
         writeSubgroupOpen(subgroup.id, next);
       }}

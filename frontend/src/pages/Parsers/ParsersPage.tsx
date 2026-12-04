@@ -256,13 +256,16 @@ export default function ParsersPage() {
   return (
     <SettingsLayout title="Парсеры" actions={toolbar}>
       <p className="page-lead parsers-lead">
-        Здесь система учится разбирать строки логов МСЭ в поля карты (IP, порты, действие). Готовые
-        шаблоны UserGate / FortiGate уже в списке: чаще всего достаточно отредактировать шаблон или
-        скопировать его идею под свой формат.
+        Система разбирает строки логов МСЭ в поля карты (IP, порты, действие).
       </p>
 
-      <details className="parsers-details">
-        <summary>Как добавить своё правило</summary>
+      <details className="hint-more parsers-details">
+        <summary>Подробнее</summary>
+        <p>
+          Готовые шаблоны UserGate / FortiGate уже в списке: чаще достаточно отредактировать шаблон
+          или скопировать идею под свой формат.
+        </p>
+        <p>Как добавить своё правило:</p>
         <ol>
           <li>
             Возьмите одну реальную строку лога (из «Ошибок парсинга» или с устройства).
@@ -300,18 +303,22 @@ export default function ParsersPage() {
       ) : null}
 
       <div className="card">
-        <div className="table-wrap">
-          <table>
+        <div className="table-wrap table-wrap--dense table-wrap--sticky-col">
+          <table className="parsers-table">
             <thead>
               <tr>
-                <th>Приоритет</th>
-                <th>ID</th>
-                <th>Имя</th>
-                <th>Производитель</th>
-                <th>Тип</th>
-                <th>Источник</th>
-                <th>Вкл.</th>
-                <th />
+                <th className="sticky-col" scope="col">
+                  Имя
+                </th>
+                <th scope="col">Приоритет</th>
+                <th scope="col">ID</th>
+                <th scope="col">Производитель</th>
+                <th scope="col">Тип</th>
+                <th scope="col">Источник</th>
+                <th scope="col">Вкл.</th>
+                <th scope="col">
+                  <span className="visually-hidden">Действия</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -340,11 +347,13 @@ export default function ParsersPage() {
               ) : (
                 sorted.map((p) => (
                   <tr key={p.id}>
+                    <td className="sticky-col" title={p.name}>
+                      {p.name}
+                    </td>
                     <td>{p.priority}</td>
                     <td>
                       <code>{p.id}</code>
                     </td>
-                    <td>{p.name}</td>
                     <td>{p.vendor}</td>
                     <td>{p.kind || 'н/д'}</td>
                     <td>

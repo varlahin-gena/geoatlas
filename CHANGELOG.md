@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **UI**: nav «Парсеры» → пункт **Правила**; empty Аномалий вне таблицы; MapLibre ctrl в токенах; status-pill/health без пилюль/точек; snap spacing/type; контраст суши на глобусе; длинные page-hint за `<details> Подробнее`; широкие таблицы denser + sticky «Имя» на Парсерах; subgroup auto-open от маршрута не пишется в localStorage.
+
 ## [2.8.17] — 2026-12-04
 
 Патч: порядок и chrome сайдбара.

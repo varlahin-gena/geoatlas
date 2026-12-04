@@ -927,28 +927,18 @@ body.page-admin {
         gap: 8px;
     }
     .health-item {
-        position: relative;
         background: transparent;
-        border: none;
-        border-radius: 0;
-        padding: 6px 8px 6px 16px;
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--border-strong);
+        border-radius: 8px;
+        padding: var(--space-2) var(--space-3);
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
-    .health-item::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        top: 9px;
-        width: 6px;
-        height: 6px;
-        border-radius: 1px;
-        background: var(--border);
-    }
-    .health-item.ok::before { background: var(--green); }
-    .health-item.warn::before { background: var(--orange); }
-    .health-item.bad::before { background: var(--red); }
+    .health-item.ok { border-left-color: var(--green); }
+    .health-item.warn { border-left-color: var(--orange); }
+    .health-item.bad { border-left-color: var(--red); }
     .health-head {
         display: flex;
         align-items: center;

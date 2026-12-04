@@ -262,8 +262,8 @@ export function cartoOceanBackgroundCss(theme: 'light' | 'dark' = 'dark'): strin
 }
 
 export function globeLandFillCss(theme: 'light' | 'dark' = 'dark'): string {
-  return theme === 'light' ? '#f0f0f0' : '#1a1a1a';
-}
+  /* Token steps vs ocean (#2C353C / #d4dadc) so continents read on the sphere. */
+  return theme === 'light' ? '#ffffff' : '#131209';}
 
 /**
  * Flat map: chrome token (avoid white flash).

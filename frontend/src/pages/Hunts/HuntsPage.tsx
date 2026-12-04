@@ -386,13 +386,16 @@ export default function HuntsPage() {
     <AdminLayout title="Охоты">
       <div className="page-content-inner wide">
         <p className="page-lead">
-          Сохранённые виды карты. По расписанию или вручную: если порог превышен, алерт появится в{' '}
+          Сохранённые виды карты. Если порог превышен, алерт появится в{' '}
           <Link to="/anomalies">Аномалиях</Link>.
         </p>
-        <p className="hint">
-          Сохранить текущий вид: кнопка «Охота» на карте или{' '}
-          <Link to="/">вернуться на карту</Link>.
-        </p>
+        <details className="hint-more">
+          <summary>Подробнее</summary>
+          <p>
+            Запуск по расписанию или вручную. Сохранить текущий вид: кнопка «Сохранить охоту» на
+            карте или <Link to="/">вернуться на карту</Link>.
+          </p>
+        </details>
 
         {loading ? <ContentSkeleton label={COPY.huntsLoading} /> : null}
 

@@ -403,10 +403,19 @@ export default function AnomaliesPage() {
           </p>
         ) : null}
         {!moduleOff && !scanPaused && summary?.learning ? (
-          <p className="anomaly-learning-note" role="status">
-            Пока идёт привыкание, «Новая страна» не ищется. «Регулярные короткие сессии» показываются только если внешний адрес уже отмечен.
-            Параметры: в <Link to="/anomalies/engine">движке аномалий</Link>.
-          </p>
+          <div className="anomaly-learning-note" role="status">
+            <p className="page-lead">
+              Пока идёт привыкание, часть правил ограничена.
+            </p>
+            <details className="hint-more">
+              <summary>Подробнее</summary>
+              <p>
+                «Новая страна» не ищется. «Регулярные короткие сессии» показываются только если
+                внешний адрес уже отмечен. Параметры: в{' '}
+                <Link to="/anomalies/engine">движке аномалий</Link>.
+              </p>
+            </details>
+          </div>
         ) : null}
 
         {showEpisodes ? (
@@ -514,66 +523,26 @@ export default function AnomaliesPage() {
           </div>
         </div>
 
-        <div className="table-wrap">
-          <table className="anomalies-table">
-            <thead>
-              <tr>
-                <th scope="col">Важность</th>
-                <th
-                  scope="col"
-                  aria-sort={
-                    sortKey === 'detected_at'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : 'none'
-                  }
-                >
-                  <button
-                    type="button"
-                    className={`anomaly-sort-btn${sortKey === 'detected_at' ? ' is-active' : ''}`}
-                    onClick={() => onSort('detected_at')}
-                  >
-                    Обнаружено
-                    <span className="anomaly-sort-ind" aria-hidden="true">
-                      {sortKey === 'detected_at' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-                    </span>
-                  </button>
-                </th>
-                <th scope="col">Тип</th>
-                <th scope="col">Описание</th>
-                <th scope="col">Источник</th>
-                <th scope="col">Цель</th>
-                <th scope="col">Ответственный</th>
-                <th
-                  scope="col"
-                  aria-sort={
-                    sortKey === 'event_count'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : 'none'
-                  }
-                >
-                  <button
-                    type="button"
-                    className={`anomaly-sort-btn${sortKey === 'event_count' ? ' is-active' : ''}`}
-                    onClick={() => onSort('event_count')}
-                  >
-                    Событий
-                    <span className="anomaly-sort-ind" aria-hidden="true">
-                      {sortKey === 'event_count' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-                    </span>
-                  </button>
-                </th>
-                <th scope="col">Статус</th>
-                <th scope="col">
-                  <span className="visually-hidden">Действия</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {(loading || loadError) && sorted.length === 0 ? (
+        {(loading || loadError) && sorted.length === 0 ? (
+          <div className="table-wrap table-wrap--dense">
+            <table className="anomalies-table">
+              <thead>
+                <tr>
+                  <th scope="col">Важность</th>
+                  <th scope="col">Обнаружено</th>
+                  <th scope="col">Тип</th>
+                  <th scope="col">Описание</th>
+                  <th scope="col">Источник</th>
+                  <th scope="col">Цель</th>
+                  <th scope="col">Ответственный</th>
+                  <th scope="col">Событий</th>
+                  <th scope="col">Статус</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Действия</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
                 <TableLoadRows
                   cols={10}
                   rows={6}
@@ -581,33 +550,94 @@ export default function AnomaliesPage() {
                   error={loadError || undefined}
                   onRetry={() => void load()}
                 />
-              ) : sorted.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="empty">
-                    <EmptyState
-                      compact
-                      title="Нет алертов по текущим фильтрам"
-                      description={
-                        filtersActive
-                          ? 'Сбросьте фильтры или расширьте период: возможно, события уже есть за другое окно.'
-                          : 'Когда движок зафиксирует аномалию, она появится здесь.'
-                      }
-                      action={
-                        filtersActive ? (
-                          <button type="button" className="btn" onClick={resetFilters}>
-                            Сбросить фильтры
-                          </button>
-                        ) : (
-                          <Link className="btn" to="/">
-                            Открыть карту
-                          </Link>
-                        )
-                      }
-                    />
-                  </td>
-                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
+        {!loading && !loadError && sorted.length === 0 ? (
+          <EmptyState
+            title="Нет алертов по текущим фильтрам"
+            description={
+              filtersActive
+                ? 'Сбросьте фильтры или расширьте период: возможно, события уже есть за другое окно.'
+                : 'Когда движок зафиксирует аномалию, она появится здесь.'
+            }
+            action={
+              filtersActive ? (
+                <button type="button" className="btn" onClick={resetFilters}>
+                  Сбросить фильтры
+                </button>
               ) : (
-                sorted.map((item) => {
+                <Link className="btn primary" to="/">
+                  Открыть карту
+                </Link>
+              )
+            }
+          />
+        ) : null}
+
+        {sorted.length > 0 ? (
+          <div className="table-wrap table-wrap--dense">
+            <table className="anomalies-table">
+              <thead>
+                <tr>
+                  <th scope="col">Важность</th>
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sortKey === 'detected_at'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
+                    <button
+                      type="button"
+                      className={`anomaly-sort-btn${sortKey === 'detected_at' ? ' is-active' : ''}`}
+                      onClick={() => onSort('detected_at')}
+                    >
+                      Обнаружено
+                      <span className="anomaly-sort-ind" aria-hidden="true">
+                        {sortKey === 'detected_at' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </span>
+                    </button>
+                  </th>
+                  <th scope="col">Тип</th>
+                  <th scope="col">Описание</th>
+                  <th scope="col">Источник</th>
+                  <th scope="col">Цель</th>
+                  <th scope="col">Ответственный</th>
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sortKey === 'event_count'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
+                    <button
+                      type="button"
+                      className={`anomaly-sort-btn${sortKey === 'event_count' ? ' is-active' : ''}`}
+                      onClick={() => onSort('event_count')}
+                    >
+                      Событий
+                      <span className="anomaly-sort-ind" aria-hidden="true">
+                        {sortKey === 'event_count' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </span>
+                    </button>
+                  </th>
+                  <th scope="col">Статус</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Действия</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((item) => {
                   const fp = item.fingerprint || item.title;
                   const acked = Boolean(item.acknowledged);
                   const expanded = expandedFp === item.fingerprint;
@@ -737,11 +767,11 @@ export default function AnomaliesPage() {
                     ) : null}
                     </Fragment>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </div>
     </AdminLayout>
   );
