@@ -17,6 +17,7 @@ import {
   DEFAULT_MAP_VIEW,
   MAP_STYLE_DARK,
   MAP_STYLE_LIGHT,
+  basemapPinColor,
   emptyStyleFallback,
   hideBasemapCountryLabels,
   mapBasemapGroundCss,
@@ -125,7 +126,7 @@ export function useMapLibreController(opts: {
         hideBasemapCountryLabels(map);
         const mode = viewModeRef.current;
         applyMapProjection(map, mode);
-        pinBasemapBackground(map, mapBasemapGroundCss(mode));
+        pinBasemapBackground(map, basemapPinColor(mode, theme));
         restoreCameraForMode(mode);
         map.triggerRepaint();
         map.once('idle', () => {
@@ -146,12 +147,13 @@ export function useMapLibreController(opts: {
     try {
       const mode = viewModeRef.current;
       // Token ground first so CARTO/Positron never paints a white frame over dark chrome.
-      map.setStyle(emptyStyleFallback(mode));
+      map.setStyle(emptyStyleFallback(mode, theme));
       map.once('style.load', () => {
         if (gen !== basemapGenRef.current || !mapRef.current) return;
         map.once('style.load', finishOk);
         try {
           // CARTO styles omit projection → inject so setStyle does not reset globe→mercator.
+          // Globe: do not override background — it IS land; water fill paints oceans.
           const modeNow = viewModeRef.current;
           map.setStyle(
             styleUrl,
@@ -175,7 +177,7 @@ export function useMapLibreController(opts: {
       console.warn('Remote basemap slow/unavailable, keeping local style');
       try {
         const mode = viewModeRef.current;
-        map.setStyle(emptyStyleFallback(mode));
+        map.setStyle(emptyStyleFallback(mode, theme));
         applyMapProjection(map, mode);
         restoreCameraForMode(mode);
       } catch {
@@ -183,7 +185,7 @@ export function useMapLibreController(opts: {
       }
       setLayersTick((t) => t + 1);
     }, 12000);
-  }, [viewModeRef]);
+  }, [theme, viewModeRef]);
 
   // Init map once: local token-coloured style first (no white flash), then upgrade to CARTO.
   useEffect(() => {
@@ -202,7 +204,7 @@ export function useMapLibreController(opts: {
     try {
       map = new maplibregl.Map({
         container: host,
-        style: emptyStyleFallback(viewMode),
+        style: emptyStyleFallback(viewMode, theme),
         center: [vs.longitude, vs.latitude],
         zoom: vs.zoom,
         bearing: vs.bearing,
@@ -379,7 +381,7 @@ export function useMapLibreController(opts: {
         setViewMode('map');
         return;
       }
-      pinBasemapBackground(map, mapBasemapGroundCss('globe'));
+      pinBasemapBackground(map, basemapPinColor('globe', theme));
       const gvs = applyGlobeFitZoom(map, {
         longitude: globeViewRef.current.longitude ?? DEFAULT_GLOBE_VIEW.longitude,
         latitude: globeViewRef.current.latitude ?? DEFAULT_GLOBE_VIEW.latitude,
@@ -390,7 +392,7 @@ export function useMapLibreController(opts: {
       if (autoRotate) startGlobeAutoRotate();
     } else {
       applyMapProjection(map, 'map');
-      pinBasemapBackground(map, mapBasemapGroundCss('map'));
+      pinBasemapBackground(map, basemapPinColor('map', theme));
       applyMapFitZoom(map, { ...DEFAULT_MAP_VIEW });
     }
     // Projection / style idle can re-enable CARTO symbols: keep them off.
@@ -438,6 +440,7 @@ export function useMapLibreController(opts: {
     }, 100);
   }, [
     viewMode,
+    theme,
     mapReady,
     autoRotate,
     startGlobeAutoRotate,
