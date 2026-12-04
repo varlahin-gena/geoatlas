@@ -5,8 +5,17 @@
 
 ## [Unreleased]
 
+## [2.8.18] — 2026-12-04
+
+Патч: UI audit follow-ups (nav, empty, chrome, hints).
+
 ### Changed
 - **UI**: nav «Парсеры» → пункт **Правила**; empty Аномалий вне таблицы; MapLibre ctrl в токенах; status-pill/health без пилюль/точек; snap spacing/type; контраст суши на глобусе; длинные page-hint за `<details> Подробнее`; широкие таблицы denser + sticky «Имя» на Парсерах; subgroup auto-open от маршрута не пишется в localStorage.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.18**
 
 ## [2.8.17] — 2026-12-04
 
@@ -422,6 +431,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.18]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.18
 [2.8.17]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.17
 [2.8.16]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.16
 [2.8.15]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.15
