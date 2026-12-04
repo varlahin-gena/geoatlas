@@ -61,4 +61,23 @@ describe('styleSwapKeepProjection', () => {
       paint: { 'background-color': 'rgb(19, 18, 9)' },
     });
   });
+
+  it('can pin a cooler ocean ground for globe without touching projection', () => {
+    const { transformStyle } = styleSwapKeepProjection('globe', '#1a2332');
+    const next = transformStyle(undefined, {
+      version: 8,
+      sources: {},
+      layers: [
+        {
+          id: 'background',
+          type: 'background',
+          paint: { 'background-color': 'rgb(19, 18, 9)' },
+        },
+      ],
+    });
+    expect(next.projection).toEqual({ type: 'globe' });
+    expect(next.layers?.[0]).toMatchObject({
+      paint: { 'background-color': '#1a2332' },
+    });
+  });
 });

@@ -19,13 +19,14 @@ import {
   MAP_STYLE_LIGHT,
   emptyStyleFallback,
   hideBasemapCountryLabels,
-  mapTokenBackgroundCss,
+  mapBasemapGroundCss,
 } from './mapConstants';
 import {
   applyGlobeFitZoom,
   applyMapFitZoom,
   applyMapProjection,
   globeCullKey,
+  pinBasemapBackground,
   readViewStateFromMap,
   styleSwapKeepProjection,
 } from './mapViewport';
@@ -124,6 +125,7 @@ export function useMapLibreController(opts: {
         hideBasemapCountryLabels(map);
         const mode = viewModeRef.current;
         applyMapProjection(map, mode);
+        pinBasemapBackground(map, mapBasemapGroundCss(mode));
         restoreCameraForMode(mode);
         map.triggerRepaint();
         map.once('idle', () => {
@@ -150,9 +152,10 @@ export function useMapLibreController(opts: {
         map.once('style.load', finishOk);
         try {
           // CARTO styles omit projection → inject so setStyle does not reset globe→mercator.
+          const modeNow = viewModeRef.current;
           map.setStyle(
             styleUrl,
-            styleSwapKeepProjection(viewModeRef.current, mapTokenBackgroundCss()),
+            styleSwapKeepProjection(modeNow, mapBasemapGroundCss(modeNow)),
           );
         } catch (e) {
           console.warn('Remote basemap setStyle failed:', e);
@@ -376,6 +379,7 @@ export function useMapLibreController(opts: {
         setViewMode('map');
         return;
       }
+      pinBasemapBackground(map, mapBasemapGroundCss('globe'));
       const gvs = applyGlobeFitZoom(map, {
         longitude: globeViewRef.current.longitude ?? DEFAULT_GLOBE_VIEW.longitude,
         latitude: globeViewRef.current.latitude ?? DEFAULT_GLOBE_VIEW.latitude,
@@ -386,6 +390,7 @@ export function useMapLibreController(opts: {
       if (autoRotate) startGlobeAutoRotate();
     } else {
       applyMapProjection(map, 'map');
+      pinBasemapBackground(map, mapBasemapGroundCss('map'));
       applyMapFitZoom(map, { ...DEFAULT_MAP_VIEW });
     }
     // Projection / style idle can re-enable CARTO symbols: keep them off.

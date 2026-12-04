@@ -126,6 +126,20 @@ export function styleSwapKeepProjection(mode: 'map' | 'globe', backgroundColor?:
   };
 }
 
+/** Re-colour every background layer (CARTO + token) after mode / theme swaps. */
+export function pinBasemapBackground(map: maplibregl.Map, backgroundColor: string): void {
+  const layers = map.getStyle()?.layers;
+  if (!layers) return;
+  for (const layer of layers) {
+    if (layer.type !== 'background') continue;
+    try {
+      map.setPaintProperty(layer.id, 'background-color', backgroundColor);
+    } catch {
+      /* layer may vanish mid-style swap */
+    }
+  }
+}
+
 export function applyMapProjection(map: maplibregl.Map, mode: 'map' | 'globe'): boolean {
   if (!('setProjection' in map) || typeof (map as maplibregl.Map & { setProjection?: unknown }).setProjection !== 'function') {
     return false;
@@ -138,11 +152,12 @@ export function applyMapProjection(map: maplibregl.Map, mode: 'map' | 'globe'): 
     m.setProjection(projectionSpec(mode));
     if (typeof m.setFog === 'function') {
       if (mode === 'globe') {
+        // Cool space + soft haze — not the same near-black as chrome, so the ocean sphere reads.
         m.setFog({
-          color: 'rgba(19, 18, 9, 0.65)',
-          'high-color': 'rgba(39, 39, 39, 0.25)',
-          'horizon-blend': 0.015,
-          'space-color': 'rgb(10, 9, 6)',
+          color: 'rgba(26, 35, 50, 0.45)',
+          'high-color': 'rgba(48, 62, 84, 0.2)',
+          'horizon-blend': 0.02,
+          'space-color': 'rgb(6, 8, 12)',
           'star-intensity': 0,
         });
       } else {

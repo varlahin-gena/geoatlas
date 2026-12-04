@@ -104,6 +104,8 @@
   --overlay-bg: rgba(19, 18, 9, 0.55);
   --loading-bg: rgba(19, 18, 9, 0.42);
   --map-base-rgb: 19, 18, 9;
+  /* Globe ocean — cooler than chrome so the sphere reads against space fog. */
+  --map-ocean: #1a2332;
   --map-land-rgb: 39, 39, 39;
   --map-outline-rgb: 19, 18, 9;
   /* Map arcs: allow muted vs UI --green; block/rep/mono stay sharp. */
@@ -162,6 +164,7 @@ html[data-theme="light"] {
   --overlay-bg: rgba(244, 244, 244, 0.55);
   --loading-bg: rgba(244, 244, 244, 0.5);
   --map-base-rgb: 244, 244, 244;
+  --map-ocean: #d6e0ea;
   --map-land-rgb: 228, 228, 228;
   --map-outline-rgb: 176, 176, 176;
   --map-arc-allow-rgb: 26, 127, 55;
