@@ -209,12 +209,12 @@ html[data-theme="light"] {
 .ga-user-menu-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   background: var(--panel-2);
   border: 1px solid var(--border);
   color: var(--text);
   border-radius: 6px;
-  padding: 5px 10px;
+  padding: var(--space-1) var(--space-3);
   font-size: 12px;
   cursor: pointer;
   max-width: 200px;
@@ -242,7 +242,7 @@ html[data-theme="light"] {
 .ga-user-menu-dropdown {
   display: none;
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + var(--space-2));
   right: 0;
   z-index: var(--z-modal);
   min-width: 200px;
@@ -250,7 +250,7 @@ html[data-theme="light"] {
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
-  padding: 6px;
+  padding: var(--space-2);
 }
 .ga-user-menu.open .ga-user-menu-dropdown {
   display: block;
@@ -261,38 +261,41 @@ html[data-theme="light"] {
   to { opacity: 1; transform: translateY(0); }
 }
 .ga-user-menu-meta {
-  padding: 8px 10px 10px;
+  padding: var(--space-2) var(--space-3) var(--space-3);
   border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 .ga-user-menu-meta .ga-meta-name {
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
   color: var(--text);
   word-break: break-word;
 }
 .ga-user-menu-meta .ga-meta-role {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-muted);
-  margin-top: 2px;
+  margin-top: var(--space-1);
 }
 .ga-user-menu-meta .ga-meta-version {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-muted);
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 .ga-user-menu-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
   width: 100%;
   box-sizing: border-box;
   background: transparent;
   border: none;
   color: var(--text);
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   font-size: 12px;
   cursor: pointer;
   text-align: left;
@@ -306,10 +309,10 @@ html[data-theme="light"] {
 }
 .ga-user-menu-item .ga-theme-value {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .ga-user-menu-sep {
   height: 1px;
   background: var(--border);
-  margin: 4px 0;
+  margin: var(--space-1) 0;
 }
