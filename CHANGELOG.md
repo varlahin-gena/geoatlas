@@ -5,8 +5,17 @@
 
 ## [Unreleased]
 
+## [2.8.16] — 2026-12-04
+
+Патч: суша на глобусе через `countries.geojson`.
+
 ### Fixed
 - **Карта / глобус**: суша через MapLibre GeoJSON fill (`countries.geojson`) + ocean background; не зависим от CARTO water tiles.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.16**
 
 ## [2.8.15] — 2026-12-04
 
@@ -398,6 +407,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.16]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.16
 [2.8.15]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.15
 [2.8.14]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.14
 [2.8.13]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.13
