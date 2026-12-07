@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [2.8.19] — 2026-12-07
+
+Патч: frontend image nginx `1.30.8-alpine` + `@types/node` patch.
+
+### Changed
+- **Frontend image**: nginx `1.30.7-alpine` → `1.30.8-alpine` (digest pinned).
+- **Dev**: `@types/node` `22.20.5` → `22.20.7`.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.19**
+
 ## [2.8.18] — 2026-12-04
 
 Патч: UI audit follow-ups (nav, empty, chrome, hints).
@@ -431,6 +444,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.19]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.19
 [2.8.18]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.18
 [2.8.17]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.17
 [2.8.16]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.16
