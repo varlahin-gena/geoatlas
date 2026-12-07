@@ -6,7 +6,7 @@ import {
   type MapRefreshSec,
 } from './mapRefreshInterval';
 
-export type MapLayersPanelMode = 'view' | 'data';
+type MapLayersPanelMode = 'view' | 'data';
 
 export type MapLayersPanelProps = {
   open: boolean;
