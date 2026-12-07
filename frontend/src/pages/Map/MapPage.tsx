@@ -40,6 +40,8 @@ function MapChromeShell({
   sidebarCollapsed,
   mapContainer,
   loading,
+  loadingPhase,
+  onRetryFetch,
   showGeoEmptyBanner,
   truncHint,
   infoDockVisible,
@@ -61,6 +63,8 @@ function MapChromeShell({
   sidebarCollapsed: boolean;
   mapContainer: React.RefObject<HTMLDivElement | null>;
   loading: boolean;
+  loadingPhase: string;
+  onRetryFetch: () => void;
   showGeoEmptyBanner: boolean;
   truncHint: string;
   infoDockVisible: boolean;
@@ -115,6 +119,8 @@ function MapChromeShell({
             emptyOverlay={displayEmptyOverlay}
             onEmptyAction={onEmptyAction}
             loading={loading}
+            loadingPhase={loadingPhase}
+            onRetry={onRetryFetch}
             monoArcs={monoArcs}
             repColorArcs={repColorArcs}
             stats={stats}
@@ -229,6 +235,7 @@ export default function MapPage() {
     points,
     lines,
     loading,
+    loadingPhase,
     fetchError,
     eventStats,
     queryCost,
@@ -536,6 +543,8 @@ export default function MapPage() {
         sidebarCollapsed={sidebarCollapsed}
         mapContainer={mapContainer}
         loading={loading}
+        loadingPhase={loadingPhase}
+        onRetryFetch={() => void fetchData()}
         showGeoEmptyBanner={showGeoEmptyBanner}
         truncHint={truncHint}
         infoDockVisible={viz.infoDockVisible}

@@ -129,7 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       if (location.pathname === '/login') return;
       const next = safeNext(location.pathname + location.search);
-      navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true });
+      navigate(`/login?next=${encodeURIComponent(next)}&reason=session`, { replace: true });
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);

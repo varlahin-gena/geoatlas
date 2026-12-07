@@ -7,6 +7,7 @@ import { SearchBuilder } from './SearchBuilder';
 import {
   countActiveMapFilters,
   describeActiveMapFilters,
+  MapFilterChipsBar,
   MapFiltersPanel,
 } from './MapFiltersPanel';
 import { MapLayersPanel } from './MapLayersPanel';
@@ -106,7 +107,7 @@ export type MapTopbarProps = {
   };
 };
 
-type ChromePanel = 'filters' | 'layers' | null;
+type ChromePanel = 'filters' | 'view' | 'data' | null;
 
 export function MapTopbar({
   search: searchCtl,
@@ -179,7 +180,7 @@ export function MapTopbar({
     function onDoc(e: MouseEvent) {
       const t = e.target as Node;
       if (panel === 'filters' && filtersWrapRef.current?.contains(t)) return;
-      if (panel === 'layers' && layersWrapRef.current?.contains(t)) return;
+      if ((panel === 'view' || panel === 'data') && layersWrapRef.current?.contains(t)) return;
       setPanel(null);
     }
     function onKey(e: KeyboardEvent) {
@@ -241,17 +242,17 @@ export function MapTopbar({
           <input
             type="text"
             aria-label="Поиск по карте"
-            placeholder="IP, страна, action=…"
+            placeholder="IP, страна, действие…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           <button
             type="button"
             className={`search-builder-toggle${builderOpen ? ' active' : ''}`}
-            aria-label="Открыть расширенный поиск"
+            aria-label="Конструктор запроса"
             aria-expanded={builderOpen}
             aria-controls="searchBuilderPanel"
-            title="Расширенный поиск"
+            title="Конструктор запроса"
             onClick={openBuilder}
           >
             <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -310,7 +311,7 @@ export function MapTopbar({
         <div className="map-chrome-trigger" ref={filtersWrapRef}>
           <button
             type="button"
-            className={`map-chrome-btn${panel === 'filters' || filtersActive > 0 ? ' active' : ''}`}
+            className={`map-chrome-btn${panel === 'filters' ? ' active' : ''}`}
             aria-expanded={panel === 'filters'}
             aria-haspopup="dialog"
             onClick={() => openPanel('filters')}
@@ -335,23 +336,32 @@ export function MapTopbar({
               repTree,
             }}
             onReset={resetFilters}
-            chips={filterChips}
             learningNote={learningNote}
           />
         </div>
 
-        <div className="map-chrome-trigger" ref={layersWrapRef}>
+        <div className="map-chrome-trigger map-chrome-trigger-split" ref={layersWrapRef}>
           <button
             type="button"
-            className={`map-chrome-btn${panel === 'layers' ? ' active' : ''}`}
-            aria-expanded={panel === 'layers'}
+            className={`map-chrome-btn${panel === 'view' ? ' active' : ''}`}
+            aria-expanded={panel === 'view'}
             aria-haspopup="dialog"
-            onClick={() => openPanel('layers')}
+            onClick={() => openPanel('view')}
           >
-            Отображение
+            Вид
+          </button>
+          <button
+            type="button"
+            className={`map-chrome-btn${panel === 'data' ? ' active' : ''}`}
+            aria-expanded={panel === 'data'}
+            aria-haspopup="dialog"
+            onClick={() => openPanel('data')}
+          >
+            Данные
           </button>
           <MapLayersPanel
-            open={panel === 'layers'}
+            open={panel === 'view' || panel === 'data'}
+            mode={panel === 'data' ? 'data' : 'view'}
             viewMode={layers.viewMode}
             setViewMode={layers.setViewMode}
             tools={{
@@ -368,6 +378,11 @@ export function MapTopbar({
         <UserMenu />
         <SystemHealthPill />
       </header>
+      {filterChips.length > 0 ? (
+        <div className="map-chrome-chips-row">
+          <MapFilterChipsBar chips={filterChips} onResetAll={resetFilters} />
+        </div>
+      ) : null}
     </div>
   );
 }

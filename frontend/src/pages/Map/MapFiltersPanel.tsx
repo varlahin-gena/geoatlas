@@ -28,8 +28,6 @@ export type MapFiltersPanelProps = {
     repTree: Record<string, Set<string>>;
   };
   onReset: () => void;
-  /** Active filter chips — live under Фильтры, not on the map chrome. */
-  chips?: ActiveMapFilterChip[];
   /** Quiet status (e.g. anomaly baseline learning). */
   learningNote?: string | null;
 };
@@ -142,7 +140,8 @@ export function describeActiveMapFilters(opts: {
   return chips;
 }
 
-function MapFilterChipsBar({
+/** Persistent chip row under map chrome (and optional reuse). */
+export function MapFilterChipsBar({
   chips,
   onResetAll,
 }: {
@@ -179,7 +178,6 @@ export function MapFiltersPanel({
   grouping,
   reputation,
   onReset,
-  chips = [],
   learningNote,
 }: MapFiltersPanelProps) {
   const { groupBy, setGroupBy, filter, setFilter, hideIntraCountry, setHideIntraCountry } = grouping;
@@ -208,14 +206,11 @@ export function MapFiltersPanel({
         </button>
       </div>
 
-      {chips.length || learningNote ? (
+      {learningNote ? (
         <div className="map-chrome-panel-section map-filters-active">
-          <MapFilterChipsBar chips={chips} onResetAll={onReset} />
-          {learningNote ? (
-            <p className="map-learning-note" role="status">
-              {learningNote}
-            </p>
-          ) : null}
+          <p className="map-learning-note" role="status">
+            {learningNote}
+          </p>
         </div>
       ) : null}
 
@@ -228,15 +223,25 @@ export function MapFiltersPanel({
           aria-label="Группировка"
         >
           <option value="ip">IP</option>
-          <option value="subnet">/24</option>
+          <option value="subnet">Подсеть /24</option>
           <option value="city">Город</option>
           <option value="country">Страна</option>
           <option value="continent">Континент</option>
           <option value="city_country">Город / страна</option>
         </select>
+        {groupBy === 'subnet' ? (
+          <p className="map-chrome-hint">
+            Узлы и дуги схлопываются по подсети /24 (первые три октета IPv4).
+          </p>
+        ) : null}
         {groupBy === 'city_country' ? (
           <p className="map-chrome-hint">
             Свои сети → города (Сети предприятия); остальные → страны
+          </p>
+        ) : null}
+        {groupBy !== 'ip' && reputationEnabled ? (
+          <p className="map-chrome-hint">
+            Фильтр репутации доступен при группировке IP — переключите на «IP», чтобы включить списки.
           </p>
         ) : null}
       </div>

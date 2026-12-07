@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [2.8.20] — 2026-12-07
+
+Патч: Login/Map UX (Impeccable critique) + PRODUCT/DESIGN context.
+
+### Changed
+- **Login**: спокойные informative ошибки и help-footer; хост под брендом; notice истекшей сессии; без gradient на названии; Role Radius полей; loading «Проверка сессии…».
+- **Карта**: «Отображение» → **Вид** / **Данные**; чипы активных фильтров под chrome; фазы загрузки + «Повторить»; RU-копирайт (Разрешено/Заблокировано, тепловая карта, подсеть /24, «К прямому эфиру»).
+- **Design context**: `PRODUCT.md`, `DESIGN.md`, `.impeccable/config.json` + `design.json`, live config для frontend.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.20**
+
 ## [2.8.19] — 2026-12-07
 
 Патч: frontend image nginx `1.30.8-alpine` + `@types/node` patch.
@@ -444,6 +458,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.20]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.20
 [2.8.19]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.19
 [2.8.18]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.18
 [2.8.17]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.17

@@ -53,6 +53,13 @@ body.page-auth #root {
   box-sizing: border-box;
 }
 
+@media (max-width: 640px) {
+  body.page-auth #root {
+    place-items: end center;
+    padding: 16px 16px max(24px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .auth-card {
   width: 100%;
   max-width: 380px;
@@ -60,10 +67,7 @@ body.page-auth #root {
   border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
   border-radius: 16px;
   padding: 32px 24px 24px;
-  box-shadow: var(--shadow-sm), var(--shadow-menu);
-}
-html:not([data-theme='light']) .auth-card {
-  box-shadow: var(--shadow-sm), var(--shadow-modal);
+  box-shadow: var(--shadow-menu);
 }
 .auth-card.wide {
   max-width: 400px;
@@ -78,7 +82,7 @@ html:not([data-theme='light']) .auth-card {
 .auth-brand .logo {
   width: 48px;
   height: 48px;
-  border-radius: 12px;
+  border-radius: 8px;
   object-fit: contain;
   display: block;
   flex-shrink: 0;
@@ -91,16 +95,7 @@ html:not([data-theme='light']) .auth-card {
   letter-spacing: -0.025em;
   line-height: 1.15;
   text-wrap: balance;
-  background: linear-gradient(90deg, #ffffff 0%, #9b9b9b 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-html[data-theme='light'] .auth-brand h1 {
-  background: linear-gradient(90deg, #000000 0%, #666666 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--text);
 }
 .auth-brand > div > p,
 .auth-brand .auth-sub {
@@ -110,10 +105,19 @@ html[data-theme='light'] .auth-brand h1 {
   color: var(--text-muted);
   line-height: 1.35;
 }
+.auth-host {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
 
 .auth-card label {
   display: block;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-dim);
   margin: 0 0 6px;
@@ -122,7 +126,7 @@ html[data-theme='light'] .auth-brand h1 {
   width: 100%;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px;
   color: var(--text);
   padding: 8px 12px;
   font-size: 16px;
@@ -132,6 +136,9 @@ html[data-theme='light'] .auth-brand h1 {
   transition:
     border-color var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
+}
+.auth-card input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
 }
 html[data-theme='light'] .auth-card input {
   background: color-mix(in srgb, var(--panel-2) 45%, var(--panel));
@@ -251,12 +258,12 @@ html[data-theme='light'] .auth-card input {
   display: none;
   margin: 0 0 14px;
   padding: 10px 12px;
-  background: color-mix(in srgb, var(--red) 12%, transparent);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
-  border-radius: 10px;
-  color: var(--red);
-  font-size: 13px;
-  line-height: 1.35;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
 }
 .auth-error.show {
   display: block;
@@ -264,17 +271,36 @@ html[data-theme='light'] .auth-card input {
 .auth-notice {
   margin: 0 0 16px;
   padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.4;
-  background: color-mix(in srgb, var(--orange) 12%, transparent);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--orange) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--orange) 35%, transparent);
-  color: var(--orange);
+  color: var(--text);
 }
 .auth-hint,
-.auth-card .hint {
+.auth-card .hint,
+.auth-submit-hint {
   margin: 0 0 14px;
   font-size: 12px;
   color: var(--text-muted);
   line-height: 1.4;
+}
+.auth-submit-hint {
+  margin: 8px 0 0;
+  text-align: center;
+}
+.auth-footer {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.auth-boot {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+  text-align: center;
 }
