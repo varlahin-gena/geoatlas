@@ -46,7 +46,7 @@ test.describe('anomaly strip', () => {
     await loginAs(page, 'admin');
     await expect(page.locator('#map-main')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.anomaly-strip')).toContainText('критично');
-    await expect(page.locator('.map-info-dock-tabs')).not.toContainText('Аномалии');
+    await expect(page.getByRole('button', { name: 'Легенда' })).toBeVisible();
     await page.locator('.anomaly-strip').click();
     await expect(page.locator('.anomaly-panel')).toBeVisible();
     await expect(page).toHaveURL(/\/($|\?)/);
