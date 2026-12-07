@@ -130,7 +130,8 @@ export type EmptyMapActionKind =
   | 'open-geo-missing'
   | 'set-period-7d'
   | 'reset-filters'
-  | 'clear-search';
+  | 'clear-search'
+  | 'retry-fetch';
 
 type EmptyMapAction = {
   label: string;
@@ -143,6 +144,32 @@ export type EmptyMapOverlay = {
   text: string;
   action?: EmptyMapAction;
 };
+
+/** Operator-facing map fetch errors (no raw API / English leak). */
+export function mapFetchErrorMessage(err: unknown): string {
+  if (err && typeof err === 'object' && 'status' in err) {
+    const status = Number((err as { status?: number }).status);
+    if (status === 429) {
+      return 'Сервер перегружен запросом. Сузьте период или группировку и попробуйте снова.';
+    }
+    if (status === 503) {
+      return 'Сервис временно недоступен. Подождите немного и повторите запрос.';
+    }
+    if (status >= 500) {
+      return 'Ошибка сервера при загрузке карты. Повторите запрос или сузьте период.';
+    }
+    if (status === 400 || status === 422) {
+      return 'Некорректный запрос карты. Проверьте поиск и фильтры.';
+    }
+    if (status === 401 || status === 403) {
+      return 'Нет доступа к данным карты. Войдите снова или обратитесь к администратору.';
+    }
+  }
+  if (err instanceof TypeError) {
+    return 'Нет связи с сервером. Проверьте сеть и что служба ГеоАтлас запущена.';
+  }
+  return 'Не удалось загрузить карту. Повторите запрос или сузьте период.';
+}
 
 export function classifyEmptyMap(opts: {
   loading: boolean;
@@ -157,7 +184,12 @@ export function classifyEmptyMap(opts: {
 }): EmptyMapOverlay | null {
   if (opts.loading) return null;
   if (opts.fetchError) {
-    return { reason: 'error', title: 'Ошибка загрузки', text: opts.fetchError };
+    return {
+      reason: 'error',
+      title: 'Ошибка загрузки',
+      text: opts.fetchError,
+      action: { label: 'Повторить запрос', kind: 'retry-fetch' },
+    };
   }
   if (opts.searchError) {
     return {

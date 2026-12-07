@@ -3,15 +3,18 @@
  */
 .search-builder-toggle {
     position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-    width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+    height: 28px; padding: 0 8px 0 6px; gap: 4px;
+    display: inline-flex; align-items: center; justify-content: center;
     background: transparent; color: var(--text-dim); border: none; border-radius: 6px; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 600;
 }
 .search-builder-toggle:hover,
 .search-builder-toggle.active {
     background: var(--panel-3);
     color: var(--text);
 }
-.search-builder-toggle .icon { width: 14px; height: 14px; }
+.search-builder-toggle .icon { width: 14px; height: 14px; flex-shrink: 0; }
+.search-builder-toggle-label { line-height: 1; white-space: nowrap; }
 .search-builder-panel {
     display: none; position: absolute; top: calc(100% + var(--space-2)); left: 0; z-index: var(--z-dropdown);
     /* Clamp to nearest container (map-chrome / anomaly sheet) — never 100vw. */

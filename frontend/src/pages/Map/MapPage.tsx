@@ -15,13 +15,16 @@ import { MapTopbar } from './MapTopbar';
 import { MapVizOverlays } from './MapVizOverlays';
 import { GeoWizardModal } from './GeoWizardModal';
 import { AnomalyStrip } from './AnomalyStrip';
+import { AnomalyPeekPanel } from './AnomalyPeekPanel';
 import {
   AnomalyActiveBanner,
   clearMapAlertMemory,
   readMapAlert,
+  rememberMapAlert,
 } from './AnomalyActiveBanner';
 import { useGeoWizard } from './useGeoWizard';
-import { useMapAnomalies } from './useMapAnomalies';
+import { anomalyMapToView, useMapAnomalies } from './useMapAnomalies';
+import type { AnomalyEvent } from '@/api/anomalies';
 import { useMapDetail } from './useMapDetail';
 import { useMapDeckLayers } from './viz/useMapDeckLayers';
 import { useMapEvents } from './useMapEvents';
@@ -48,6 +51,13 @@ function MapChromeShell({
   activeAlert,
   returnToLiveMap,
   anomaliesSummary,
+  anomaliesOpen,
+  anomaliesLoading,
+  anomaliesItems,
+  onToggleAnomalies,
+  onCloseAnomalies,
+  onShowAnomalyOnMap,
+  onAckAnomaly,
   displayEmptyOverlay,
   onEmptyAction,
   monoArcs,
@@ -55,6 +65,8 @@ function MapChromeShell({
   stats,
   infoDockTab,
   setInfoDockTab,
+  openInfoDock,
+  closeInfoDock,
   showLegend,
   showStats,
   detail,
@@ -71,6 +83,13 @@ function MapChromeShell({
   activeAlert: ReturnType<typeof readMapAlert>;
   returnToLiveMap: () => void;
   anomaliesSummary: ReturnType<typeof useMapAnomalies>['summary'];
+  anomaliesOpen: boolean;
+  anomaliesLoading: boolean;
+  anomaliesItems: AnomalyEvent[];
+  onToggleAnomalies: () => void;
+  onCloseAnomalies: () => void;
+  onShowAnomalyOnMap: (item: AnomalyEvent) => void;
+  onAckAnomaly: (fingerprint: string) => void | Promise<void>;
   displayEmptyOverlay: ReturnType<typeof useMapFilters>['emptyOverlay'];
   onEmptyAction: (kind: EmptyMapActionKind) => void;
   monoArcs: boolean;
@@ -78,6 +97,8 @@ function MapChromeShell({
   stats: ReturnType<typeof useMapFilters>['stats'];
   infoDockTab: 'legend' | 'stats';
   setInfoDockTab: (tab: 'legend' | 'stats') => void;
+  openInfoDock: () => void;
+  closeInfoDock: () => void;
   showLegend: boolean;
   showStats: boolean;
   detail: ReturnType<typeof useMapDetail>['detail'];
@@ -90,6 +111,14 @@ function MapChromeShell({
       <a className="skip-link" href="#map-main">
         К содержимому
       </a>
+      {!sidebarCollapsed ? (
+        <button
+          type="button"
+          className="map-nav-backdrop"
+          aria-label="Закрыть меню"
+          onClick={sidebar.actions.closeSidebar ?? sidebar.actions.toggleSidebar}
+        />
+      ) : null}
       <MapSidebar {...sidebar} />
 
       <main className="main" id="map-main">
@@ -103,8 +132,28 @@ function MapChromeShell({
           <div className="map-top-stack">
             {activeAlert ? (
               <AnomalyActiveBanner alert={activeAlert} onReturnLive={returnToLiveMap} />
+            ) : anomaliesSummary?.enabled &&
+              anomaliesSummary.learning &&
+              !anomaliesSummary.total ? (
+              <div className="anomaly-strip is-learning" role="status">
+                Обучение базовой линии аномалий…
+              </div>
             ) : (
-              <AnomalyStrip summary={anomaliesSummary} />
+              <>
+                <AnomalyStrip
+                  summary={anomaliesSummary}
+                  open={anomaliesOpen}
+                  onToggle={onToggleAnomalies}
+                />
+                <AnomalyPeekPanel
+                  open={anomaliesOpen}
+                  onClose={onCloseAnomalies}
+                  items={anomaliesItems}
+                  loading={anomaliesLoading}
+                  onShowOnMap={onShowAnomalyOnMap}
+                  onAck={onAckAnomaly}
+                />
+              </>
             )}
             {truncHint ? <div className="viz-hint warn">{truncHint}</div> : null}
           </div>
@@ -125,6 +174,9 @@ function MapChromeShell({
             repColorArcs={repColorArcs}
             stats={stats}
             infoDock={{
+              open: infoDockVisible,
+              onOpen: openInfoDock,
+              onClose: closeInfoDock,
               tab: infoDockTab,
               onTabChange: setInfoDockTab,
               showLegendTab: showLegend,
@@ -143,7 +195,23 @@ export default function MapPage() {
   const { isAdmin, reputationEnabled, uiAuthEnabled, theme, user, refresh } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+  const {
+    collapsed: sidebarCollapsed,
+    toggle: toggleSidebar,
+    collapse: collapseSidebar,
+  } = useSidebarCollapsed();
+
+  // Narrow map: keep nav as overlay — collapse when entering ≤640px.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 640px)');
+    const sync = () => {
+      if (mq.matches) collapseSidebar();
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, [collapseSidebar]);
   const view = useMapViewQuery();
   const {
     period,
@@ -171,6 +239,7 @@ export default function MapPage() {
     clearFocusedCountry,
     applySearchFilter,
     alertFingerprint,
+    applyView,
     resetToLiveView,
   } = view;
 
@@ -342,6 +411,13 @@ export default function MapPage() {
     if (dataSource !== 'live') selectDataSource('live');
   }
 
+  function showAnomalyOnMap(item: AnomalyEvent) {
+    rememberMapAlert(item);
+    const partial = anomalyMapToView(item, period);
+    applyView(partial, { alert: item.fingerprint || null });
+    anomalies.setOpen(false);
+  }
+
   const { detail, closeDetail, openLineDetail, openPointDetail, openCountryDetail } = useMapDetail({
     groupBy,
     lines,
@@ -355,6 +431,50 @@ export default function MapPage() {
     clearFocusedCountry,
     setFocusedCountry,
   });
+
+  useEffect(() => {
+    function typingTarget(el: EventTarget | null): boolean {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingTarget(e.target)) {
+        e.preventDefault();
+        const input = document.querySelector<HTMLInputElement>('input[aria-label="Поиск по карте"]');
+        input?.focus();
+        return;
+      }
+      if (e.key !== 'Escape') return;
+      if (
+        !sidebarCollapsed &&
+        typeof window !== 'undefined' &&
+        window.matchMedia('(max-width: 640px)').matches
+      ) {
+        e.preventDefault();
+        collapseSidebar();
+        return;
+      }
+      if (detail) return;
+      if (anomalies.open) return;
+      if (viz.infoDockOpen) return;
+      if (builderOpen) return;
+      if (!focusedCountry) return;
+      e.preventDefault();
+      clearFocusedCountry();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [
+    sidebarCollapsed,
+    collapseSidebar,
+    detail,
+    anomalies.open,
+    viz.infoDockOpen,
+    builderOpen,
+    focusedCountry,
+    clearFocusedCountry,
+  ]);
 
   const { arcCountInfo } = useMapDeckLayers({
     overlayRef,
@@ -398,6 +518,9 @@ export default function MapPage() {
       effectiveLimit: eventStats.limitApplied || effectiveLimit,
       limitCapped: eventStats.limitCapped,
       source: eventStats.source,
+      groupBy,
+      search,
+      focusedCountry,
     });
     if (queryWarn) return queryWarn;
     if (arcCountInfo.total > arcCountInfo.shown) {
@@ -412,6 +535,9 @@ export default function MapPage() {
     eventStats.source,
     requestedLimit,
     effectiveLimit,
+    groupBy,
+    search,
+    focusedCountry,
     arcCountInfo.total,
     arcCountInfo.shown,
   ]);
@@ -448,6 +574,10 @@ export default function MapPage() {
     }
     if (kind === 'clear-search') {
       setSearch('');
+      return;
+    }
+    if (kind === 'retry-fetch') {
+      void fetchData();
     }
   }
 
@@ -471,6 +601,7 @@ export default function MapPage() {
     <MapChromeProvider
       sidebarInput={{
         toggleSidebar,
+        closeSidebar: collapseSidebar,
       }}
       topbarInput={{
         search,
@@ -537,6 +668,8 @@ export default function MapPage() {
         setInfoDockTab: viz.setInfoDockTab,
         focusedCountry,
         clearFocusedCountry,
+        navOpen: !sidebarCollapsed,
+        onToggleNav: toggleSidebar,
       }}
     >
       <MapChromeShell
@@ -551,6 +684,13 @@ export default function MapPage() {
         activeAlert={activeAlert}
         returnToLiveMap={returnToLiveMap}
         anomaliesSummary={anomalies.summary}
+        anomaliesOpen={anomalies.open}
+        anomaliesLoading={anomalies.loading}
+        anomaliesItems={anomalies.items}
+        onToggleAnomalies={() => anomalies.setOpen((v) => !v)}
+        onCloseAnomalies={() => anomalies.setOpen(false)}
+        onShowAnomalyOnMap={showAnomalyOnMap}
+        onAckAnomaly={anomalies.ack}
         displayEmptyOverlay={displayEmptyOverlay}
         onEmptyAction={onEmptyAction}
         monoArcs={viz.monoArcs}
@@ -558,6 +698,8 @@ export default function MapPage() {
         stats={stats}
         infoDockTab={viz.infoDockTab}
         setInfoDockTab={viz.setInfoDockTab}
+        openInfoDock={() => viz.openInfoDock()}
+        closeInfoDock={viz.closeInfoDock}
         showLegend={viz.showLegend}
         showStats={viz.showStats}
         detail={detail}

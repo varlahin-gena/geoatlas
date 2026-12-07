@@ -103,6 +103,25 @@ export function effectiveMapLimit(requested: number, cost: MapQueryCost): { appl
   return { applied: Math.max(1, applied), capped };
 }
 
+function heavyQueryAdvice(opts: {
+  groupBy?: string;
+  search?: string;
+  focusedCountry?: string | null;
+}): string | null {
+  const tips: string[] = ['сузьте период'];
+  const filtered = hasMapFilter(opts.focusedCountry ?? null, opts.search || '');
+  if (!filtered) {
+    tips.push('добавьте фильтр в поиске');
+  }
+  const group = (opts.groupBy || '').trim().toLowerCase();
+  // city_country is an IP-level scan (heavy) — do not suggest it as relief.
+  // Point to light geo groups instead, and only when not already there.
+  if (group === 'ip' || group === 'subnet' || group === 'city_country') {
+    tips.push('переключите группировку на «Город» или «Страна»');
+  }
+  return tips.length ? tips.join(', ') : null;
+}
+
 /** Сообщение для баннера на карте; null: не показывать. */
 export function mapQueryWarning(opts: {
   cost: MapQueryCost;
@@ -110,18 +129,28 @@ export function mapQueryWarning(opts: {
   effectiveLimit: number;
   limitCapped: boolean;
   source?: string;
+  groupBy?: string;
+  search?: string;
+  focusedCountry?: string | null;
 }): string | null {
   const parts: string[] = [];
   const liveSource = isLiveTrafficLogsSource(opts.source);
 
   if (opts.cost.tier === 'heavy') {
     parts.push('Тяжёлый запрос к ClickHouse');
+    const why = opts.cost.reasons[0];
+    if (why) parts.push(why);
     if (opts.limitCapped) {
       parts.push(
         `лимит снижен с ${opts.requestedLimit.toLocaleString('ru-RU')} до ${opts.effectiveLimit.toLocaleString('ru-RU')}`,
       );
     }
-    parts.push('сузьте период, добавьте фильтр в поиске или переключите группировку на «город»/«страна»');
+    const advice = heavyQueryAdvice({
+      groupBy: opts.groupBy,
+      search: opts.search,
+      focusedCountry: opts.focusedCountry,
+    });
+    if (advice) parts.push(advice);
     if (liveSource) {
       parts.push('источник: traffic_logs');
     }
@@ -129,6 +158,10 @@ export function mapQueryWarning(opts: {
     if (opts.limitCapped) {
       parts.push(
         `Лимит дуг снижен до ${opts.effectiveLimit.toLocaleString('ru-RU')} для ускорения запроса`,
+      );
+    } else if (opts.requestedLimit >= 10000) {
+      parts.push(
+        'Сложный запрос при высоком лимите дуг: сузьте период или снизьте лимит в «Данные»',
       );
     } else if (liveSource) {
       parts.push('Запрос читает сырые логи: возможна задержка');

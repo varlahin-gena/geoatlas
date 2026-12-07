@@ -6,6 +6,7 @@ export type MapViewMode = 'map' | 'globe';
 /** Local viz chrome state (legend/stats/layers toggles) owned outside URL query. */
 export function useMapVizChrome() {
   const [viewMode, setViewMode] = useState<MapViewMode>('map');
+  const [infoDockOpen, setInfoDockOpen] = useState(false);
   const [showStats, setShowStats] = useState(true);
   const [infoDockTab, setInfoDockTab] = useState<InfoDockTab>('legend');
   const [showHeatmap, setShowHeatmap] = useState(false);
@@ -18,9 +19,19 @@ export function useMapVizChrome() {
     return true;
   });
 
-  // Legend always on — colour key must stay visible under dense city arcs.
-  const setShowLegend = useCallback((_v: boolean) => {
-    /* locked on */
+  const openInfoDock = useCallback((tab?: InfoDockTab) => {
+    if (tab) setInfoDockTab(tab);
+    setInfoDockOpen(true);
+  }, []);
+
+  const closeInfoDock = useCallback(() => {
+    setInfoDockOpen(false);
+  }, []);
+
+  // Legend tab stays available whenever the dock is open (colour key for arcs).
+  const setShowLegend = useCallback((v: boolean) => {
+    if (v) setInfoDockOpen(true);
+    else setInfoDockOpen(false);
   }, []);
 
   useEffect(() => {
@@ -46,6 +57,9 @@ export function useMapVizChrome() {
     setMonoArcs,
     autoRotate,
     setAutoRotate,
-    infoDockVisible: true,
+    infoDockOpen,
+    openInfoDock,
+    closeInfoDock,
+    infoDockVisible: infoDockOpen,
   };
 }

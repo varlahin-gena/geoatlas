@@ -74,5 +74,13 @@ export function useSidebarCollapsed() {
     setCollapsed(!getSnapshot());
   }, []);
 
-  return { collapsed, toggle };
+  const collapse = useCallback(() => {
+    setCollapsed(true);
+  }, []);
+
+  const expand = useCallback(() => {
+    setCollapsed(false);
+  }, []);
+
+  return { collapsed, toggle, collapse, expand, setCollapsed };
 }

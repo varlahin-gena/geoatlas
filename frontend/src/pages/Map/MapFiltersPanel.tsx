@@ -27,7 +27,6 @@ export type MapFiltersPanelProps = {
     setRepColorArcs: (v: boolean) => void;
     repTree: Record<string, Set<string>>;
   };
-  onReset: () => void;
   /** Quiet status (e.g. anomaly baseline learning). */
   learningNote?: string | null;
 };
@@ -177,7 +176,6 @@ export function MapFiltersPanel({
   open,
   grouping,
   reputation,
-  onReset,
   learningNote,
 }: MapFiltersPanelProps) {
   const { groupBy, setGroupBy, filter, setFilter, hideIntraCountry, setHideIntraCountry } = grouping;
@@ -201,9 +199,6 @@ export function MapFiltersPanel({
     <div className="map-chrome-panel map-filters-panel" role="dialog" aria-label="Фильтры карты">
       <div className="map-chrome-panel-head">
         <span>Фильтры</span>
-        <button type="button" className="map-chrome-panel-reset" onClick={onReset}>
-          Сбросить
-        </button>
       </div>
 
       {learningNote ? (
@@ -240,9 +235,18 @@ export function MapFiltersPanel({
           </p>
         ) : null}
         {groupBy !== 'ip' && reputationEnabled ? (
-          <p className="map-chrome-hint">
-            Фильтр репутации доступен при группировке IP — переключите на «IP», чтобы включить списки.
-          </p>
+          <div className="map-chrome-hint-row">
+            <p className="map-chrome-hint">
+              Фильтр репутации доступен при группировке IP.
+            </p>
+            <button
+              type="button"
+              className="map-chrome-inline-action"
+              onClick={() => setGroupBy('ip')}
+            >
+              Переключить на IP
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -290,7 +294,16 @@ export function MapFiltersPanel({
         <div className="map-chrome-panel-section">
           <div className="map-chrome-panel-label">Репутация</div>
           {!ipMode ? (
-            <p className="map-chrome-hint">Доступно при группировке IP</p>
+            <div className="map-chrome-hint-row">
+              <p className="map-chrome-hint">Доступно при группировке IP</p>
+              <button
+                type="button"
+                className="map-chrome-inline-action"
+                onClick={() => setGroupBy('ip')}
+              >
+                Переключить на IP
+              </button>
+            </div>
           ) : (
             <>
               <div className="rep-menu-side">

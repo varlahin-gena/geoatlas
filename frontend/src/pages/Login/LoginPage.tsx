@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
@@ -33,7 +33,6 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const next = safeNext(params.get('next'), '/');
   const sessionNotice = params.get('reason') === 'session';
-  const continueNotice = Boolean(params.get('next') && !sessionNotice);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -41,10 +40,6 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
-  const hostLabel = useMemo(() => {
-    if (typeof window === 'undefined') return '';
-    return window.location.host || window.location.hostname;
-  }, []);
 
   useEffect(() => {
     document.body.classList.add('page-auth');
@@ -90,18 +85,22 @@ export default function LoginPage() {
     return (
       <div className="auth-card" aria-busy="true" aria-live="polite">
         <div className="auth-brand">
-          <img className="logo" src="/logo.png" alt={t('app.logoAlt')} width={48} height={48} />
+          <img className="logo" src="/logo.png" alt="" width={48} height={48} />
           <div>
             <h1>{t('login.heading')}</h1>
-            {hostLabel ? <p className="auth-host">{t('login.host', { host: hostLabel })}</p> : null}
           </div>
         </div>
-        <p className="auth-boot">{t('login.checkingSession')}</p>
+        <p className="auth-boot">
+          <span className="auth-boot-spinner" aria-hidden />
+          {t('login.checkingSession')}
+        </p>
       </div>
     );
   }
 
   const invalid = Boolean(error);
+  const canSubmit = Boolean(username.trim() && password);
+  const submitDisabled = busy || !canSubmit;
 
   return (
     <>
@@ -110,20 +109,14 @@ export default function LoginPage() {
       </a>
       <form className="auth-card" id="loginForm" autoComplete="on" onSubmit={onSubmit}>
         <div className="auth-brand">
-          <img className="logo" src="/logo.png" alt={t('app.logoAlt')} width={48} height={48} />
+          <img className="logo" src="/logo.png" alt="" width={48} height={48} />
           <div>
             <h1>{t('login.heading')}</h1>
-            <p className="auth-sub">{t('login.sub')}</p>
-            {hostLabel ? <p className="auth-host">{t('login.host', { host: hostLabel })}</p> : null}
           </div>
         </div>
         {sessionNotice ? (
-          <div className="auth-notice" role="status">
+          <div className="auth-notice" role="status" aria-label={t('login.sessionNoticeLabel')}>
             {t('login.sessionExpired')}
-          </div>
-        ) : continueNotice ? (
-          <div className="auth-notice" role="status">
-            {t('login.continueRequired')}
           </div>
         ) : null}
         <div
@@ -145,6 +138,7 @@ export default function LoginPage() {
           spellCheck={false}
           required
           autoFocus
+          disabled={busy}
           value={username}
           aria-invalid={invalid || undefined}
           aria-describedby={error ? errorId : undefined}
@@ -156,6 +150,7 @@ export default function LoginPage() {
           label={t('login.password')}
           autoComplete="current-password"
           required
+          disabled={busy}
           value={password}
           onChange={setPassword}
           inputRef={passwordRef}
@@ -165,9 +160,10 @@ export default function LoginPage() {
         <button
           type="submit"
           id="submitBtn"
-          disabled={busy || !username.trim() || !password}
+          className={canSubmit || busy ? undefined : 'is-waiting'}
+          disabled={submitDisabled}
           aria-busy={busy}
-          aria-disabled={busy || !username.trim() || !password}
+          aria-disabled={submitDisabled}
         >
           {busy ? (
             <>
@@ -178,8 +174,6 @@ export default function LoginPage() {
             t('login.submit')
           )}
         </button>
-        <p className="auth-submit-hint">{t('login.enterHint')}</p>
-        <p className="auth-footer">{t('login.help')}</p>
       </form>
     </>
   );

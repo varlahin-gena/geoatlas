@@ -4,6 +4,7 @@ import {
   buildGeoCurlSnippet,
   classifyEmptyMap,
   formatNetworkHint,
+  mapFetchErrorMessage,
   shouldShowGeoWizard,
   shouldSkipToGeoWizardDone,
 } from './geoWizard';
@@ -55,6 +56,32 @@ describe('shouldSkipToGeoWizardDone', () => {
     expect(shouldSkipToGeoWizardDone('why', null)).toBe(false);
     expect(shouldSkipToGeoWizardDone('why', { count: 0, indexReady: true })).toBe(false);
     expect(shouldSkipToGeoWizardDone('why', { count: 12, indexReady: false })).toBe(false);
+  });
+});
+
+describe('mapFetchErrorMessage', () => {
+  it('maps status and network errors to RU operator copy', () => {
+    expect(mapFetchErrorMessage({ status: 429, message: 'too many' })).toMatch(/перегружен/);
+    expect(mapFetchErrorMessage({ status: 500, message: 'boom' })).toMatch(/Ошибка сервера/);
+    expect(mapFetchErrorMessage(new TypeError('Failed to fetch'))).toMatch(/Нет связи/);
+    expect(mapFetchErrorMessage(new Error('ECONNREFUSED localhost:8080'))).toMatch(/Не удалось загрузить/);
+  });
+});
+
+describe('classifyEmptyMap error', () => {
+  it('offers retry on fetch error', () => {
+    const err = classifyEmptyMap({
+      loading: false,
+      fetchError: 'Не удалось загрузить карту. Повторите запрос или сузьте период.',
+      linesCount: 0,
+      visibleCount: 0,
+      rawPairs: 0,
+      skippedNoGeo: 0,
+      filterActive: false,
+      searchError: '',
+    });
+    expect(err?.reason).toBe('error');
+    expect(err?.action?.kind).toBe('retry-fetch');
   });
 });
 

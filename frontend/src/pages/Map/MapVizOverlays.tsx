@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react';
 import type { EmptyMapActionKind, EmptyMapOverlay } from './geoWizard';
 import { MapInfoDock, type InfoDockTab } from './MapInfoDock';
+
+const LOADING_RETRY_AFTER_MS = 2500;
 
 export function MapVizOverlays({
   emptyOverlay,
@@ -18,6 +21,9 @@ export function MapVizOverlays({
   loadingPhase?: string;
   onRetry?: () => void;
   infoDock: {
+    open: boolean;
+    onOpen: () => void;
+    onClose: () => void;
     tab: InfoDockTab;
     onTabChange: (tab: InfoDockTab) => void;
     showLegendTab: boolean;
@@ -35,6 +41,17 @@ export function MapVizOverlays({
     cities: number;
   };
 }) {
+  const [showLoadingRetry, setShowLoadingRetry] = useState(false);
+
+  useEffect(() => {
+    if (!loading || !onRetry) {
+      setShowLoadingRetry(false);
+      return;
+    }
+    const t = window.setTimeout(() => setShowLoadingRetry(true), LOADING_RETRY_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [loading, onRetry]);
+
   return (
     <>
       {emptyOverlay ? (
@@ -67,15 +84,15 @@ export function MapVizOverlays({
       >
         <div className="map-loading-spinner" aria-hidden="true" />
         <span>{loadingPhase}</span>
-        {onRetry ? (
+        {onRetry && showLoadingRetry ? (
           <button type="button" className="map-loading-retry" onClick={onRetry}>
             Повторить
           </button>
         ) : null}
       </div>
 
-      {infoDock.showLegendTab || infoDock.showStatsTab ? (
-        <div className="map-end-dock">
+      <div className="map-end-dock">
+        {infoDock.open && (infoDock.showLegendTab || infoDock.showStatsTab) ? (
           <MapInfoDock
             tab={infoDock.tab}
             onTabChange={infoDock.onTabChange}
@@ -84,9 +101,20 @@ export function MapVizOverlays({
             monoArcs={monoArcs}
             repColorArcs={repColorArcs}
             stats={stats}
+            onClose={infoDock.onClose}
           />
-        </div>
-      ) : null}
+        ) : (
+          <button
+            type="button"
+            className="map-info-dock-open"
+            onClick={infoDock.onOpen}
+            aria-expanded={false}
+            aria-controls="map-info-dock"
+          >
+            Легенда
+          </button>
+        )}
+      </div>
     </>
   );
 }
