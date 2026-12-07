@@ -210,7 +210,7 @@ export function SearchBuilder({
             ))}
           </div>
           <div className="search-builder-hint">
-            Примеры синтаксиса: src_ip=10.0.0.1, action=allow, action!=deny, device:fw1
+            Примеры: src_ip=10.0.0.1 · действие allow/deny · device:fw1 (поле action в запросе)
           </div>
           <div className="search-builder-rows">
             {rows.map((row, idx) => (

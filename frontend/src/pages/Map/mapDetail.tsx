@@ -70,7 +70,7 @@ function DetailSparkline({ detail }: { detail: DetailState }) {
   return (
     <>
       {detail.bucketSec != null ? (
-        <div className="detail-section-title">Динамика (bucket {detail.bucketSec}s)</div>
+        <div className="detail-section-title">Динамика (шаг {detail.bucketSec} с)</div>
       ) : null}
       <div className="detail-sparkline">
         <svg viewBox={`0 0 ${poly.w} ${poly.h}`} preserveAspectRatio="none" aria-hidden="true">
@@ -90,11 +90,11 @@ function DetailSparkline({ detail }: { detail: DetailState }) {
         <div className="detail-sparkline-legend">
           <span>
             <i style={{ background: 'var(--green)' }} />
-            Allowed
+            Разрешено
           </span>
           <span>
             <i style={{ background: 'var(--red)' }} />
-            Blocked
+            Заблокировано
           </span>
         </div>
       </div>

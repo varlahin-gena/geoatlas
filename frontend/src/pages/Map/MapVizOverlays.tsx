@@ -5,6 +5,8 @@ export function MapVizOverlays({
   emptyOverlay,
   onEmptyAction,
   loading,
+  loadingPhase = 'Загрузка данных…',
+  onRetry,
   infoDock,
   monoArcs,
   repColorArcs,
@@ -13,6 +15,8 @@ export function MapVizOverlays({
   emptyOverlay: EmptyMapOverlay | null;
   onEmptyAction?: (kind: EmptyMapActionKind) => void;
   loading: boolean;
+  loadingPhase?: string;
+  onRetry?: () => void;
   infoDock: {
     tab: InfoDockTab;
     onTabChange: (tab: InfoDockTab) => void;
@@ -35,7 +39,7 @@ export function MapVizOverlays({
     <>
       {emptyOverlay ? (
         <div className="viz-overlay visible">
-          <div className={`viz-overlay-card${emptyOverlay.action ? ' has-action' : ''}`}>
+          <div className={`viz-overlay-card${emptyOverlay.action || onRetry ? ' has-action' : ''}`}>
             <h4>{emptyOverlay.title}</h4>
             <p>{emptyOverlay.text}</p>
             {emptyOverlay.action && onEmptyAction ? (
@@ -45,6 +49,11 @@ export function MapVizOverlays({
                 onClick={() => onEmptyAction(emptyOverlay.action!.kind)}
               >
                 {emptyOverlay.action.label}
+              </button>
+            ) : null}
+            {!emptyOverlay.action && onRetry ? (
+              <button type="button" className="btn primary viz-overlay-cta" onClick={onRetry}>
+                Повторить запрос данных
               </button>
             ) : null}
           </div>
@@ -57,7 +66,12 @@ export function MapVizOverlays({
         aria-busy={loading}
       >
         <div className="map-loading-spinner" aria-hidden="true" />
-        <span>Загрузка данных…</span>
+        <span>{loadingPhase}</span>
+        {onRetry ? (
+          <button type="button" className="map-loading-retry" onClick={onRetry}>
+            Повторить
+          </button>
+        ) : null}
       </div>
 
       {infoDock.showLegendTab || infoDock.showStatsTab ? (

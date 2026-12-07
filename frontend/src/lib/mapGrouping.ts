@@ -15,7 +15,7 @@ export const MAP_GROUP_BY_DEFAULT: MapGroupBy = 'city';
 
 export const MAP_GROUP_BY_LABELS: Record<MapGroupBy, string> = {
   ip: 'IP',
-  subnet: '/24',
+  subnet: 'Подсеть /24',
   city: 'Город',
   country: 'Страна',
   continent: 'Континент',

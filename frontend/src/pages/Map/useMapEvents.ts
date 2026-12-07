@@ -57,6 +57,7 @@ export function useMapEvents(
   const [lines, setLines] = useState<MapLine[]>([]);
   // True until first fetch settles — avoids empty-overlay flash before data arrives.
   const [loading, setLoading] = useState(true);
+  const [loadingPhase, setLoadingPhase] = useState('Загрузка данных…');
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [eventStats, setEventStats] = useState({
     rawPairs: 0,
@@ -118,6 +119,7 @@ export function useMapEvents(
     abortRef.current = controller;
 
     setLoading(true);
+    setLoadingPhase('Запрос к серверу…');
     try {
       const { country, q } = mapServerScope(search, focusedCountry);
       const data = await fetchMapEvents({
@@ -134,6 +136,7 @@ export function useMapEvents(
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      setLoadingPhase('Обновляем карту…');
       setPoints(data.points || {});
       setLines(data.lines || []);
       const stats = data.stats || {};
@@ -204,6 +207,7 @@ export function useMapEvents(
     points,
     lines,
     loading,
+    loadingPhase,
     fetchError,
     eventStats,
     queryCost,

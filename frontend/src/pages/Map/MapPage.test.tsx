@@ -50,6 +50,7 @@ vi.mock('./useMapEvents', () => ({
     points: {},
     lines: [],
     loading: false,
+    loadingPhase: 'Загрузка данных…',
     fetchError: null,
     eventStats: { rawPairs: 0, skippedNoGeo: 0 },
     queryCost: { tier: 'light', reasons: [], limitCap: 50000 },

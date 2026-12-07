@@ -59,7 +59,7 @@ test.describe('anomaly strip', () => {
     await expect(page.locator('.anomaly-exit-btn')).toContainText('Алерт на карте');
     await Promise.all([
       page.waitForURL((url) => !url.searchParams.has('alert'), { timeout: 10_000 }),
-      page.getByRole('link', { name: 'Live-карта' }).click(),
+      page.getByRole('link', { name: 'К прямому эфиру' }).click(),
     ]);
     await expect(page).not.toHaveURL(/alert=/);
     await expect(page.locator('.anomaly-exit-btn')).toBeHidden({ timeout: 10_000 });

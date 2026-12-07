@@ -10,6 +10,8 @@ type AuthPasswordFieldProps = {
   required?: boolean;
   name?: string;
   inputRef?: Ref<HTMLInputElement>;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
 };
 
 /** Password input with show/hide toggle and Caps Lock hint (auth forms). */
@@ -23,6 +25,8 @@ export function AuthPasswordField({
   required,
   name,
   inputRef,
+  ariaInvalid,
+  ariaDescribedBy,
 }: AuthPasswordFieldProps) {
   const [visible, setVisible] = useState(false);
   const [capsOn, setCapsOn] = useState(false);
@@ -37,8 +41,11 @@ export function AuthPasswordField({
           name={name}
           type={visible ? 'text' : 'password'}
           autoComplete={autoComplete}
+          spellCheck={false}
           required={required}
           value={value}
+          aria-invalid={ariaInvalid || undefined}
+          aria-describedby={ariaDescribedBy}
           onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
           onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => setCapsOn(e.getModifierState('CapsLock'))}
           onKeyUp={(e: KeyboardEvent<HTMLInputElement>) => setCapsOn(e.getModifierState('CapsLock'))}

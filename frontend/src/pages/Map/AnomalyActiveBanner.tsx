@@ -39,7 +39,7 @@ export function AnomalyActiveBanner({ alert, onReturnLive }: Props) {
           К алерту
         </Link>
         <Link to="/" className="btn sm primary" onClick={onReturnLive}>
-          Live-карта
+          К прямому эфиру
         </Link>
       </div>
     </div>

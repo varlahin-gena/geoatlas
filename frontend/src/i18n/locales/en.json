@@ -9,6 +9,17 @@
   },
   "login": {
     "title": "GeoAtlas — Sign in",
-    "heading": "GeoAtlas"
+    "heading": "GeoAtlas",
+    "sub": "Account on this server",
+    "host": "Server: {{host}}",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "enterHint": "Enter — sign in",
+    "help": "No access or forgot the password? Contact the administrator of this GeoAtlas server.",
+    "sessionExpired": "Your session expired. Sign in again to continue.",
+    "continueRequired": "Sign in to open the requested page.",
+    "checkingSession": "Checking session…"
   }
 }
