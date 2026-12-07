@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { fmtNumber } from '@/lib/format';
 
 export type InfoDockTab = 'legend' | 'stats';
@@ -91,6 +92,7 @@ export function MapInfoDock({
   monoArcs,
   repColorArcs,
   stats,
+  onClose,
 }: {
   tab: InfoDockTab;
   onTabChange: (tab: InfoDockTab) => void;
@@ -107,16 +109,31 @@ export function MapInfoDock({
     countries: number;
     cities: number;
   };
+  onClose?: () => void;
 }) {
   const tabs: { id: InfoDockTab; label: string }[] = [];
   if (showLegendTab) tabs.push({ id: 'legend', label: 'Легенда' });
   if (showStatsTab) tabs.push({ id: 'stats', label: 'Статистика' });
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   if (!tabs.length) return null;
 
   const activeTab = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
 
   return (
-    <aside className="map-info-dock" role="complementary" aria-label="Информация о карте">
+    <aside
+      id="map-info-dock"
+      className="map-info-dock"
+      role="complementary"
+      aria-label="Информация о карте"
+    >
       <header className="map-info-dock-head">
         <nav className="map-info-dock-tabs" role="tablist" aria-label="Вкладки инфо-панели">
           {tabs.map((t) => (
@@ -132,6 +149,16 @@ export function MapInfoDock({
             </button>
           ))}
         </nav>
+        {onClose ? (
+          <button
+            type="button"
+            className="map-info-dock-close"
+            aria-label="Скрыть панель"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        ) : null}
       </header>
       <div className="map-info-dock-body" role="tabpanel">
         {activeTab === 'legend' ? <MapLegend monoArcs={monoArcs} repColorArcs={repColorArcs} /> : null}

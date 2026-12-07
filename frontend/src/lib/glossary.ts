@@ -23,8 +23,6 @@ export const COPY = {
   peersEmpty:
     'Нет связей за период. На карту попадают только пары адресов с координатами; если дуга на карте есть, откройте «На карте» с тем же запросом.',
   peersLoading: 'Загрузка пиров…',
-  /** @deprecated Prefer i18n `login.sub` on LoginPage. */
-  loginLocal: 'Учётная запись на этом сервере',
 } as const;
 
 export function scopeLabel(scope: string): string {

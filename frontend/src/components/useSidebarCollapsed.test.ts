@@ -79,4 +79,16 @@ describe('useSidebarCollapsed', () => {
     expect(a.result.current.collapsed).toBe(!before);
     expect(b.result.current.collapsed).toBe(!before);
   });
+
+  it('collapse forces closed', () => {
+    const { result } = renderHook(() => useSidebarCollapsed());
+    act(() => {
+      result.current.expand();
+    });
+    expect(result.current.collapsed).toBe(false);
+    act(() => {
+      result.current.collapse();
+    });
+    expect(result.current.collapsed).toBe(true);
+  });
 });

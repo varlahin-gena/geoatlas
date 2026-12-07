@@ -11,6 +11,23 @@ export const PERIODS = [
   ['custom', 'Свой диапазон…'],
 ] as const;
 
+/** Primary period choices in the map topbar (rest under «Ещё»). */
+const PERIOD_PRESET_IDS = ['1h', '1d', '7d'] as const;
+
+const PERIOD_BY_ID = new Map<string, string>(PERIODS.map(([id, label]) => [id, label]));
+
+/** Topbar select: presets first, then «Ещё», then custom. */
+export function periodSelectSections(): {
+  presets: ReadonlyArray<readonly [string, string]>;
+  more: ReadonlyArray<readonly [string, string]>;
+  custom: readonly [string, string];
+} {
+  const presetSet = new Set<string>(PERIOD_PRESET_IDS);
+  const presets = PERIOD_PRESET_IDS.map((id) => [id, PERIOD_BY_ID.get(id) || id] as const);
+  const more = PERIODS.filter(([id]) => id !== 'custom' && !presetSet.has(id));
+  return { presets, more, custom: ['custom', PERIOD_BY_ID.get('custom') || 'Свой диапазон…'] };
+}
+
 /** Legacy minute presets → minimum map window is 1h. */
 export function normalizeMapPeriod(period: string): string {
   const p = (period || '').trim();

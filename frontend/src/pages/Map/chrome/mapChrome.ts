@@ -8,12 +8,14 @@ type ViewMode = 'map' | 'globe';
 
 export type MapChromeSidebarInput = {
   toggleSidebar: () => void;
+  closeSidebar?: () => void;
 };
 
 export function buildMapSidebarProps(input: MapChromeSidebarInput): MapSidebarProps {
   return {
     actions: {
       toggleSidebar: input.toggleSidebar,
+      closeSidebar: input.closeSidebar,
     },
   };
 }
@@ -80,10 +82,14 @@ export type MapChromeTopbarInput = {
   setInfoDockTab: (tab: 'legend' | 'stats') => void;
   focusedCountry: string | null;
   clearFocusedCountry: () => void;
+  navOpen?: boolean;
+  onToggleNav?: () => void;
 };
 
 export function buildMapTopbarProps(input: MapChromeTopbarInput): MapTopbarProps {
   return {
+    navOpen: input.navOpen,
+    onToggleNav: input.onToggleNav,
     search: {
       search: input.search,
       setSearch: input.setSearch,

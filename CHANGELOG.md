@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [2.8.21] — 2026-12-07
+
+Патч: Login polish + Map critique follow-ups (peek, dock, mobile, DSL).
+
+### Changed
+- **Login**: убраны лишние sub/host/continue/footer; спокойный auth craft.
+- **Карта**: anomaly peek на карте; сворачиваемая легенда; learning-статус; Esc/чипы фокуса; DSL-подсказка поиска; предупреждения тяжёлых запросов; soft loading; glass chrome; **≤640px** — overlay-nav, wrap topbar, bottom sheets.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.23.0**
+- Продуктовая версия: **2.8.21**
+
 ## [2.8.20] — 2026-12-07
 
 Патч: Login/Map UX (Impeccable critique) + PRODUCT/DESIGN context.
@@ -458,6 +471,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.21]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.21
 [2.8.20]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.20
 [2.8.19]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.19
 [2.8.18]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.18

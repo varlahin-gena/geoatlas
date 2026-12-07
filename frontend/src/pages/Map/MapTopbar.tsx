@@ -11,11 +11,14 @@ import {
   MapFiltersPanel,
 } from './MapFiltersPanel';
 import { MapLayersPanel } from './MapLayersPanel';
-import { PERIODS } from './mapPeriods';
+import { periodSelectSections } from './mapPeriods';
 import type { MapRefreshSec } from './mapRefreshInterval';
 import type { RepFilterSide } from './mapTypes';
 
 export type MapTopbarProps = {
+  /** Narrow map: hamburger opens overlay nav. */
+  navOpen?: boolean;
+  onToggleNav?: () => void;
   search: {
     search: string;
     setSearch: (v: string) => void;
@@ -110,6 +113,8 @@ export type MapTopbarProps = {
 type ChromePanel = 'filters' | 'view' | 'data' | null;
 
 export function MapTopbar({
+  navOpen = false,
+  onToggleNav,
   search: searchCtl,
   grouping,
   reputation,
@@ -144,6 +149,7 @@ export function MapTopbar({
     repTree,
   } = reputation;
   const { period, setPeriod, periodFrom, setPeriodFrom, periodTo, setPeriodTo, fetchData } = periodCtl;
+  const periodSections = periodSelectSections();
 
   const [panel, setPanel] = useState<ChromePanel>(null);
   const filtersWrapRef = useRef<HTMLDivElement>(null);
@@ -231,9 +237,48 @@ export function MapTopbar({
     setPanel(null);
   }
 
+  const sheetOpen = Boolean(panel) || builderOpen;
+
   return (
     <div className="map-chrome">
+      {sheetOpen ? (
+        <button
+          type="button"
+          className="map-sheet-backdrop"
+          aria-label="Закрыть панель"
+          onClick={() => {
+            setPanel(null);
+            setBuilderOpen(false);
+          }}
+        />
+      ) : null}
       <header className="topbar">
+        {onToggleNav ? (
+          <button
+            type="button"
+            className={`map-nav-toggle${navOpen ? ' is-open' : ''}`}
+            aria-label={navOpen ? 'Закрыть меню' : 'Открыть меню'}
+            aria-expanded={navOpen}
+            aria-controls="map-nav-drawer"
+            onClick={() => {
+              setPanel(null);
+              setBuilderOpen(false);
+              onToggleNav();
+            }}
+          >
+            <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              {navOpen ? (
+                <path d="M6 6l12 12M18 6L6 18" />
+              ) : (
+                <>
+                  <path d="M4 7h16" />
+                  <path d="M4 12h16" />
+                  <path d="M4 17h16" />
+                </>
+              )}
+            </svg>
+          </button>
+        ) : null}
         <div className="search-box">
           <svg className="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8" />
@@ -242,6 +287,7 @@ export function MapTopbar({
           <input
             type="text"
             aria-label="Поиск по карте"
+            aria-describedby={builderOpen ? undefined : 'mapSearchHint'}
             placeholder="IP, страна, действие…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -260,7 +306,14 @@ export function MapTopbar({
               <path d="M6 12h12" />
               <path d="M10 19h4" />
             </svg>
+            <span className="search-builder-toggle-label">Конструктор</span>
           </button>
+          {!builderOpen ? (
+            <p className="search-dsl-hint" id="mapSearchHint">
+              Примеры: <code>src:203.0.113.5</code> · <code>action:blocked</code> · «Конструктор» ·{' '}
+              <kbd>/</kbd> фокус
+            </p>
+          ) : null}
           <SearchBuilder
             open={builderOpen}
             onOpenChange={setBuilderOpen}
@@ -281,11 +334,19 @@ export function MapTopbar({
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
           >
-            {PERIODS.map(([v, label]) => (
+            {periodSections.presets.map(([v, label]) => (
               <option key={v} value={v}>
                 {label}
               </option>
             ))}
+            <optgroup label="Ещё">
+              {periodSections.more.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </optgroup>
+            <option value={periodSections.custom[0]}>{periodSections.custom[1]}</option>
           </select>
           <div className={`period-custom${period === 'custom' ? ' visible' : ''}`}>
             <label htmlFor="periodFrom">От</label>
@@ -317,7 +378,9 @@ export function MapTopbar({
             onClick={() => openPanel('filters')}
           >
             Фильтры
-            {filtersActive > 0 ? <span className="map-chrome-badge">{filtersActive}</span> : null}
+            {filtersActive > 0 && filterChips.length === 0 ? (
+              <span className="map-chrome-badge">{filtersActive}</span>
+            ) : null}
           </button>
           <MapFiltersPanel
             open={panel === 'filters'}
@@ -335,7 +398,6 @@ export function MapTopbar({
               setRepColorArcs,
               repTree,
             }}
-            onReset={resetFilters}
             learningNote={learningNote}
           />
         </div>

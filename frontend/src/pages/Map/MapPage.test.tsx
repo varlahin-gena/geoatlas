@@ -119,7 +119,17 @@ vi.mock('./useGeoWizard', () => ({
 }));
 
 vi.mock('./useMapAnomalies', () => ({
-  useMapAnomalies: () => ({ summary: null }),
+  useMapAnomalies: () => ({
+    summary: null,
+    items: [],
+    open: false,
+    setOpen: () => {},
+    loading: false,
+    active: null,
+    setActive: () => {},
+    ack: async () => {},
+  }),
+  anomalyMapToView: () => ({}),
 }));
 
 vi.mock('./useMapDetail', () => ({

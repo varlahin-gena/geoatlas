@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAbortError } from '@/api/client';
+import { mapFetchErrorMessage } from './geoWizard';
 import { fetchMapEvents } from '@/api/events';
 import type { ToastKind } from '@/components/Toast';
 import { usePolling } from '@/lib/usePolling';
@@ -158,7 +159,7 @@ export function useMapEvents(
       setFetchError(null);
     } catch (e) {
       if (isAbortError(e) || controller.signal.aborted) return;
-      const msg = e instanceof Error ? e.message : 'Ошибка загрузки';
+      const msg = mapFetchErrorMessage(e);
       setFetchError(msg);
       toast(msg, 'error');
       if (dataSource === 'backup') {

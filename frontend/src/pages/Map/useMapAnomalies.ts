@@ -69,6 +69,7 @@ export function useMapAnomalies() {
   const [summary, setSummary] = useState<AnomalySummary | null>(null);
   const [items, setItems] = useState<AnomalyEvent[]>([]);
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [active, setActive] = useState<AnomalyEvent | null>(null);
 
   usePolling(
@@ -87,6 +88,7 @@ export function useMapAnomalies() {
   useEffect(() => {
     if (!open) return;
     const ac = new AbortController();
+    setLoading(true);
     void fetchAnomalies({ limit: 50 }, { signal: ac.signal })
       .then((list) => {
         setItems(list.items || []);
@@ -94,6 +96,9 @@ export function useMapAnomalies() {
       })
       .catch((e) => {
         if (!isAbortError(e)) setItems([]);
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setLoading(false);
       });
     return () => ac.abort();
   }, [open]);
@@ -112,5 +117,5 @@ export function useMapAnomalies() {
     if (active?.fingerprint === fp) setActive(null);
   }
 
-  return { summary, items, open, setOpen, active, setActive, ack };
+  return { summary, items, open, setOpen, loading, active, setActive, ack };
 }

@@ -115,67 +115,13 @@ export function MapLayersPanel({
             </div>
 
             <div className="map-chrome-panel-section">
-              <div className="map-chrome-panel-label">Действия</div>
-              <div className="map-layers-actions">
-                <button type="button" className="map-chrome-action-btn" onClick={tools.resetView}>
-                  Сбросить вид
-                </button>
-                <button type="button" className="map-chrome-action-btn" onClick={() => void tools.exportPng()}>
-                  Экспорт PNG
-                </button>
-              </div>
-            </div>
-
-            <div className="map-chrome-panel-section">
-              <div className="map-chrome-panel-label">Порог событий на связь</div>
-              <input
-                type="range"
-                className="side-range"
-                min={1}
-                max={50}
-                value={minCount}
-                onChange={(e) => setMinCount(Number(e.target.value))}
-              />
-              <div className="side-range-label">
-                <span>
-                  от <b>{minCount}</b> соб.
-                </span>
-                <span
-                  style={{
-                    color: arcCountInfo.total > arcCountInfo.shown ? 'var(--orange)' : 'var(--text-muted)',
-                  }}
-                >
-                  {arcCountInfo.total > arcCountInfo.shown
-                    ? `${fmtNumber(arcCountInfo.shown)} из ${fmtNumber(arcCountInfo.total)}`
-                    : `${fmtNumber(arcCountInfo.shown)} связей`}
-                </span>
-              </div>
-            </div>
-
-            <div className="map-chrome-panel-section">
-              <div className="map-chrome-panel-label">Лимит дуг</div>
-              <input
-                type="range"
-                className="side-range"
-                min={100}
-                max={20000}
-                step={100}
-                value={maxArcs}
-                onChange={(e) => setMaxArcs(Number(e.target.value))}
-              />
-              <div className="side-range-label">
-                <span>
-                  до <b>{fmtNumber(maxArcs)}</b> дуг
-                </span>
-              </div>
-            </div>
-
-            <div className="map-chrome-panel-section">
               <div className="map-chrome-panel-label">Оверлеи</div>
-              <p className="map-chrome-hint">Легенда всегда в панели справа от карты.</p>
+              <p className="map-chrome-hint">
+                Легенда справа скрыта по умолчанию — кнопка «Легенда» на карте.
+              </p>
               <label className="side-toggle">
                 <input type="checkbox" checked={showStats} onChange={(e) => setShowStats(e.target.checked)} />
-                <span>Статистика (инфо-панель)</span>
+                <span>Вкладка «Статистика» в легенде</span>
               </label>
               <label
                 className="side-toggle"
@@ -201,21 +147,80 @@ export function MapLayersPanel({
                 <input type="checkbox" checked={monoArcs} onChange={(e) => setMonoArcs(e.target.checked)} />
                 <span>Один цвет линий</span>
               </label>
+              {viewMode === 'globe' ? (
+                <label className="side-toggle">
+                  <input
+                    type="checkbox"
+                    checked={autoRotate}
+                    onChange={(e) => setAutoRotate(e.target.checked)}
+                  />
+                  <span>Авто-вращение глобуса</span>
+                </label>
+              ) : null}
             </div>
 
-            <div
-              className="map-chrome-panel-section"
-              style={{ display: viewMode === 'globe' ? undefined : 'none' }}
-            >
-              <label className="side-toggle">
+            <details className="map-chrome-panel-section map-chrome-more">
+              <summary className="map-chrome-more-summary">Ещё: пороги и действия</summary>
+              <div className="map-chrome-more-body">
+                <div className="map-chrome-panel-label">Порог событий на связь</div>
                 <input
-                  type="checkbox"
-                  checked={autoRotate}
-                  onChange={(e) => setAutoRotate(e.target.checked)}
+                  type="range"
+                  className="side-range"
+                  min={1}
+                  max={50}
+                  value={minCount}
+                  onChange={(e) => setMinCount(Number(e.target.value))}
                 />
-                <span>Авто-вращение глобуса</span>
-              </label>
-            </div>
+                <div className="side-range-label">
+                  <span>
+                    от <b>{minCount}</b> соб.
+                  </span>
+                  <span
+                    style={{
+                      color: arcCountInfo.total > arcCountInfo.shown ? 'var(--orange)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {arcCountInfo.total > arcCountInfo.shown
+                      ? `${fmtNumber(arcCountInfo.shown)} из ${fmtNumber(arcCountInfo.total)}`
+                      : `${fmtNumber(arcCountInfo.shown)} связей`}
+                  </span>
+                </div>
+
+                <div className="map-chrome-panel-label" style={{ marginTop: 12 }}>
+                  Лимит дуг
+                </div>
+                <input
+                  type="range"
+                  className="side-range"
+                  min={100}
+                  max={20000}
+                  step={100}
+                  value={maxArcs}
+                  onChange={(e) => setMaxArcs(Number(e.target.value))}
+                />
+                <div className="side-range-label">
+                  <span>
+                    до <b>{fmtNumber(maxArcs)}</b> дуг
+                  </span>
+                </div>
+
+                <div className="map-chrome-panel-label" style={{ marginTop: 12 }}>
+                  Действия
+                </div>
+                <div className="map-layers-actions">
+                  <button type="button" className="map-chrome-action-btn" onClick={tools.resetView}>
+                    Сбросить вид
+                  </button>
+                  <button
+                    type="button"
+                    className="map-chrome-action-btn"
+                    onClick={() => void tools.exportPng()}
+                  >
+                    Экспорт PNG
+                  </button>
+                </div>
+              </div>
+            </details>
           </>
         ) : (
           <>
@@ -234,7 +239,54 @@ export function MapLayersPanel({
             </div>
 
             <div className="map-chrome-panel-section">
-              <div className="map-chrome-panel-label">Источник</div>
+              <div className="map-chrome-panel-label">Источник данных</div>
+              <p
+                className={`map-data-source-status${dataSource === 'backup' ? ' is-backup' : ' is-live'}`}
+                role="status"
+              >
+                {dataSource === 'live' ? 'Сейчас: прямой эфир' : 'Сейчас: резервная копия'}
+              </p>
+              <div
+                className="mode-switch mode-switch-data mode-switch-source"
+                title={
+                  backupAttached
+                    ? `Резервная копия: ${backupAttached}`
+                    : 'Сначала подключите резервную копию в Мониторинге системы'
+                }
+              >
+                <button
+                  type="button"
+                  className={dataSource === 'live' ? 'active' : ''}
+                  title="Прямой эфир"
+                  aria-pressed={dataSource === 'live'}
+                  onClick={() => selectDataSource('live')}
+                >
+                  Прямой эфир
+                </button>
+                <button
+                  type="button"
+                  className={dataSource === 'backup' ? 'active' : ''}
+                  disabled={!backupAttached && dataSource !== 'backup'}
+                  title="Резервная копия"
+                  aria-pressed={dataSource === 'backup'}
+                  onClick={() => selectDataSource('backup')}
+                >
+                  Резервная копия
+                </button>
+              </div>
+              {backupAttached ? (
+                <p className="hint" style={{ marginTop: 6, fontSize: 12 }}>
+                  Подключена <code>{backupAttached}</code>
+                </p>
+              ) : (
+                <p className="hint" style={{ marginTop: 6, fontSize: 12 }}>
+                  Нет подключённой резервной копии
+                </p>
+              )}
+            </div>
+
+            <div className="map-chrome-panel-section">
+              <div className="map-chrome-panel-label">Обновление</div>
               <label className="side-toggle">
                 <input
                   type="checkbox"
@@ -246,7 +298,7 @@ export function MapLayersPanel({
               </label>
               <label className="side-field" style={{ marginTop: 8 }}>
                 <span className="map-chrome-panel-label" style={{ marginBottom: 0 }}>
-                  Интервал обновления
+                  Интервал
                 </span>
                 <select
                   className="map-chrome-select"
@@ -263,41 +315,6 @@ export function MapLayersPanel({
                   ))}
                 </select>
               </label>
-              <div
-                className="mode-switch mode-switch-data"
-                title={
-                  backupAttached
-                    ? `Резервная копия: ${backupAttached}`
-                    : 'Сначала подключите резервную копию в Мониторинге системы'
-                }
-              >
-                <button
-                  type="button"
-                  className={dataSource === 'live' ? 'active' : ''}
-                  title="Прямой эфир"
-                  onClick={() => selectDataSource('live')}
-                >
-                  Прямой эфир
-                </button>
-                <button
-                  type="button"
-                  className={dataSource === 'backup' ? 'active' : ''}
-                  disabled={!backupAttached && dataSource !== 'backup'}
-                  title="Резервная копия"
-                  onClick={() => selectDataSource('backup')}
-                >
-                  Резервная копия
-                </button>
-              </div>
-              {backupAttached ? (
-                <p className="hint" style={{ marginTop: 6, fontSize: 12 }}>
-                  Подключена <code>{backupAttached}</code>
-                </p>
-              ) : (
-                <p className="hint" style={{ marginTop: 6, fontSize: 12 }}>
-                  Нет подключённой резервной копии
-                </p>
-              )}
             </div>
           </>
         )}

@@ -8,6 +8,7 @@ type AuthPasswordFieldProps = {
   onBlur?: (e: FocusEvent<HTMLInputElement>) => void;
   autoComplete?: string;
   required?: boolean;
+  disabled?: boolean;
   name?: string;
   inputRef?: Ref<HTMLInputElement>;
   ariaInvalid?: boolean;
@@ -23,6 +24,7 @@ export function AuthPasswordField({
   onBlur,
   autoComplete = 'current-password',
   required,
+  disabled,
   name,
   inputRef,
   ariaInvalid,
@@ -43,6 +45,7 @@ export function AuthPasswordField({
           autoComplete={autoComplete}
           spellCheck={false}
           required={required}
+          disabled={disabled}
           value={value}
           aria-invalid={ariaInvalid || undefined}
           aria-describedby={ariaDescribedBy}
@@ -59,6 +62,7 @@ export function AuthPasswordField({
           className="auth-password-toggle"
           aria-pressed={visible}
           aria-label={visible ? 'Скрыть пароль' : 'Показать пароль'}
+          disabled={disabled}
           onClick={() => setVisible((v) => !v)}
         >
           {visible ? <EyeSlashIcon /> : <EyeIcon />}
