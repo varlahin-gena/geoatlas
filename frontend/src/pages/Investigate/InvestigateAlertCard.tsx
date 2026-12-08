@@ -54,7 +54,14 @@ function operatorError(e: unknown, fallback: string): string {
   if (/404|not found/i.test(msg)) {
     return 'Алерт не найден';
   }
-  if (/^[\x00-\x7F]+$/.test(msg) && /error|exception|timeout|internal/i.test(msg)) {
+  let ascii = true;
+  for (let i = 0; i < msg.length; i++) {
+    if (msg.charCodeAt(i) > 127) {
+      ascii = false;
+      break;
+    }
+  }
+  if (ascii && /error|exception|timeout|internal/i.test(msg)) {
     return fallback;
   }
   return msg;

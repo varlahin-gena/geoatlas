@@ -3,7 +3,6 @@ import { isAbortError } from '@/api/client';
 import { ackAnomaly, fetchAnomalies, fetchAnomalySummary, type AnomalyEvent, type AnomalySummary } from '@/api/anomalies';
 import { normalizeMapGroupBy } from '@/lib/mapGrouping';
 import { usePolling } from '@/lib/usePolling';
-import type { AnomalyMapLink } from '@/api/anomalies';
 import type { MapActionFilter, MapViewState } from './mapQuery';
 
 

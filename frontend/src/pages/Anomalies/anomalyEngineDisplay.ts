@@ -1,5 +1,12 @@
 import type { AnomalyThresholds } from '@/api/anomalies';
 
+function isAsciiMessage(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 127) return false;
+  }
+  return true;
+}
+
 export function installProfileRu(profile: string | undefined | null): string {
   const p = (profile || 'medium').trim().toLowerCase();
   if (p === 'low' || p === 'низкая') return 'низкая';
@@ -20,7 +27,7 @@ export function anomalyOperatorError(e: unknown, fallback: string): string {
   if (/403|forbidden/i.test(msg)) {
     return 'Недостаточно прав';
   }
-  if (/^[\x00-\x7F]+$/.test(msg) && /error|exception|timeout|internal/i.test(msg)) {
+  if (isAsciiMessage(msg) && /error|exception|timeout|internal/i.test(msg)) {
     return fallback;
   }
   return msg;
@@ -35,7 +42,7 @@ export function anomalySkipRu(raw: string): string {
   if (/disabled|not.?enabled/.test(low)) return 'Поиск аномалий выключен';
   if (/cooldown|too.?soon|interval/.test(low)) return 'Слишком рано после прошлого прохода';
   if (/no.?data|empty/.test(low)) return 'Нет данных за окно проверки';
-  if (/^[\x00-\x7F]+$/.test(s) && /error|exception|fail/i.test(s)) {
+  if (isAsciiMessage(s) && /error|exception|fail/i.test(s)) {
     return 'Пропуск на сервере — смотрите журнал сервиса';
   }
   return s;
@@ -46,7 +53,7 @@ export function anomalyErrorRu(raw: string): string {
   if (!s) return '';
   if (/failed to fetch|timeout|econnrefused/i.test(s)) return 'Нет связи с хранилищем или сервисом';
   if (/clickhouse|query/i.test(s)) return 'Ошибка запроса к хранилищу';
-  if (/^[\x00-\x7F]+$/.test(s) && /error|exception|panic/i.test(s)) {
+  if (isAsciiMessage(s) && /error|exception|panic/i.test(s)) {
     return 'Сбой прохода — повторите позже или смотрите журнал сервиса';
   }
   return s;
