@@ -1,5 +1,6 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthContext';
 import {
   fetchSecuritySummary,
   putLoginPolicy,
@@ -13,6 +14,7 @@ import { ContentSkeleton, EmptyState } from '@/components/Skeleton';
 import { useToast } from '@/components/Toast';
 import { auditActionLabel, formatAuditRow } from '@/lib/auditFormat';
 import { fmtDate, fmtNumber } from '@/lib/format';
+import { linkErrorMessage } from './systemFormat';
 
 const ROLE_LABELS: Record<string, string> = {
   administrator: 'администратор',
@@ -47,6 +49,14 @@ function resultClass(result?: string): string {
   return '';
 }
 
+function policyInMinutes(p: LoginPolicy): LoginPolicy {
+  return {
+    ...p,
+    window_sec: Math.max(60, Math.round((p.window_sec || 60) / 60) * 60),
+    lockout_sec: Math.max(60, Math.round((p.lockout_sec || 60) / 60) * 60),
+  };
+}
+
 function resultLabel(result?: string): string {
   const r = (result || '').toLowerCase();
   if (r === 'succeeded' || r === 'success' || r === 'ok') return 'Успех';
@@ -57,8 +67,12 @@ function resultLabel(result?: string): string {
 
 export function SystemSecurityTab() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [data, setData] = useState<SystemSecuritySummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actorFilter, setActorFilter] = useState('');
+  const [resultFilter, setResultFilter] = useState<'all' | 'ok' | 'bad'>('all');
   const [policy, setPolicy] = useState<LoginPolicy>({ max_fails: 10, window_sec: 60, lockout_sec: 300 });
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -68,9 +82,12 @@ export function SystemSecurityTab() {
     try {
       const res = await fetchSecuritySummary({ cache: 'no-store' });
       setData(res);
-      if (res.login_policy) setPolicy(res.login_policy);
+      if (res.login_policy) setPolicy(policyInMinutes(res.login_policy));
+      setLoadError(null);
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось загрузить раздел', 'error');
+      const msg = linkErrorMessage(e, 'Не удалось загрузить раздел');
+      setLoadError(msg);
+      toast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -84,12 +101,12 @@ export function SystemSecurityTab() {
     e.preventDefault();
     setSavingPolicy(true);
     try {
-      const next = await putLoginPolicy(policy);
-      setPolicy(next);
+      const next = await putLoginPolicy(policyInMinutes(policy));
+      setPolicy(policyInMinutes(next));
       toast('Настройки сохранены', 'success');
       void load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось сохранить настройки', 'error');
+      toast(linkErrorMessage(err, 'Не удалось сохранить настройки'), 'error');
     } finally {
       setSavingPolicy(false);
     }
@@ -104,7 +121,7 @@ export function SystemSecurityTab() {
       toast('Вход завершён', 'success');
       void load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось завершить вход', 'error');
+      toast(linkErrorMessage(err, 'Не удалось завершить вход'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -118,7 +135,7 @@ export function SystemSecurityTab() {
       toast('Все входы завершены', 'success');
       void load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось завершить входы', 'error');
+      toast(linkErrorMessage(err, 'Не удалось завершить входы'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -127,15 +144,40 @@ export function SystemSecurityTab() {
   // API отдаёт недавние неудачи входа; в этом блоке — только активный lockout.
   const locked = (data?.failed_logins || []).filter((f) => f.locked);
   const sessions = data?.sessions || [];
-  const recent = data?.auth_recent || [];
+  const recent = data?.auth_recent;
+  const recentFiltered = useMemo(() => {
+    const q = actorFilter.trim().toLowerCase();
+    return (recent || []).filter((item) => {
+      if (q && !(item.actor || '').toLowerCase().includes(q)) return false;
+      const tone = resultClass(item.result);
+      if (resultFilter === 'ok' && tone !== 'result-ok') return false;
+      if (resultFilter === 'bad' && tone !== 'result-bad') return false;
+      return true;
+    });
+  }, [actorFilter, recent, resultFilter]);
   const threat24 = data?.threat_counts?.last_24h;
   const threat7 = data?.threat_counts?.last_7d;
   const posture = data?.posture;
 
   if (loading && !data) {
     return (
-      <div className="tab-panel active" role="tabpanel">
+      <div className="tab-panel active security-tab">
         <ContentSkeleton label="Загрузка…" />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="tab-panel active security-tab">
+        <EmptyState
+          title={loadError || 'Не удалось загрузить раздел'}
+          action={
+            <button type="button" className="btn" onClick={() => void load()}>
+              Повторить
+            </button>
+          }
+        />
       </div>
     );
   }
@@ -151,7 +193,13 @@ export function SystemSecurityTab() {
     : 'не установлен';
 
   return (
-    <div className="tab-panel active security-tab" role="tabpanel">
+    <div className="tab-panel active security-tab">
+      <section className={`card https-posture${posture?.tls?.configured ? '' : ' https-posture--warn'}`}>
+        <h3 className="card-title">Шифрование HTTPS</h3>
+        <p className="hint">{tlsValue}</p>
+        <Link to="/tls">Открыть сертификаты</Link>
+      </section>
+
       <section className="card">
         <h3 className={`card-title${locked.length ? ' is-alert' : ''}`}>
           Кто сейчас заблокирован
@@ -212,25 +260,32 @@ export function SystemSecurityTab() {
             />
           </div>
           <div className="field">
-            <label htmlFor="lockWindow">Окно подсчёта, сек</label>
+            <label htmlFor="lockWindow">Окно подсчёта, мин</label>
             <input
               id="lockWindow"
               type="number"
-              min={30}
-              max={86400}
-              value={policy.window_sec}
-              onChange={(e) => setPolicy((p) => ({ ...p, window_sec: Number(e.target.value) || 0 }))}
+              min={1}
+              max={1440}
+              value={Math.max(1, Math.round(policy.window_sec / 60))}
+              onChange={(e) =>
+                setPolicy((p) => ({ ...p, window_sec: Math.min(1440, Math.max(1, Number(e.target.value) || 1)) * 60 }))
+              }
             />
           </div>
           <div className="field">
-            <label htmlFor="lockDuration">Длительность блокировки, сек</label>
+            <label htmlFor="lockDuration">Длительность блокировки, мин</label>
             <input
               id="lockDuration"
               type="number"
-              min={30}
-              max={86400}
-              value={policy.lockout_sec}
-              onChange={(e) => setPolicy((p) => ({ ...p, lockout_sec: Number(e.target.value) || 0 }))}
+              min={1}
+              max={1440}
+              value={Math.max(1, Math.round(policy.lockout_sec / 60))}
+              onChange={(e) =>
+                setPolicy((p) => ({
+                  ...p,
+                  lockout_sec: Math.min(1440, Math.max(1, Number(e.target.value) || 1)) * 60,
+                }))
+              }
             />
           </div>
           <button type="submit" className="btn primary" disabled={savingPolicy}>
@@ -275,7 +330,12 @@ export function SystemSecurityTab() {
                   <tr key={s.id}>
                     <td>
                       <div className="cell-stack">
-                        <span className="cell-primary">{s.username}</span>
+                        <span className="cell-primary">
+                          {s.username}
+                          {user?.username && s.username === user.username ? (
+                            <span className="you-badge">это вы</span>
+                          ) : null}
+                        </span>
                         <span className="cell-secondary">{roleLabel(s.role)}</span>
                       </div>
                     </td>
@@ -297,7 +357,7 @@ export function SystemSecurityTab() {
                         </button>
                         <button
                           type="button"
-                          className="btn"
+                          className="btn danger"
                           disabled={busyId === `user:${s.username}`}
                           onClick={() => void onRevokeUser(s.username)}
                         >
@@ -315,12 +375,34 @@ export function SystemSecurityTab() {
 
       <section className="card">
         <h3 className="card-title">Последние входы</h3>
-        {!recent.length ? (
+        <div className="history-filters">
+          <input
+            className="input"
+            type="search"
+            placeholder="Учётная запись"
+            aria-label="Фильтр по учётной записи"
+            value={actorFilter}
+            onChange={(e) => setActorFilter(e.target.value)}
+          />
+          <select
+            className="input"
+            aria-label="Фильтр по итогу"
+            value={resultFilter}
+            onChange={(e) => setResultFilter(e.target.value as 'all' | 'ok' | 'bad')}
+          >
+            <option value="all">Все итоги</option>
+            <option value="ok">Успех</option>
+            <option value="bad">Ошибка</option>
+          </select>
+        </div>
+        {!recent?.length ? (
           <EmptyState
             compact
             title="Пока пусто"
             description="Здесь будут удачные и неудачные попытки входа."
           />
+        ) : !recentFiltered.length ? (
+          <p className="hint">Нет записей по этому фильтру.</p>
         ) : (
           <div className="table-wrap">
             <table className="auth-fails-table">
@@ -335,7 +417,7 @@ export function SystemSecurityTab() {
                 </tr>
               </thead>
               <tbody>
-                {recent.map((item, idx) => (
+                {recentFiltered.map((item, idx) => (
                   <tr key={`${item.timestamp || 't'}-${item.action || 'a'}-${idx}`}>
                     <td>{fmtDate(item.timestamp)}</td>
                     <td>{item.actor || 'н/д'}</td>
@@ -346,7 +428,9 @@ export function SystemSecurityTab() {
                       </span>
                     </td>
                     <td className="mono">{item.ip || 'н/д'}</td>
-                    <td className="details">{formatAuditRow(item)}</td>
+                    <td className="details" title={formatAuditRow(item)}>
+                      {formatAuditRow(item)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -387,12 +471,6 @@ export function SystemSecurityTab() {
               ) : null}
             </span>
           </div>
-          <div className="kv-row">
-            <span className="k">
-              <Link to="/tls">Шифрование HTTPS</Link>
-            </span>
-            <span className="v">{tlsValue}</span>
-          </div>
         </div>
       </section>
 
@@ -414,32 +492,17 @@ export function SystemSecurityTab() {
             </thead>
             <tbody>
               <tr>
-                <td>
-                  <div className="cell-stack">
-                    <span className="cell-primary">Поддельный запрос</span>
-                    <span className="cell-secondary">CSRF</span>
-                  </div>
-                </td>
+                <td>Поддельный запрос</td>
                 <td className="num">{fmtNumber(threat24?.csrf_reject)}</td>
                 <td className="num">{fmtNumber(threat7?.csrf_reject)}</td>
               </tr>
               <tr>
-                <td>
-                  <div className="cell-stack">
-                    <span className="cell-primary">Доступ через прокси</span>
-                    <span className="cell-secondary">proxy-gate</span>
-                  </div>
-                </td>
+                <td>Доступ через прокси</td>
                 <td className="num">{fmtNumber(threat24?.proxy_gate)}</td>
                 <td className="num">{fmtNumber(threat7?.proxy_gate)}</td>
               </tr>
               <tr>
-                <td>
-                  <div className="cell-stack">
-                    <span className="cell-primary">Слишком частые запросы</span>
-                    <span className="cell-secondary">лимит API</span>
-                  </div>
-                </td>
+                <td>Слишком частые запросы</td>
                 <td className="num">{fmtNumber(threat24?.api_rate_limit)}</td>
                 <td className="num">{fmtNumber(threat7?.api_rate_limit)}</td>
               </tr>

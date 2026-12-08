@@ -1,15 +1,16 @@
 import type { CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import {
   capacityHint,
   capacityTone,
   containerLabel,
+  containerRunState,
   edgesAggMessageLabel,
   edgesMapSourceLabel,
   fmtBytes,
   fmtLag,
   healthStateLabel,
-  num,
 } from './systemFormat';
 import { CONTAINERS, type EdgesAgg, type SystemStats } from './systemTypes';
 
@@ -25,7 +26,6 @@ export function SystemOverviewTab({
   edges,
   edgesBadge,
   edgesHint,
-  updatedAt,
 }: {
   showInstallProfile: boolean;
   stats: SystemStats | null;
@@ -38,7 +38,6 @@ export function SystemOverviewTab({
   edges?: EdgesAgg;
   edgesBadge: string;
   edgesHint: string;
-  updatedAt: Date | null;
 }) {
   const backendMeta = [
     `потоки: ${fmtNumber(stats?.backend_info?.num_goroutine)}`,
@@ -55,8 +54,10 @@ export function SystemOverviewTab({
     .filter(Boolean)
     .join('; ');
 
+  const showBackfill = !(edges?.state === 'ready' && !edges?.days_total);
+
   return (
-    <div className="tab-panel active" role="tabpanel">
+    <div className="overview-summary">
       {showInstallProfile ? (
         <section className="card card-compact">
           <h3 className="card-title">
@@ -93,7 +94,7 @@ export function SystemOverviewTab({
 
       <section className="overview-dense">
         <div className="overview-block">
-          <h3 className="card-title">Состояние сервисов</h3>
+          <h3 className="card-title">Процессы</h3>
           <div className="health-grid">
             {([
               {
@@ -108,20 +109,23 @@ export function SystemOverviewTab({
               },
             ] as const).map((item) => {
               const h = item.health || {};
-              let stateText = healthStateLabel(
-                h.state_text != null ? String(h.state_text) : 'unknown',
-              );
-              let css: 'ok' | 'warn' | 'bad' = 'warn';
-              if (h.up != null) {
-                const up = Number(h.up);
+              let stateText = 'неизвестно';
+              let css: 'ok' | 'warn' | 'bad' | '' = '';
+              const probe = h.up ?? h.ok;
+              if (!stats) {
+                stateText = 'загрузка…';
+              } else if (probe != null) {
+                const up = Number(probe);
                 stateText = healthStateLabel(up >= 1 ? 'up' : 'down');
                 css = up >= 1 ? 'ok' : 'bad';
               } else if (h.state != null) {
                 const st = Number(h.state);
                 if (st > 0) css = 'ok';
                 else if (st < 0) css = 'bad';
-                else css = 'warn';
-                if (h.state_text == null) stateText = healthStateLabel(String(h.state));
+                stateText =
+                  h.state_text != null ? healthStateLabel(String(h.state_text)) : healthStateLabel(String(h.state));
+              } else if (h.state_text != null) {
+                stateText = healthStateLabel(String(h.state_text));
               }
               return (
                 <div key={item.name} className={`health-item ${css}`}>
@@ -129,7 +133,7 @@ export function SystemOverviewTab({
                     <span className="health-name">{item.name}</span>
                     <span className="health-state">{stateText}</span>
                   </div>
-                  <div className="health-meta">{item.meta}</div>
+                  <div className="health-meta">{stats ? item.meta : 'загрузка…'}</div>
                 </div>
               );
             })}
@@ -141,13 +145,19 @@ export function SystemOverviewTab({
           <div className="container-strip">
             {CONTAINERS.map((name) => {
               const c = stats?.containers?.[name];
-              const up = num(c?.mem_bytes) > 0;
+              const run = stats ? containerRunState(c) : 'unknown';
+              const tone = run === 'up' ? 'up' : run === 'down' ? 'down' : 'unknown';
               return (
-                <div key={name} className={`container-chip${up ? ' up' : ' down'}`}>
+                <div key={name} className={`container-chip ${tone}`}>
                   <span className="name">{containerLabel(name)}</span>
                   <span className="metrics">
-                    CPU {c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память{' '}
-                    {c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'}
+                    {!stats
+                      ? 'загрузка…'
+                      : run === 'unknown'
+                        ? 'контейнер не измерен'
+                        : `процессор ${c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память ${
+                            c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'
+                          }`}
                   </span>
                 </div>
               );
@@ -158,30 +168,32 @@ export function SystemOverviewTab({
 
       <section className="overview-block edges-card">
         <h3 className="card-title">
-          Сводки для карты{' '}
-          <span className="profile-badge">
-            {edgesBadge}
-          </span>
+          Доверие к карте <span className="profile-badge">{edgesBadge}</span>
+          <Link className="map-link" to="/">
+            Открыть карту
+          </Link>
         </h3>
         <div className="kv-grid cols-3">
           <div className="kv-row">
             <span className="k">Логи / сводки</span>
             <span className="v">
-              {fmtNumber(edges?.raw_rows)} / {fmtNumber(edges?.agg_rows)}
+              {stats ? `${fmtNumber(edges?.raw_rows)} / ${fmtNumber(edges?.agg_rows)}` : 'загрузка…'}
             </span>
           </div>
           <div className="kv-row">
             <span className="k">Источник карты</span>
-            <span className="v">{edgesMapSourceLabel(edges?.map_source)}</span>
+            <span className="v">{stats ? edgesMapSourceLabel(edges?.map_source) : 'загрузка…'}</span>
           </div>
-          <div className="kv-row">
-            <span className="k">Дозаполнение</span>
-            <span className="v">
-              {edges?.days_total
-                ? `${fmtNumber(edges.days_done)} / ${fmtNumber(edges.days_total)}`
-                : 'н/д'}
-            </span>
-          </div>
+          {showBackfill ? (
+            <div className="kv-row">
+              <span className="k">Дозаполнение</span>
+              <span className="v">
+                {edges?.days_total
+                  ? `${fmtNumber(edges.days_done)} / ${fmtNumber(edges.days_total)}`
+                  : 'н/д'}
+              </span>
+            </div>
+          ) : null}
         </div>
         <div className="capacity-hint">
           {edgesHint}
@@ -216,9 +228,6 @@ export function SystemOverviewTab({
         </details>
       </section>
 
-      <div className="footer-info">
-        Обновлено: {updatedAt ? updatedAt.toLocaleString('ru-RU') : 'н/д'}
-      </div>
     </div>
   );
 }

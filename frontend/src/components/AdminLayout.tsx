@@ -39,10 +39,10 @@ export function AdminLayout({
       <AdminSidebar />
       <div className="admin-main">
         <header className="topbar">
-          <div className="topbar-title title">
+          <h1 className="topbar-title title">
             {title}
             {subtitle ? <span className="sub">{subtitle}</span> : null}
-          </div>
+          </h1>
           <div className="topbar-spacer" />
           <div className="topbar-actions">
             {actions}

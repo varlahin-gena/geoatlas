@@ -29,8 +29,8 @@ export interface ConnectorApplyResult {
   enabled: number;
 }
 
-export function listConnectors() {
-  return apiFetch<ConnectorsListResponse>('/api/connectors');
+export function listConnectors(init?: RequestInit) {
+  return apiFetch<ConnectorsListResponse>('/api/connectors', init);
 }
 
 export function createConnector(body: {

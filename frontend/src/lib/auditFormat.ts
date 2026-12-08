@@ -27,12 +27,12 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'tokens.create': 'Создание токена',
   'tokens.revoke': 'Отзыв токена',
   'tokens.rotate': 'Ротация токена',
-  'backup.create': 'Создание бэкапа',
-  'backup.attach': 'Подключение бэкапа',
-  'backup.detach': 'Отключение бэкапа',
-  'backup.delete': 'Удаление бэкапа',
-  'backup.schedule.update': 'Расписание бэкапа',
-  'system.retention.update': 'TTL хранения',
+  'backup.create': 'Создание резервной копии',
+  'backup.attach': 'Подключение резервной копии',
+  'backup.detach': 'Отключение резервной копии',
+  'backup.delete': 'Удаление резервной копии',
+  'backup.schedule.update': 'Расписание копирования',
+  'system.retention.update': 'Срок хранения',
 };
 
 export function auditActionLabel(action?: string): string {
@@ -72,7 +72,7 @@ function formatScheduleChangeDetails(d: Record<string, unknown>): string {
     parts.push(`рёбра: ${formatBool(d.include_edges)}`);
   }
   if (typeof d.include_auth === 'boolean') {
-    parts.push(`auth: ${formatBool(d.include_auth)}`);
+    parts.push(`учётные данные: ${formatBool(d.include_auth)}`);
   }
   return parts.length ? parts.join('; ') : 'н/д';
 }

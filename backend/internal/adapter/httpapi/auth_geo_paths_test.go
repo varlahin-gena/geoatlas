@@ -150,7 +150,7 @@ func TestWriteUserStoreErrorBranches(t *testing.T) {
 func TestGeoAndEventsNilHelpers(t *testing.T) {
 	geo := &GeoHandler{GeoDeps: &GeoDeps{}}
 	for _, fn := range []http.HandlerFunc{
-		geo.ListGeoRanges, geo.AppendGeoRange, geo.UpdateGeoRange,
+		geo.ListGeoRanges, geo.AppendGeoRange, geo.UpdateGeoRange, geo.DeleteGeoRange,
 		geo.ListEnterpriseNets, geo.AddEnterpriseNet, geo.DeleteEnterpriseNet, geo.GetGeoMissing,
 	} {
 		rec := call(fn, http.MethodGet, "/x?limit=10&q=ru&ip=1.1.1.1", `{"network":"10.0.0.0/8","country":"XX"}`)

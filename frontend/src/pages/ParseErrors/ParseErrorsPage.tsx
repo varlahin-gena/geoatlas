@@ -6,42 +6,97 @@ import {
   listParseErrors,
   type ParseErrorRow,
 } from '@/api/parseErrors';
+import { fetchRetention } from '@/api/system';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { EmptyState, TableLoadRows } from '@/components/Skeleton';
 import { useToast } from '@/components/Toast';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import {
+  invisibleRawNotes,
+  parseErrorKind,
+  parseErrorParsers,
   parseErrorReasonCounts,
   parseErrorReasonLabel,
+  parseErrorTriageHint,
   shortParseErrorRaw,
+  sortParseErrorRows,
+  stripBom,
+  type ParseErrorKind,
 } from './parseErrorDisplay';
 import './parseErrors.css';
 
-type DeleteMode = { type: 'ids'; ids: string[] } | { type: 'all' };
+type DeleteMode =
+  | { type: 'ids'; ids: string[]; scope: 'selected' | 'cluster'; label?: string }
+  | { type: 'all'; filterActive?: boolean; visibleCount?: number };
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function useDialogA11y<T extends HTMLElement>(open: boolean, onDismiss: () => void) {
   const ref = useRef<T | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
   useEffect(() => {
     if (!open) return;
-    const node = ref.current;
-    node?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismiss();
+    const root = ref.current;
+    if (!root) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const nodes = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+    (nodes()[0] ?? root).focus();
+
+    const previouslyInert: HTMLElement[] = [];
+    for (const el of Array.from(document.body.children)) {
+      if (!(el instanceof HTMLElement) || el.contains(root) || el === root) continue;
+      if (el.hasAttribute('inert')) continue;
+      el.setAttribute('inert', '');
+      previouslyInert.push(el);
+    }
+
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onDismissRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = nodes();
+      if (list.length === 0) {
+        e.preventDefault();
+        root?.focus();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      for (const el of previouslyInert) el.removeAttribute('inert');
+      prev?.focus();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onDismiss]);
+  }, [open]);
+
   return ref;
 }
 
 function ConfirmDeleteModal({
   mode,
   busy,
+  sample,
   onClose,
   onConfirm,
 }: {
   mode: DeleteMode;
   busy: boolean;
+  sample?: { time?: string; preview?: string };
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -49,6 +104,29 @@ function ConfirmDeleteModal({
   const dialogRef = useDialogA11y<HTMLDivElement>(true, onClose);
   const isAll = mode.type === 'all';
   const count = mode.type === 'ids' ? mode.ids.length : 0;
+  const single = mode.type === 'ids' && mode.ids.length === 1 && mode.scope === 'selected';
+
+  let title = 'Удалить выбранные?';
+  let body = `Будет удалено записей: ${fmtNumber(count)}. Это нельзя отменить.`;
+  if (isAll) {
+    title = 'Удалить все записи?';
+    body =
+      mode.type === 'all' && mode.filterActive
+        ? `Сейчас на экране ${fmtNumber(mode.visibleCount ?? 0)} по фильтру, но будут удалены все нераспознанные строки в хранилище, не только найденные. Это нельзя отменить.`
+        : 'Все нераспознанные строки в хранилище будут удалены. Это нельзя отменить.';
+  } else if (mode.type === 'ids' && mode.scope === 'cluster') {
+    title = `Удалить «${mode.label || 'кластер'}»?`;
+    body = `Будет удалено записей этого типа: ${fmtNumber(count)}. Это нельзя отменить.`;
+  } else if (single) {
+    title = 'Удалить эту запись?';
+    const bits = [
+      sample?.time ? `Время: ${sample.time}` : '',
+      sample?.preview ? `Строка: ${sample.preview}` : '',
+    ].filter(Boolean);
+    body = bits.length
+      ? `${bits.join('. ')}. Это нельзя отменить.`
+      : 'Запись будет удалена. Это нельзя отменить.';
+  }
 
   return (
     <div
@@ -67,11 +145,9 @@ function ConfirmDeleteModal({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id={titleId}>{isAll ? 'Удалить все записи?' : 'Удалить выбранные?'}</h3>
+        <h3 id={titleId}>{title}</h3>
         <p className="hint" style={{ marginBottom: 16 }}>
-          {isAll
-            ? 'Все нераспознанные строки будут удалены. Это нельзя отменить.'
-            : `Будет удалено записей: ${fmtNumber(count)}. Это нельзя отменить.`}
+          {body}
         </p>
         <div className="modal-actions">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
@@ -88,19 +164,29 @@ function ConfirmDeleteModal({
 
 function RawCell({ raw }: { raw?: string }) {
   const [open, setOpen] = useState(false);
-  const full = (raw || '').trim();
+  const full = raw || '';
+  const cleaned = stripBom(full);
   const preview = shortParseErrorRaw(full);
-  if (!full) return <span>н/д</span>;
-  const needsToggle = full.replace(/\s+/g, ' ').trim().length > 72;
+  const notes = invisibleRawNotes(full);
+  if (!cleaned.trim() && !notes.length) return <span>н/д</span>;
+  const needsToggle = cleaned.replace(/\s+/g, ' ').trim().length > 72 || notes.length > 0;
 
   return (
     <div className="pe-raw">
       {!open ? (
-        <span className="pe-raw-preview" title={full}>
+        <span className="pe-raw-preview" title={cleaned.trim() || undefined}>
+          {notes.length ? <span className="pe-raw-flag">[{notes[0]}] </span> : null}
           {preview}
         </span>
       ) : (
-        <pre className="pe-raw-full">{full}</pre>
+        <>
+          {notes.length ? (
+            <p className="pe-raw-notes" role="note">
+              {notes.join(' · ')}
+            </p>
+          ) : null}
+          <pre className="pe-raw-full">{cleaned}</pre>
+        </>
       )}
       {needsToggle ? (
         <button
@@ -120,13 +206,24 @@ function ReasonCell({ reason }: { reason?: string }) {
   const [open, setOpen] = useState(false);
   const label = parseErrorReasonLabel(reason);
   const full = (reason || '').trim();
-  const showToggle = Boolean(full && full !== label);
+  const parsers = parseErrorParsers(reason);
+  const kind = parseErrorKind(reason);
+  const hint = parseErrorTriageHint(kind, parsers);
+  const showToggle = Boolean(full && (full !== label || hint));
 
   return (
     <div className="pe-reason">
       <span className="pe-reason-label" title={full || undefined}>
         {label}
       </span>
+      {parsers[0] ? (
+        <>
+          {' '}
+          <Link className="pe-parser-link" to={`/parsers?parser=${encodeURIComponent(parsers[0])}`}>
+            Парсер
+          </Link>
+        </>
+      ) : null}
       {showToggle ? (
         <>
           {' '}
@@ -138,7 +235,12 @@ function ReasonCell({ reason }: { reason?: string }) {
           >
             {open ? 'Скрыть' : 'Подробнее'}
           </button>
-          {open ? <span className="pe-reason-full">{full}</span> : null}
+          {open ? (
+            <span className="pe-reason-full">
+              {hint ? <span className="pe-reason-hint">{hint}</span> : null}
+              {full && full !== label ? <span className="pe-reason-backend">{full}</span> : null}
+            </span>
+          ) : null}
         </>
       ) : null}
     </div>
@@ -155,12 +257,13 @@ export default function ParseErrorsPage() {
   const [loadError, setLoadError] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<DeleteMode | null>(null);
+  const [retentionDays, setRetentionDays] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const data = await listParseErrors({ limit, search });
-      setRows(data.errors || []);
+      setRows(sortParseErrorRows(data.errors || []));
       setSelected(new Set());
       setLoadError('');
     } catch (e) {
@@ -177,6 +280,22 @@ export default function ParseErrorsPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    fetchRetention()
+      .then((res) => {
+        if (cancelled) return;
+        const days = res.retention?.parse_errors_days;
+        if (typeof days === 'number' && days > 0) setRetentionDays(days);
+      })
+      .catch(() => {
+        /* keep null → fallback copy */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const t = window.setTimeout(() => void load(), 300);
     return () => window.clearTimeout(t);
   }, [load]);
@@ -184,6 +303,9 @@ export default function ParseErrorsPage() {
   const showVendor = useMemo(() => rows.some((r) => Boolean(r.vendor?.trim())), [rows]);
   const clusters = useMemo(() => parseErrorReasonCounts(rows).slice(0, 4), [rows]);
   const tableCols = 5 + (showVendor ? 1 : 0);
+  const filterOn = Boolean(search.trim());
+  const listCapped = !loading && rows.length > 0 && rows.length >= Number(limit);
+  const primaryCluster = clusters[0];
 
   async function deleteIds(ids: string[]) {
     if (!ids.length) return;
@@ -214,29 +336,69 @@ export default function ParseErrorsPage() {
   }
 
   function openInParserTest(raw: string) {
+    const cleaned = stripBom(raw || '');
     try {
-      localStorage.setItem('nm.parserTest.prefill', raw || '');
+      localStorage.setItem('nm.parserTest.prefill', cleaned);
     } catch {
       /* ignore */
     }
     window.open('/parser-test', '_blank', 'noopener,noreferrer');
   }
 
+  function toggleChip(filter: string) {
+    setSearch((prev) => (prev.trim() === filter ? '' : filter));
+  }
+
+  function deleteCluster(label: string, filter: string) {
+    const ids = rows
+      .filter((r) => parseErrorReasonLabel(r.reason) === label || parseErrorFilterQueryMatch(r, filter))
+      .map((r) => r.id);
+    if (!ids.length) return;
+    setPendingDelete({ type: 'ids', ids, scope: 'cluster', label });
+  }
+
+  function requestDeleteAll() {
+    setPendingDelete({
+      type: 'all',
+      filterActive: filterOn,
+      visibleCount: rows.length,
+    });
+  }
+
   const allSelected = rows.length > 0 && selected.size === rows.length;
+  const pendingSample =
+    pendingDelete?.type === 'ids' && pendingDelete.ids.length === 1
+      ? rows.find((r) => r.id === pendingDelete.ids[0])
+      : undefined;
+
+  const retentionLabel =
+    retentionDays != null ? `${fmtNumber(retentionDays)} дн.` : '7 дней (по умолчанию)';
 
   return (
     <SettingsLayout title="Ошибки парсинга" plainTitle>
       <div className="page-content-inner">
         <p className="page-lead">
-          Строки логов, которые не удалось разобрать. Хранятся 7 дней; лишнее можно удалить вручную.
+          Строки логов, которые не удалось разобрать. Хранятся {retentionLabel}
+          {retentionDays != null ? (
+            <>
+              {' '}
+              (<Link to="/system">Система</Link>)
+            </>
+          ) : null}
+          ; лишнее можно удалить вручную.
         </p>
 
         <p className="parse-errors-summary" role="status">
           {rows.length ? (
             <>
               <span>{fmtNumber(rows.length)} на экране</span>
-              {search.trim() ? (
-                <span className="hint">, фильтр «{search.trim()}»</span>
+              {filterOn ? <span className="hint">, фильтр «{search.trim()}»</span> : null}
+              {listCapped ? (
+                <span className="hint">
+                  {' '}
+                  · показаны первые {fmtNumber(Number(limit))}; увеличьте «Показать», чтобы увидеть
+                  старше
+                </span>
               ) : null}
             </>
           ) : loading ? (
@@ -246,15 +408,58 @@ export default function ParseErrorsPage() {
           )}
         </p>
 
-        {clusters.length > 1 ? (
+        {clusters.length > 0 ? (
           <div className="parse-errors-clusters" aria-label="Частые причины">
-            {clusters.map((c) => (
-              <span key={c.label} className="parse-errors-chip">
-                <strong>{fmtNumber(c.count)}</strong>
-                {c.label}
-              </span>
-            ))}
+            {clusters.map((c) => {
+              const active = search.trim() === c.filter;
+              return (
+                <div key={c.label} className={`parse-errors-chip-wrap${active ? ' is-active' : ''}`}>
+                  <button
+                    type="button"
+                    className="parse-errors-chip"
+                    aria-pressed={active}
+                    onClick={() => toggleChip(c.filter)}
+                  >
+                    <strong>{fmtNumber(c.count)}</strong>
+                    {c.label}
+                  </button>
+                  {c.count > 1 || c.kind === 'unknown' ? (
+                    <button
+                      type="button"
+                      className="parse-errors-chip-delete"
+                      title={`Удалить кластер «${c.label}»`}
+                      disabled={deleteBusy}
+                      onClick={() => deleteCluster(c.label, c.filter)}
+                    >
+                      Удалить
+                    </button>
+                  ) : c.kind === 'unparsed' && c.parsers[0] ? (
+                    <Link
+                      className="parse-errors-chip-link"
+                      to={`/parsers?parser=${encodeURIComponent(c.parsers[0])}`}
+                    >
+                      Открыть парсер
+                    </Link>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
+        ) : null}
+
+        {primaryCluster ? (
+          <p className="parse-errors-triage hint">
+            {parseErrorTriageHint(primaryCluster.kind as ParseErrorKind, primaryCluster.parsers)}{' '}
+            {primaryCluster.kind === 'unknown' ? (
+              <Link to="/parsers">Парсеры</Link>
+            ) : primaryCluster.parsers[0] ? (
+              <Link to={`/parsers?parser=${encodeURIComponent(primaryCluster.parsers[0])}`}>
+                Парсеры · {primaryCluster.parsers[0]}
+              </Link>
+            ) : (
+              <Link to="/parsers">Парсеры</Link>
+            )}
+          </p>
         ) : null}
 
         <div className="parse-errors-toolbar">
@@ -290,7 +495,9 @@ export default function ParseErrorsPage() {
               type="button"
               className="btn"
               disabled={!selected.size || deleteBusy}
-              onClick={() => setPendingDelete({ type: 'ids', ids: [...selected] })}
+              onClick={() =>
+                setPendingDelete({ type: 'ids', ids: [...selected], scope: 'selected' })
+              }
             >
               Удалить выбранные{selected.size ? ` (${fmtNumber(selected.size)})` : ''}
             </button>
@@ -298,7 +505,7 @@ export default function ParseErrorsPage() {
               type="button"
               className="btn danger"
               disabled={!rows.length || deleteBusy}
-              onClick={() => setPendingDelete({ type: 'all' })}
+              onClick={requestDeleteAll}
             >
               Удалить все
             </button>
@@ -307,17 +514,29 @@ export default function ParseErrorsPage() {
 
         <div className="table-wrap card">
           <table className="parse-errors-table">
+            <colgroup>
+              <col className="pe-col-check" />
+              <col className="pe-col-time" />
+              {showVendor ? <col className="pe-col-vendor" /> : null}
+              <col className="pe-col-reason" />
+              <col className="pe-col-raw" />
+              <col className="pe-col-actions" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    aria-label="Выбрать все"
-                    onChange={(e) => {
-                      setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set());
-                    }}
-                  />
+                  <label className="pe-check">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      aria-label="Выбрать все"
+                      onChange={(e) => {
+                        setSelected(
+                          e.target.checked ? new Set(rows.map((r) => r.id)) : new Set(),
+                        );
+                      }}
+                    />
+                  </label>
                 </th>
                 <th scope="col">Время</th>
                 {showVendor ? <th scope="col">Вендор</th> : null}
@@ -343,11 +562,16 @@ export default function ParseErrorsPage() {
                     <EmptyState
                       compact
                       title="Нет нераспознанных строк"
-                      description="Ошибки появятся здесь, если syslog не удалось разобрать. Можно проверить пресеты в тесте парсеров."
+                      description="Ошибки появятся здесь, если syslog не удалось разобрать. Можно проверить пресеты в тесте парсеров или открыть Парсеры."
                       action={
-                        <Link className="btn" to="/parser-test">
-                          Тест парсеров
-                        </Link>
+                        <>
+                          <Link className="btn" to="/parser-test">
+                            Тест парсеров
+                          </Link>{' '}
+                          <Link className="btn" to="/parsers">
+                            Парсеры
+                          </Link>
+                        </>
                       }
                     />
                   </td>
@@ -356,19 +580,21 @@ export default function ParseErrorsPage() {
                 rows.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(r.id)}
-                        aria-label={`Выбрать запись ${fmtDate(r.timestamp)}`}
-                        onChange={(e) => {
-                          setSelected((prev) => {
-                            const n = new Set(prev);
-                            if (e.target.checked) n.add(r.id);
-                            else n.delete(r.id);
-                            return n;
-                          });
-                        }}
-                      />
+                      <label className="pe-check">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(r.id)}
+                          aria-label={`Выбрать запись ${fmtDate(r.timestamp)}`}
+                          onChange={(e) => {
+                            setSelected((prev) => {
+                              const n = new Set(prev);
+                              if (e.target.checked) n.add(r.id);
+                              else n.delete(r.id);
+                              return n;
+                            });
+                          }}
+                        />
+                      </label>
                     </td>
                     <td className="pe-time">{fmtDate(r.timestamp)}</td>
                     {showVendor ? <td>{r.vendor || 'н/д'}</td> : null}
@@ -382,19 +608,21 @@ export default function ParseErrorsPage() {
                       <div className="parse-errors-row-actions">
                         <button
                           type="button"
-                          className="btn sm ghost"
+                          className="btn sm"
                           title="Открыть строку в тесте парсеров"
                           onClick={() => openInParserTest(r.raw || '')}
                         >
-                          В тест
+                          В тест парсеров
                         </button>
                         <button
                           type="button"
-                          className="btn sm danger ghost"
+                          className="btn sm ghost pe-row-delete"
                           aria-label="Удалить запись"
                           title="Удалить запись"
                           disabled={deleteBusy}
-                          onClick={() => setPendingDelete({ type: 'ids', ids: [r.id] })}
+                          onClick={() =>
+                            setPendingDelete({ type: 'ids', ids: [r.id], scope: 'selected' })
+                          }
                         >
                           Удалить
                         </button>
@@ -412,6 +640,14 @@ export default function ParseErrorsPage() {
         <ConfirmDeleteModal
           mode={pendingDelete}
           busy={deleteBusy}
+          sample={
+            pendingSample
+              ? {
+                  time: fmtDate(pendingSample.timestamp),
+                  preview: shortParseErrorRaw(pendingSample.raw, 64),
+                }
+              : undefined
+          }
           onClose={() => {
             if (!deleteBusy) setPendingDelete(null);
           }}
@@ -420,4 +656,9 @@ export default function ParseErrorsPage() {
       ) : null}
     </SettingsLayout>
   );
+}
+
+function parseErrorFilterQueryMatch(row: ParseErrorRow, filter: string): boolean {
+  const hay = `${row.reason || ''} ${row.raw || ''}`.toLowerCase();
+  return hay.includes(filter.toLowerCase());
 }

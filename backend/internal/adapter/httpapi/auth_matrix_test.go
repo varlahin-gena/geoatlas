@@ -58,6 +58,7 @@ func expectedAuthMatrix() map[string]authTier {
 		"GET /api/geo-ranges":                             tierAdmin,
 		"POST /api/geo-ranges":                            tierOps,
 		"PUT /api/geo-ranges":                             tierOps,
+		"DELETE /api/geo-ranges":                          tierOps,
 		"GET /api/enterprise-nets":                        tierAdmin,
 		"POST /api/enterprise-nets":                       tierOps,
 		"DELETE /api/enterprise-nets/{start_ip}/{end_ip}": tierOps,

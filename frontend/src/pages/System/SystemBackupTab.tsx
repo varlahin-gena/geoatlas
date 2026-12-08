@@ -13,10 +13,27 @@ import { useToast } from '@/components/Toast';
 import { auditActionLabel, formatDRMessage } from '@/lib/auditFormat';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import { usePolling } from '@/lib/usePolling';
-import { fmtBytes } from './systemFormat';
+import { fmtBytes, linkErrorMessage, scrubBackupText } from './systemFormat';
 import type { BackupCatalog, BackupEntry, BackupSchedule, DREvent } from './systemTypes';
 
-const TZ_PRESETS = ['Europe/Moscow', 'UTC', 'Europe/Berlin', 'Asia/Yekaterinburg'];
+const TZ_PRESETS: { id: string; name: string }[] = [
+  { id: 'Europe/Moscow', name: 'Москва' },
+  { id: 'UTC', name: 'UTC' },
+  { id: 'Europe/Berlin', name: 'Берлин' },
+  { id: 'Asia/Yekaterinburg', name: 'Екатеринбург' },
+];
+
+function tzLabel(id: string, name?: string): string {
+  const title = name || TZ_PRESETS.find((z) => z.id === id)?.name || id;
+  try {
+    const off = new Intl.DateTimeFormat('ru-RU', { timeZone: id, timeZoneName: 'shortOffset' })
+      .formatToParts(new Date())
+      .find((p) => p.type === 'timeZoneName')?.value;
+    return off ? `${title}, ${off}` : title;
+  } catch {
+    return title;
+  }
+}
 
 function pad2(n: number) {
   return String(n).padStart(2, '0');
@@ -25,7 +42,7 @@ function pad2(n: number) {
 function formatBackupState(state?: string): string {
   switch ((state || '').toLowerCase()) {
     case 'idle':
-      return 'простаивает';
+      return 'Ожидает';
     case 'running':
       return 'выполняется';
     case 'ok':
@@ -37,15 +54,15 @@ function formatBackupState(state?: string): string {
   }
 }
 
-function formatBackupMessage(message?: string): string {
+function formatBackupMessage(message?: string, state?: string): string {
   const m = (message || '').trim();
-  if (!m) return 'н/д';
+  if (!m) return (state || '').toLowerCase() === 'idle' ? 'Не запускался' : 'н/д';
   const map: Record<string, string> = {
-    'not started': 'ещё не запускался',
+    'not started': 'Не запускался',
     starting: 'запуск…',
     unavailable: 'недоступно',
   };
-  return map[m.toLowerCase()] || m;
+  return scrubBackupText(map[m.toLowerCase()] || m);
 }
 
 function formatDRStatus(status?: string): string {
@@ -92,7 +109,8 @@ function scheduleSignature(s: BackupSchedule): string {
 }
 
 function formatLocalTime(s: BackupSchedule): string {
-  return `${pad2(s.hour ?? 0)}:${pad2(s.minute ?? 0)} ${s.timezone || 'UTC'}`;
+  const zone = s.timezone || 'UTC';
+  return `${pad2(s.hour ?? 0)}:${pad2(s.minute ?? 0)}, ${tzLabel(zone)}`;
 }
 
 export function SystemBackupTab() {
@@ -106,6 +124,7 @@ export function SystemBackupTab() {
   const [sched, setSched] = useState<BackupSchedule>(normalizeSched(null));
   const [tzCustom, setTzCustom] = useState(false);
   const [history, setHistory] = useState<DREvent[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -116,9 +135,12 @@ export function SystemBackupTab() {
       const next = normalizeSched(data.schedule);
       setSavedSched(next);
       setSched(next);
-      setTzCustom(!TZ_PRESETS.includes(next.timezone || ''));
+      setTzCustom(!TZ_PRESETS.some((z) => z.id === (next.timezone || '')));
+      setLoadError(null);
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Ошибка списка бэкапов', 'error');
+      const msg = linkErrorMessage(e, 'Не удалось загрузить список копий');
+      setLoadError(msg);
+      toast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -150,10 +172,10 @@ export function SystemBackupTab() {
     setCreating(true);
     try {
       await createBackup();
-      toast('Бэкап запущен', 'success');
+      toast('Резервное копирование запущено', 'success');
       await load();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось запустить бэкап', 'error');
+      toast(linkErrorMessage(e, 'Не удалось запустить копирование'), 'error');
     } finally {
       setCreating(false);
     }
@@ -174,16 +196,16 @@ export function SystemBackupTab() {
       const applied = normalizeSched(res.schedule || sched);
       setSavedSched(applied);
       setSched(applied);
-      setTzCustom(!TZ_PRESETS.includes(applied.timezone || ''));
+      setTzCustom(!TZ_PRESETS.some((z) => z.id === (applied.timezone || '')));
       toast(
         applied.enabled
           ? `Расписание применено: ежедневно в ${formatLocalTime(applied)}`
-          : 'Расписание применено: автобэкап выключен',
+          : 'Расписание применено: автоматическое копирование выключено',
         'success',
       );
       await load();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось сохранить расписание', 'error');
+      toast(linkErrorMessage(e, 'Не удалось сохранить расписание'), 'error');
     } finally {
       setSavingSchedule(false);
     }
@@ -205,7 +227,7 @@ export function SystemBackupTab() {
       toast('Подключение запущено', 'success');
       await load();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось подключить', 'error');
+      toast(linkErrorMessage(e, 'Не удалось подключить'), 'error');
     } finally {
       setBusyName(null);
     }
@@ -214,7 +236,7 @@ export function SystemBackupTab() {
   const detach = async (b: BackupEntry) => {
     if (
       !confirm(
-        `Отключить «${b.name}»?\n\nВременные таблицы копии будут удалены. Живые данные и файлы бэкапа на диске останутся.`,
+        `Отключить «${b.name}»?\n\nВременные таблицы копии будут удалены. Живые данные и файлы резервной копии на диске останутся.`,
       )
     ) {
       return;
@@ -225,7 +247,7 @@ export function SystemBackupTab() {
       toast('Отключение запущено', 'success');
       await load();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось отключить', 'error');
+      toast(linkErrorMessage(e, 'Не удалось отключить'), 'error');
     } finally {
       setBusyName(null);
     }
@@ -233,19 +255,19 @@ export function SystemBackupTab() {
 
   const remove = async (b: BackupEntry) => {
     if (b.attached) {
-      toast('Сначала отключите бэкап', 'error');
+      toast('Сначала отключите копию', 'error');
       return;
     }
-    if (!confirm(`Удалить бэкап «${b.name}» с диска? Это необратимо.`)) {
+    if (!confirm(`Удалить резервную копию «${b.name}» с диска? Это необратимо.`)) {
       return;
     }
     setBusyName(b.name);
     try {
       await deleteBackup(b.name);
-      toast('Бэкап удалён', 'success');
+      toast('Резервная копия удалена', 'success');
       await load();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось удалить', 'error');
+      toast(linkErrorMessage(e, 'Не удалось удалить'), 'error');
     } finally {
       setBusyName(null);
     }
@@ -277,22 +299,33 @@ export function SystemBackupTab() {
             disabled={running || cat?.enabled === false || cat?.dir_ready === false}
             onClick={() => void create()}
           >
-            {status?.state === 'running' || creating ? 'Выполняется…' : 'Создать бэкап'}
+            {status?.state === 'running' || creating ? 'Выполняется…' : 'Создать копию'}
           </button>
         </div>
         <p className="hint">
-          Снимки хранятся на томе <code>clickhouse-backups</code>. «Подключить» показывает копию на
-          карте отдельно от живых данных.
+          «Подключить» открывает резервную копию на карте отдельно от живых данных.
         </p>
+        <p className="hint">Полное восстановление выполняется на сервере, не из этого экрана.</p>
         <details className="details-toggle">
-          <summary>Полное восстановление и аварийное отключение</summary>
+          <summary>Команды на сервере</summary>
           <p className="hint">
-            Полное восстановление: <code>./scripts/restore-clickhouse.sh &lt;name&gt;</code>. Чтобы
-            запретить бэкапы: <code>BACKUP_ENABLED=0</code>. При включённом расписании внешний cron{' '}
+            <code>./scripts/restore-clickhouse.sh &lt;name&gt;</code>. Отключить копирование:{' '}
+            <code>BACKUP_ENABLED=0</code>. При включённом расписании внешний cron{' '}
             <code>scripts/backup-clickhouse.sh</code> не обязателен.
           </p>
         </details>
         {loading && !cat ? <ContentSkeleton label="Загрузка…" /> : null}
+        {!loading && !cat && loadError ? (
+          <EmptyState
+            compact
+            title={loadError}
+            action={
+              <button type="button" className="btn" onClick={() => void load()}>
+                Повторить
+              </button>
+            }
+          />
+        ) : null}
         {cat ? (
           <div className="kv-grid cols-2">
             <div className="kv-row">
@@ -309,6 +342,7 @@ export function SystemBackupTab() {
               <span className="v">
                 {formatBackupMessage(
                   typeof status?.message === 'string' ? status.message : undefined,
+                  typeof status?.state === 'string' ? status.state : undefined,
                 )}
               </span>
             </div>
@@ -345,7 +379,7 @@ export function SystemBackupTab() {
               </span>
             </div>
             <div className="kv-row">
-              <span className="k">Следующий авто</span>
+              <span className="k">Следующий запуск</span>
               <span className="v">
                 {scheduleActive && cat.next_run_at
                   ? fmtDate(cat.next_run_at, savedSched.timezone)
@@ -354,7 +388,7 @@ export function SystemBackupTab() {
             </div>
           </div>
         ) : null}
-        {cat?.hint ? <p className="hint">{cat.hint}</p> : null}
+        {cat?.hint ? <p className="hint">{scrubBackupText(cat.hint)}</p> : null}
       </section>
 
       <section className="card card-compact">
@@ -378,8 +412,8 @@ export function SystemBackupTab() {
                 : schedulePausedByEnv
                   ? 'BACKUP_ENABLED=0 блокирует создание'
                   : savedSched.enabled
-                    ? 'Автобэкап активен'
-                    : 'Автобэкап выключен'
+                    ? 'Копирование по расписанию включено'
+                    : 'Копирование по расписанию выключено'
             }
           >
             {dirty
@@ -392,7 +426,7 @@ export function SystemBackupTab() {
           </span>
         </div>
         <p className="hint">
-          Ежедневный автобэкап в выбранном поясе: в нём же «Следующий авто» и «Последний авто».
+          Ежедневное копирование в выбранном поясе: в нём же «Следующий запуск» и «Последний запуск».
         </p>
         <p className="hint" style={{ marginTop: 8 }}>
           {dirty ? (
@@ -402,7 +436,7 @@ export function SystemBackupTab() {
               Применено: {fmtDate(savedSched.updated_at, savedSched.timezone)}
               {savedSched.enabled
                 ? `, ${formatLocalTime(savedSched)}, хранить ${fmtNumber(savedSched.keep)}`
-                : ', автобэкап выключен'}
+                : ', автоматическое копирование выключено'}
             </>
           ) : (
             <>Из UI ещё не сохраняли: действуют настройки сервера по умолчанию.</>
@@ -410,7 +444,7 @@ export function SystemBackupTab() {
         </p>
         <div className="kv-grid cols-2" style={{ marginTop: 12 }}>
           <div className="kv-row">
-            <span className="k">Автобэкап</span>
+            <span className="k">По расписанию</span>
             <span className="v">
               <label className="toggle" style={{ margin: 0 }}>
                 <input
@@ -477,8 +511,8 @@ export function SystemBackupTab() {
                   }}
                 >
                   {TZ_PRESETS.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {tz}
+                    <option key={tz.id} value={tz.id}>
+                      {tzLabel(tz.id, tz.name)}
                     </option>
                   ))}
                   <option value="__custom__">Другой (IANA)…</option>
@@ -528,7 +562,7 @@ export function SystemBackupTab() {
             </span>
           </div>
           <div className="kv-row">
-            <span className="k">Последний авто</span>
+            <span className="k">Последний запуск</span>
             <span className="v">
               {sched.last_run_at
                 ? fmtDate(sched.last_run_at, savedSched.timezone || sched.timezone)
@@ -553,7 +587,7 @@ export function SystemBackupTab() {
               disabled={savingSchedule}
               onClick={() => {
                 setSched(savedSched);
-                setTzCustom(!TZ_PRESETS.includes(savedSched.timezone || ''));
+                setTzCustom(!TZ_PRESETS.some((z) => z.id === (savedSched.timezone || '')));
               }}
             >
               Отменить
@@ -563,7 +597,7 @@ export function SystemBackupTab() {
       </section>
 
       <section className="card card-compact">
-        <h3 className="card-title">Список бэкапов</h3>
+        <h3 className="card-title">Список копий</h3>
         <p className="hint">
           Время в поясе расписания (<code>{savedSched.timezone || sched.timezone || 'UTC'}</code>).
           «Учётные данные»: пользователи и сессии, не логи трафика.
@@ -571,7 +605,7 @@ export function SystemBackupTab() {
         {backups.length === 0 ? (
           <EmptyState
             compact
-            title="Пока нет бэкапов"
+            title="Пока нет резервных копий"
             description="Создайте снимок вручную или включите расписание выше."
           />
         ) : (
@@ -678,7 +712,7 @@ export function SystemBackupTab() {
           <EmptyState
             compact
             title="Событий пока нет"
-            description="Здесь появятся создание, подключение, удаление бэкапов и изменения расписания."
+            description="Здесь появятся создание, подключение, удаление копий и изменения расписания."
           />
         ) : (
           <div className="table-wrap">
@@ -701,7 +735,7 @@ export function SystemBackupTab() {
                     <td title={item.action || undefined}>{auditActionLabel(item.action)}</td>
                     <td>{item.target || 'н/д'}</td>
                     <td>{formatDRStatus(item.status)}</td>
-                    <td>{formatDRMessage(item)}</td>
+                    <td>{scrubBackupText(formatDRMessage(item))}</td>
                   </tr>
                 ))}
               </tbody>

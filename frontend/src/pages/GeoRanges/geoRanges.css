@@ -19,8 +19,8 @@
 }
 
 .geo-ranges-tabs .btn.is-active {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -32,12 +32,36 @@
 .geo-ranges-capacity {
   margin: 0 0 12px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 4px;
   border: 1px solid color-mix(in srgb, var(--orange) 45%, var(--border));
   background: color-mix(in srgb, var(--orange) 12%, var(--panel));
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
+}
+
+.geo-ranges-capacity p {
+  margin: 0 0 10px;
+}
+
+.geo-ranges-capacity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.geo-ranges-ip-status {
+  font-size: 13px;
+  color: var(--text-dim);
+  align-self: center;
+}
+
+.geo-ranges-ip-status.is-hit {
+  color: var(--text);
+}
+
+.geo-ranges-ip-status.is-miss {
+  color: var(--orange);
 }
 
 .geo-ranges-summary {
@@ -67,7 +91,7 @@
 
 .geo-ranges-stat b {
   display: block;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -109,11 +133,11 @@
 .geo-ranges-toolbar > button.btn {
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text);
   padding: 8px 10px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   min-height: 32px;
   box-sizing: border-box;
 }
@@ -138,7 +162,7 @@
   width: 100%;
   min-width: 640px;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .geo-ranges-table th,
@@ -260,7 +284,16 @@
 }
 
 .geo-ranges-table tr.ip-hit-row td {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.geo-ranges-table tr.is-off-map td {
+  background: color-mix(in srgb, var(--orange) 10%, transparent);
+}
+
+.geo-ranges-table .is-off-map-coord {
+  color: var(--orange);
+  font-weight: 600;
 }
 
 .geo-ranges-table td.actions {
@@ -273,4 +306,25 @@
 
 .geo-danger-zone {
   margin-top: 16px;
+}
+
+.geo-ranges-edit-actions {
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.geo-ranges-edit-actions-spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.geo-ranges-edit-actions .btn.danger.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--red);
+}
+
+.geo-ranges-edit-actions .btn.danger.ghost:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
 }

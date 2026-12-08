@@ -19,6 +19,12 @@ const ProfilePage = lazyRetry(() => import('@/pages/Profile/ProfilePage'), { lab
 const MapPage = lazyRetry(() => import('@/pages/Map/MapPage'), { label: 'карта' });
 
 const SystemPage = lazyRetry(() => import('@/pages/System/SystemPage'), { label: 'система' });
+const SystemBackupPage = lazyRetry(() => import('@/pages/System/SystemBackupPage'), {
+  label: 'резервные копии',
+});
+const SystemSecurityPage = lazyRetry(() => import('@/pages/System/SystemSecurityPage'), {
+  label: 'безопасность',
+});
 const UsersPage = lazyRetry(() => import('@/pages/Users/UsersPage'), { label: 'пользователи' });
 const ApiTokensPage = lazyRetry(() => import('@/pages/ApiTokens/ApiTokensPage'), {
   label: 'API-токены',
@@ -103,6 +109,14 @@ const router = createBrowserRouter([
       { path: '/profile', element: lazyPage('профиль', <ProfilePage />) },
       { path: '/', element: lazyPage('карта', <MapPage />) },
       { path: '/system', element: lazyPage('система', <SystemPage />, { admin: true }) },
+      {
+        path: '/system/backup',
+        element: lazyPage('резервные копии', <SystemBackupPage />, { admin: true }),
+      },
+      {
+        path: '/system/security',
+        element: lazyPage('безопасность', <SystemSecurityPage />, { admin: true }),
+      },
       { path: '/users', element: lazyPage('пользователи', <UsersPage />, { admin: true }) },
       {
         path: '/api-tokens',

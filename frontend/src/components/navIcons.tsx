@@ -117,6 +117,8 @@ export function NavIcon({ kind }: { kind: string }) {
 export const NAV_ICONS: Record<string, string> = {
   '/': 'map',
   '/system': 'system',
+  '/system/backup': 'system',
+  '/system/security': 'settings',
   '/dozzle/': 'logs',
   '/anomalies': 'anomalies',
   '/hunts': 'hunt',

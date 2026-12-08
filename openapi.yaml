@@ -1242,6 +1242,36 @@ paths:
           description: unauthorized
         "403":
           description: forbidden
+    delete:
+      tags: [geo]
+      summary: Удалить один диапазон GeoIP
+      description: |
+        administrator или Bearer (ops). Находит запись по `network` (IP / CIDR / start-end),
+        удаляет её, обновляет индекс и планирует backfill. Последний диапазон очищает базу.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeoRangeDeleteRequest"
+      responses:
+        "200":
+          description: range deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeoRangeDeleteResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          description: range not found
+        "401":
+          description: unauthorized
+        "403":
+          description: forbidden
 
   /api/geo-ranges/export:
     get:
@@ -2852,6 +2882,26 @@ components:
         lat: { type: number, minimum: -90, maximum: 90 }
         lon: { type: number, minimum: -180, maximum: 180 }
 
+    GeoRangeDeleteRequest:
+      type: object
+      required: [network]
+      additionalProperties: false
+      properties:
+        network:
+          type: string
+          maxLength: 128
+          description: Network удаляемой записи (IP / CIDR / start-end)
+          example: "203.0.113.0/24"
+
+    GeoRangeDeleteResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        ranges: { type: integer, description: Осталось диапазонов после удаления }
+        deleted: { type: string, description: Удалённый network }
+        reload: { type: string }
+        backfill: { type: string }
+
     EnterpriseNetCreateRequest:
       type: object
       required: [network]
@@ -3805,6 +3855,16 @@ components:
           type: string
           format: date-time
           readOnly: true
+        last_check_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Конец последнего опроса фидов (включая 304 без смены содержимого).
+        last_content_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Когда диапазоны хотя бы одного фида были переписаны.
 
     ReputationRefreshResult:
       type: object

@@ -160,14 +160,18 @@ func ParseRangeEntry(network, country, region, city string, lat, lon float64) (m
 	country = strings.TrimSpace(country)
 	region = strings.TrimSpace(region)
 	city = strings.TrimSpace(city)
-	if country == "" || region == "" || city == "" {
-		return model.GeoRange{}, errors.New("country, region and city are required")
+	if country == "" {
+		return model.GeoRange{}, errors.New("country is required")
 	}
 	if lat < -90 || lat > 90 {
 		return model.GeoRange{}, errors.New("latitude must be between -90 and 90")
 	}
 	if lon < -180 || lon > 180 {
 		return model.GeoRange{}, errors.New("longitude must be between -180 and 180")
+	}
+	// Карта трактует 0,0 как «нет координат» (см. ipHasMapCoords) — в форме это нельзя сохранять.
+	if lat == 0 && lon == 0 {
+		return model.GeoRange{}, errors.New("coordinates 0,0 are not allowed (map treats them as missing)")
 	}
 	return model.GeoRange{
 		StartIP: start, EndIP: end,

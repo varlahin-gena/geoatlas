@@ -4,8 +4,8 @@ import { fetchSystemHistory } from '@/api/system';
 import type { HistoryPayload } from '@/api/systemTypes';
 import type { ToastKind } from '@/components/Toast';
 import { usePolling } from '@/lib/usePolling';
-import { alignSeries, makeChart, type ChartFormatOpts } from './systemCharts';
-import { containerLabel } from './systemFormat';
+import { alignSeries, CHART_TITLES, makeChart, type ChartFormatOpts } from './systemCharts';
+import { containerLabel, linkErrorMessage } from './systemFormat';
 import { CONTAINERS, type Tab } from './systemTypes';
 
 export function useSystemCharts(
@@ -72,35 +72,35 @@ export function useSystemCharts(
       plotsRef.current.push(makeChart(ref.current, title, labels, xs, ys, chartOpts));
     };
 
-    mk(chartEvents, 'События / сек (EPS)', ['Приём (live)', 'Запись в БД (средн. 1 мин)'], [
+    mk(chartEvents, CHART_TITLES.events, ['Приём', 'Запись в БД (средн. 1 мин)'], [
       'pipeline.rate.events_per_sec',
       'pipeline.ingest.events_per_sec_db',
     ]);
-    mk(chartLag, 'Лаг приёма (сек)', ['Лаг'], ['pipeline.ingest.lag_sec']);
+    mk(chartLag, CHART_TITLES.lag, ['Задержка'], ['pipeline.ingest.lag_sec']);
     mk(
       chartCpu,
-      'CPU контейнеров (% хоста)',
+      CHART_TITLES.cpu,
       CONTAINERS.map((c) => containerLabel(c)),
       CONTAINERS.map((c) => `container.${c}.cpu_pct`),
       { isPercent: true },
     );
     mk(
       chartMem,
-      'Память контейнеров',
+      CHART_TITLES.mem,
       CONTAINERS.map((c) => containerLabel(c)),
       CONTAINERS.map((c) => `container.${c}.mem_bytes`),
       { isBytes: true },
     );
     mk(
       chartBuffer,
-      'Буферы',
+      CHART_TITLES.buffer,
       ['Буфер приёма', 'Очередь syslog'],
       ['pipeline.ingest.buffered_lines', 'pipeline.syslogng.queued'],
       { isInt: true },
     );
     mk(
       chartStorage,
-      'Размер хранилища',
+      CHART_TITLES.storage,
       ['Логи трафика'],
       ['storage.traffic_logs.bytes_on_disk'],
       { isBytes: true },
@@ -114,7 +114,7 @@ export function useSystemCharts(
       const data = await fetchSystemHistory(period);
       paintHistory(data);
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось загрузить графики', 'error');
+      toast(linkErrorMessage(e, 'Не удалось загрузить графики'), 'error');
     } finally {
       historyFetching.current = false;
     }
@@ -149,5 +149,6 @@ export function useSystemCharts(
     chartMem,
     chartBuffer,
     chartStorage,
+    reload: loadHistory,
   };
 }

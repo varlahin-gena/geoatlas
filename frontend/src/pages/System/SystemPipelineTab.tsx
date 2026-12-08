@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import {
   fmtBytes,
@@ -34,17 +35,21 @@ export function SystemPipelineTab({
   uptimeSec,
   connectors,
   retention,
+  savedRetention,
   setRetention,
   saveRetention,
+  chStatus,
+  chContainer,
+  statsReady,
 }: {
   syslogEps: number;
-  syslogStageStatus: 'ok' | 'warn' | 'bad';
+  syslogStageStatus: 'ok' | 'warn' | 'bad' | '';
   syslogng: Record<string, number>;
   syslogngDropsPerSec: number;
   syslogngFifo: number;
   rate: Record<string, number>;
   ingest: Record<string, number>;
-  ingestStageStatus: 'ok' | 'warn' | 'bad';
+  ingestStageStatus: 'ok' | 'warn' | 'bad' | '';
   buffered: number;
   qDepth: number;
   qCap: number;
@@ -59,23 +64,46 @@ export function SystemPipelineTab({
   uptimeSec: number;
   connectors: ConnectorPipelineRow[];
   retention: Retention;
+  savedRetention: Retention;
   setRetention: (r: Retention) => void;
   saveRetention: (e: FormEvent) => void | Promise<void>;
+  chStatus: 'ok' | 'warn' | 'bad' | '';
+  chContainer: 'up' | 'down' | 'unknown';
+  statsReady: boolean;
 }) {
   const syslogCap = syslogngFifo * 2;
   const syslogQueuePct = syslogCap > 0 ? num(syslogng.queued) / syslogCap : 0;
+  const syslogProcessed = num(syslogng.udp_processed) + num(syslogng.tcp_processed);
+  const syslogEmpty =
+    syslogProcessed === 0 &&
+    num(syslogng.queued) === 0 &&
+    num(syslogng.dropped_total) === 0 &&
+    num(syslogng.events_per_sec) === 0;
+  const chRows = storage.traffic_logs?.row_count;
+  const chContainerLabel =
+    chContainer === 'up' ? 'контейнер работает' : chContainer === 'down' ? 'контейнер остановлен' : 'контейнер не измерен';
+  const chProcessLabel =
+    chStatus === 'ok' ? 'процесс отвечает' : chStatus === 'bad' ? 'процесс недоступен' : 'процесс не измерен';
+
   return (
-    <div className="tab-panel active" role="tabpanel">
+    <>
       <section className="card card-compact">
         <h3 className="card-title">Конвейер</h3>
         <div className="pipeline">
-          <div className={`pipeline-stage ${syslogStageStatus}`}>
+          <div className={`pipeline-stage${syslogStageStatus ? ` ${syslogStageStatus}` : ''}`}>
             <div className="stage-name">Syslog</div>
-            <div className="stage-value">{fmtNumber(syslogEps)} EPS</div>
+            <div className="stage-value">{statsReady ? `${fmtNumber(syslogEps)} /с` : 'н/д'}</div>
             <div className="stage-meta">
-              {num(syslogng.udp_processed) + num(syslogng.tcp_processed) === 0
-                ? 'Метрики пусты: пересоздайте контейнер syslog-ng'
-                : `UDP: ${fmtNumber(syslogng.udp_processed)}, TCP: ${fmtNumber(syslogng.tcp_processed)}`}
+              {!statsReady ? (
+                'загрузка…'
+              ) : syslogEmpty ? (
+                <>
+                  Метрики пусты. Логи — в <a href="/dozzle/">Dozzle</a>, порты — в{' '}
+                  <Link to="/connectors">Коннекторы</Link>.
+                </>
+              ) : (
+                `UDP: ${fmtNumber(syslogng.udp_processed)}, TCP: ${fmtNumber(syslogng.tcp_processed)}`
+              )}
               {num(syslogng.queued) > 0
                 ? `, очередь: ${fmtNumber(syslogng.queued)}${
                     syslogCap > 0 ? ` (${fmtPercent(syslogQueuePct)})` : ''
@@ -87,12 +115,16 @@ export function SystemPipelineTab({
             </div>
           </div>
           <div className="pipeline-arrow">→</div>
-          <div className={`pipeline-stage ${ingestStageStatus}`}>
+          <div className={`pipeline-stage${ingestStageStatus ? ` ${ingestStageStatus}` : ''}`}>
             <div className="stage-name">Приём</div>
             <div className="stage-value">
-              {fmtNumber(rate.events_per_sec || 0)} EPS
+              {statsReady ? `${fmtNumber(rate.events_per_sec || 0)} /с` : 'н/д'}
             </div>
             <div className="stage-meta">
+              {!statsReady ? (
+                'загрузка…'
+              ) : (
+                <>
               соединения: {fmtNumber(ingest.connections)}, буфер: {fmtNumber(buffered)}, очередь:{' '}
               {fmtNumber(qDepth)}/{fmtNumber(qCap)}
               {qCap > 0 ? ` (${fmtPercent(queuePct)})` : ''}
@@ -103,15 +135,18 @@ export function SystemPipelineTab({
                 ? `, потери буфера: ${fmtNumber(ingest.buffer_drops_total)} (${fmtNumber(bufferDropsPerSec)}/с)`
                 : ''}
               {num(ingest.circuit_open) >= 1 ? ', запись на паузе' : ''}
+                </>
+              )}
             </div>
           </div>
           <div className="pipeline-arrow">→</div>
-          <div className="pipeline-stage ok">
+          <div className={`pipeline-stage${chStatus ? ` ${chStatus}` : ''}`}>
             <div className="stage-name">ClickHouse</div>
-            <div className="stage-value">
-              {fmtNumber(storage.traffic_logs?.row_count)}
+            <div className="stage-value">{statsReady && chRows != null ? fmtNumber(chRows) : 'н/д'}</div>
+            <div className="stage-meta">
+              {chProcessLabel}; {chContainerLabel}
+              {statsReady && chRows != null ? ` · ${fmtNumber(chRows)} строк` : ''}
             </div>
-            <div className="stage-meta">строк в БД</div>
           </div>
         </div>
       </section>
@@ -128,7 +163,7 @@ export function SystemPipelineTab({
                   <th>Очередь / потери syslog</th>
                   <th>Скорость приёма, EPS</th>
                   <th>Принято всего</th>
-                  <th>Отброшено / отказ auth</th>
+                  <th>Отброшено / отказ входа</th>
                   <th>Последнее событие</th>
                 </tr>
               </thead>
@@ -156,8 +191,8 @@ export function SystemPipelineTab({
             </table>
           </div>
           <p className="hint">
-            Порты настраиваются в Система → Коннекторы. Syslog: счётчики до приёма; скорость: EPS
-            по коннектору; очередь и потери: буфер syslog.
+            Порты настраиваются в <Link to="/connectors">Коннекторы</Link>. Syslog: счётчики до приёма;
+            скорость: события в секунду по коннектору; очередь и потери: буфер syslog.
           </p>
         </section>
       ) : null}
@@ -261,7 +296,9 @@ export function SystemPipelineTab({
                   setRetention({ ...retention, [key]: Number(e.target.value) })
                 }
               />
-              <span className="field-hint">сейчас: {Number(retention[key] ?? 0)} дн.</span>
+              {Number(retention[key] ?? 0) !== Number(savedRetention[key] ?? 0) ? (
+                <span className="field-hint">сейчас: {Number(savedRetention[key] ?? 0)} дн.</span>
+              ) : null}
             </div>
           ))}
           <button type="submit" className="btn primary">
@@ -273,6 +310,6 @@ export function SystemPipelineTab({
           {retention.updated_at ? ` Обновлено: ${fmtDate(retention.updated_at)}` : ''}
         </p>
       </section>
-    </div>
+    </>
   );
 }

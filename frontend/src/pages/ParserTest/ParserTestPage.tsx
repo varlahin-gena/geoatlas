@@ -78,12 +78,16 @@ export default function ParserTestPage() {
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [fromParseErrors, setFromParseErrors] = useState(false);
 
+  const [bomStripped, setBomStripped] = useState(false);
+
   useEffect(() => {
     document.title = 'ГеоАтлас: Тест парсеров';
     try {
       const pre = localStorage.getItem('nm.parserTest.prefill');
       if (pre) {
-        setText(pre);
+        const hadBom = pre.charCodeAt(0) === 0xfeff;
+        setText(hadBom ? pre.slice(1) : pre);
+        setBomStripped(hadBom);
         setFromParseErrors(true);
         localStorage.removeItem('nm.parserTest.prefill');
       }
@@ -143,6 +147,9 @@ export default function ParserTestPage() {
         {fromParseErrors ? (
           <p className="parser-test-prefill" role="status">
             Строка подставлена из «Ошибок парсинга».
+            {bomStripped
+              ? ' Скрытый BOM (U+FEFF) в начале убран — из‑за него разбор мог ломаться.'
+              : ''}
           </p>
         ) : null}
 

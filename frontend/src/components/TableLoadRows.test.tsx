@@ -23,7 +23,9 @@ describe('TableLoadRows', () => {
       vi.advanceTimersByTime(100);
     });
     expect(screen.getByTestId('table-loading-stuck')).toBeInTheDocument();
-    screen.getByRole('button', { name: 'Повторить' }).click();
+    const retry = screen.getByRole('button', { name: 'Повторить' });
+    expect(retry.classList.contains('primary')).toBe(false);
+    retry.click();
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 

@@ -51,7 +51,7 @@ export interface ParserItem {
   spec?: ParserSpec;
 }
 
-interface ParseDryRunRow {
+export interface ParseDryRunRow {
   n: number;
   line: string;
   parsed: boolean;
@@ -62,6 +62,9 @@ interface ParseDryRunRow {
   dst_ip?: string;
   action?: string;
   proto?: string;
+  rule?: string;
+  src_zone?: string;
+  dst_zone?: string;
 }
 
 export interface ParseDryRunResult {
