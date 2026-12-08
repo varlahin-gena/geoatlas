@@ -7,7 +7,7 @@ import { MAP_VIEW_DEFAULTS, serializeMapViewSearch } from '@/pages/Map/mapQuery'
 export type AnomalySortKey = 'detected_at' | 'event_count' | 'severity' | 'code';
 export type AnomalySortDir = 'asc' | 'desc';
 
-export function severityRank(severity?: string): number {
+function severityRank(severity?: string): number {
   switch (severity) {
     case 'high':
       return 3;

@@ -67,7 +67,7 @@ function operatorError(e: unknown, fallback: string): string {
   return msg;
 }
 
-export async function findAnomalyByFingerprint(
+async function findAnomalyByFingerprint(
   fingerprint: string,
   signal?: AbortSignal,
 ): Promise<{ item: AnomalyEvent | null; related: AnomalyEvent[] }> {
