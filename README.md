@@ -1,7 +1,7 @@
 # ГеоАтлас
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15404/badge)](https://www.bestpractices.dev/projects/15404)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/varlahin-gena/geoatlas/badge)](https://securityscorecards.dev/viewer/?uri=github.com/varlahin-gena/geoatlas)
+[![OpenSSF Scorecard](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.scorecard.dev%2Fprojects%2Fgithub.com%2Fvarlahin-gena%2Fgeoatlas%3Fformat%3Djson&query=%24.score&label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/varlahin-gena/geoatlas)
 [![CodeQL](https://github.com/varlahin-gena/geoatlas/actions/workflows/codeql.yml/badge.svg)](https://github.com/varlahin-gena/geoatlas/actions/workflows/codeql.yml)
 [![Image scan](https://github.com/varlahin-gena/geoatlas/actions/workflows/image-scan.yml/badge.svg)](https://github.com/varlahin-gena/geoatlas/actions/workflows/image-scan.yml)
 [![CI](https://github.com/varlahin-gena/geoatlas/actions/workflows/ci.yml/badge.svg)](https://github.com/varlahin-gena/geoatlas/actions/workflows/ci.yml)
