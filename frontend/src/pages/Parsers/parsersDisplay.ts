@@ -30,7 +30,7 @@ export const FIELD_DEFS = [
 
 export type FieldKey = (typeof FIELD_DEFS)[number]['key'];
 
-export type TimeUnit = '' | 'auto' | 's' | 'ms';
+type TimeUnit = '' | 'auto' | 's' | 'ms';
 
 export type TransformsDraft = {
   timeUnit: TimeUnit;
@@ -110,20 +110,20 @@ export type BuiltinNote = {
   orderNote: string;
 };
 
-export function blankFields(): Record<FieldKey, string> {
+function blankFields(): Record<FieldKey, string> {
   const fields = {} as Record<FieldKey, string>;
   for (const def of FIELD_DEFS) fields[def.key] = '';
   return fields;
 }
 
-export function defaultFields(kind: ParserKind): Record<FieldKey, string> {
+function defaultFields(kind: ParserKind): Record<FieldKey, string> {
   const preset = kind === 'kv' ? KV_PRESET : CEF_PRESET;
   const fields = blankFields();
   for (const def of FIELD_DEFS) fields[def.key] = preset[def.key] ?? '';
   return fields;
 }
 
-export function blankTransforms(): TransformsDraft {
+function blankTransforms(): TransformsDraft {
   return {
     timeUnit: '',
     protoMapNumber: false,
@@ -218,7 +218,7 @@ export function commitFieldsJSON(draft: Draft): Draft {
   return { ...draft, fields: parsed.fields, fieldsJSON: null };
 }
 
-export function parseTransformsJSON(
+function parseTransformsJSON(
   raw: string,
 ): { ok: true; transforms: TransformsDraft } | { ok: false; error: string } {
   let data: unknown;
@@ -504,7 +504,7 @@ export function apiFieldErrors(message: string): FieldErrors | null {
   return null;
 }
 
-export function userFacingError(message: string, fallback: string): string {
+function userFacingError(message: string, fallback: string): string {
   const text = message.trim();
   if (!text) return fallback;
   if (/[А-Яа-яЁё]/.test(text)) return text;

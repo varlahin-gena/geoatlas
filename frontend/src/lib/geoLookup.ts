@@ -30,7 +30,7 @@ function cidrToRangeLabel(ip: string, bits: number): string | null {
 }
 
 /** IP / CIDR / start-end → lookup params. Empty input → null. */
-export function parseIPOrSubnet(
+function parseIPOrSubnet(
   raw: string,
 ):
   | { mode: 'ip'; ip: string; label: string }

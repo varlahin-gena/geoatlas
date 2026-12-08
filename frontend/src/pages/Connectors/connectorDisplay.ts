@@ -122,7 +122,7 @@ export function connectorLiveClass(kind: ConnectorLiveKind): string {
   return 'is-off';
 }
 
-export function connectorLiveTitle(kind: ConnectorLiveKind): string {
+function connectorLiveTitle(kind: ConnectorLiveKind): string {
   if (kind === 'on') return 'За последние 5 минут были события. Показан уже применённый приём.';
   if (kind === 'idle') return 'Приём включён, но за 5 минут событий не было.';
   return 'В применённом конфиге приём выключен, порт не слушает.';
