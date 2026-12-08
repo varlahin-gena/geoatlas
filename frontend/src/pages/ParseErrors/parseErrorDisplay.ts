@@ -106,7 +106,13 @@ export function invisibleRawNotes(raw?: string): string[] {
   const text = raw || '';
   if (!text) return notes;
   if (text.charCodeAt(0) === 0xfeff) notes.push('BOM (U+FEFF) в начале строки');
-  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) notes.push('управляющие символы');
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c <= 0x1f && c !== 0x09 && c !== 0x0a && c !== 0x0d) {
+      notes.push('управляющие символы');
+      break;
+    }
+  }
   return notes;
 }
 
