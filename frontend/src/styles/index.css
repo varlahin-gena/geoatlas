@@ -476,6 +476,9 @@ html[data-theme="light"] body.page-map .sidebar {
   margin-bottom: 0;
 }
 .topbar .map-chrome-more-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   list-style: none;
   cursor: pointer;
   font-size: 12px;
@@ -488,14 +491,14 @@ html[data-theme="light"] body.page-map .sidebar {
 .topbar .map-chrome-more-summary::-webkit-details-marker {
   display: none;
 }
-.topbar .map-chrome-more-summary::before {
-  content: '?';
-  display: inline-block;
-  margin-right: 6px;
+.topbar .map-chrome-more-caret {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
   color: var(--text-muted);
   transition: transform var(--duration-fast, 120ms) ease;
 }
-.topbar .map-chrome-more[open] > .map-chrome-more-summary::before {
+.topbar .map-chrome-more[open] > .map-chrome-more-summary > .map-chrome-more-caret {
   transform: rotate(90deg);
 }
 .topbar .map-chrome-more-body {

@@ -1,5 +1,10 @@
 import { Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+} from 'react-router-dom';
 import { AuthProvider } from '@/auth/AuthContext';
 import { RequireAuth } from '@/auth/RequireAuth';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -61,220 +66,116 @@ function Lazy({ children, label }: { children: React.ReactNode; label?: string }
   );
 }
 
-export default function App() {
+function auth(element: React.ReactNode, opts?: { admin?: boolean; allowMustReset?: boolean }) {
   return (
-    <BrowserRouter>
-      <ErrorBoundary label="приложение">
-        <AuthProvider>
-          <ToastProvider>
-            <CommandPaletteHost />
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route
-                path="/change-password"
-                element={
-                  <RequireAuth allowMustReset>
-                    <ChangePasswordPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/profile"
-                element={
-                  <RequireAuth>
-                    <Lazy label="профиль">
-                      <ProfilePage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/"
-                element={
-                  <RequireAuth>
-                    <Lazy label="карта">
-                      <MapPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-
-              <Route
-                path="/system"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="система">
-                      <SystemPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/users"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="пользователи">
-                      <UsersPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/api-tokens"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="API-токены">
-                      <ApiTokensPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/tls"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="HTTPS-сертификаты">
-                      <TlsPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/parse-errors"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="ошибки парсинга">
-                      <ParseErrorsPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/parsers"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="парсеры">
-                      <ParsersPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/parser-test"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="тест парсеров">
-                      <ParserTestPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/geo-missing"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="IP без координат">
-                      <GeoMissingPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/geo-ranges"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="база GeoIP">
-                      <GeoRangesPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/anomalies"
-                element={
-                  <RequireAuth>
-                    <Lazy label="анomalies">
-                      <AnomaliesPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/anomalies/engine"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="движок аномалий">
-                      <AnomalyEnginePage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/hunts"
-                element={
-                  <RequireAuth>
-                    <Lazy label="охоты">
-                      <HuntsPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/investigate"
-                element={
-                  <RequireAuth>
-                    <Lazy label="разбор">
-                      <InvestigatePage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/reputation"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="репутация">
-                      <ReputationPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="/connectors"
-                element={
-                  <RequireAuth admin>
-                    <Lazy label="коннекторы">
-                      <ConnectorsPage />
-                    </Lazy>
-                  </RequireAuth>
-                }
-              />
-              <Route path="/login.html" element={<Navigate to="/login" replace />} />
-              <Route path="/index.html" element={<Navigate to="/" replace />} />
-              <Route path="/system.html" element={<Navigate to="/system" replace />} />
-              <Route path="/users.html" element={<Navigate to="/users" replace />} />
-              <Route path="/api-tokens.html" element={<Navigate to="/api-tokens" replace />} />
-              <Route path="/tls.html" element={<Navigate to="/tls" replace />} />
-              <Route path="/parse-errors.html" element={<Navigate to="/parse-errors" replace />} />
-              <Route path="/parser-test.html" element={<Navigate to="/parser-test" replace />} />
-              <Route path="/geo-missing.html" element={<Navigate to="/geo-missing" replace />} />
-              <Route path="/geo-ranges.html" element={<Navigate to="/geo-ranges" replace />} />
-              <Route path="/reputation.html" element={<Navigate to="/reputation" replace />} />
-              <Route path="/anomalies.html" element={<Navigate to="/anomalies" replace />} />
-              <Route path="/investigate.html" element={<Navigate to="/investigate" replace />} />
-              <Route path="/change-password.html" element={<Navigate to="/change-password" replace />} />
-              <Route
-                path="*"
-                element={
-                  <Lazy label="404">
-                    <NotFoundPage />
-                  </Lazy>
-                }
-              />
-            </Routes>
-          </ToastProvider>
-        </AuthProvider>
-      </ErrorBoundary>
-    </BrowserRouter>
+    <RequireAuth admin={opts?.admin} allowMustReset={opts?.allowMustReset}>
+      {element}
+    </RequireAuth>
   );
+}
+
+function lazyPage(label: string, page: React.ReactNode, opts?: { admin?: boolean }) {
+  return auth(<Lazy label={label}>{page}</Lazy>, opts);
+}
+
+function AppShell() {
+  return (
+    <ErrorBoundary label="приложение">
+      <AuthProvider>
+        <ToastProvider>
+          <CommandPaletteHost />
+          <Outlet />
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
+  );
+}
+
+const router = createBrowserRouter([
+  {
+    element: <AppShell />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      {
+        path: '/change-password',
+        element: auth(<ChangePasswordPage />, { allowMustReset: true }),
+      },
+      { path: '/profile', element: lazyPage('профиль', <ProfilePage />) },
+      { path: '/', element: lazyPage('карта', <MapPage />) },
+      { path: '/system', element: lazyPage('система', <SystemPage />, { admin: true }) },
+      { path: '/users', element: lazyPage('пользователи', <UsersPage />, { admin: true }) },
+      {
+        path: '/api-tokens',
+        element: lazyPage('API-токены', <ApiTokensPage />, { admin: true }),
+      },
+      {
+        path: '/tls',
+        element: lazyPage('HTTPS-сертификаты', <TlsPage />, { admin: true }),
+      },
+      {
+        path: '/parse-errors',
+        element: lazyPage('ошибки парсинга', <ParseErrorsPage />, { admin: true }),
+      },
+      {
+        path: '/parsers',
+        element: lazyPage('парсеры', <ParsersPage />, { admin: true }),
+      },
+      {
+        path: '/parser-test',
+        element: lazyPage('тест парсеров', <ParserTestPage />, { admin: true }),
+      },
+      {
+        path: '/geo-missing',
+        element: lazyPage('IP без координат', <GeoMissingPage />, { admin: true }),
+      },
+      {
+        path: '/geo-ranges',
+        element: lazyPage('база GeoIP', <GeoRangesPage />, { admin: true }),
+      },
+      { path: '/anomalies', element: lazyPage('аномалии', <AnomaliesPage />) },
+      {
+        path: '/anomalies/engine',
+        element: lazyPage('движок аномалий', <AnomalyEnginePage />, { admin: true }),
+      },
+      { path: '/hunts', element: lazyPage('охоты', <HuntsPage />) },
+      { path: '/investigate', element: lazyPage('разбор', <InvestigatePage />) },
+      {
+        path: '/reputation',
+        element: lazyPage('репутация', <ReputationPage />, { admin: true }),
+      },
+      {
+        path: '/connectors',
+        element: lazyPage('коннекторы', <ConnectorsPage />, { admin: true }),
+      },
+      { path: '/login.html', element: <Navigate to="/login" replace /> },
+      { path: '/index.html', element: <Navigate to="/" replace /> },
+      { path: '/system.html', element: <Navigate to="/system" replace /> },
+      { path: '/users.html', element: <Navigate to="/users" replace /> },
+      { path: '/api-tokens.html', element: <Navigate to="/api-tokens" replace /> },
+      { path: '/tls.html', element: <Navigate to="/tls" replace /> },
+      { path: '/parse-errors.html', element: <Navigate to="/parse-errors" replace /> },
+      { path: '/parser-test.html', element: <Navigate to="/parser-test" replace /> },
+      { path: '/geo-missing.html', element: <Navigate to="/geo-missing" replace /> },
+      { path: '/geo-ranges.html', element: <Navigate to="/geo-ranges" replace /> },
+      { path: '/reputation.html', element: <Navigate to="/reputation" replace /> },
+      { path: '/anomalies.html', element: <Navigate to="/anomalies" replace /> },
+      { path: '/investigate.html', element: <Navigate to="/investigate" replace /> },
+      {
+        path: '/change-password.html',
+        element: <Navigate to="/change-password" replace />,
+      },
+      {
+        path: '*',
+        element: (
+          <Lazy label="404">
+            <NotFoundPage />
+          </Lazy>
+        ),
+      },
+    ],
+  },
+]);
+
+export default function App() {
+  return <RouterProvider router={router} />;
 }

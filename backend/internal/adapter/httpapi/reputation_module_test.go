@@ -62,9 +62,16 @@ func TestReputationEnabledOnMe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("login %d", resp.StatusCode)
+	}
+	var loginUser map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&loginUser); err != nil {
+		t.Fatal(err)
+	}
+	if loginUser["reputationEnabled"] != true {
+		t.Fatalf("login reputationEnabled: want true, got %#v", loginUser["reputationEnabled"])
 	}
 
 	me, err := client.Get(ts.URL + "/api/auth/me")

@@ -22,6 +22,7 @@ import {
   readMapAlert,
   rememberMapAlert,
 } from './AnomalyActiveBanner';
+import { AnomalyInvestigateDrawer } from './AnomalyInvestigateDrawer';
 import { useGeoWizard } from './useGeoWizard';
 import { anomalyMapToView, useMapAnomalies } from './useMapAnomalies';
 import type { AnomalyEvent } from '@/api/anomalies';
@@ -49,6 +50,7 @@ function MapChromeShell({
   truncHint,
   infoDockVisible,
   activeAlert,
+  alertFingerprint,
   returnToLiveMap,
   anomaliesSummary,
   anomaliesOpen,
@@ -81,6 +83,7 @@ function MapChromeShell({
   truncHint: string;
   infoDockVisible: boolean;
   activeAlert: ReturnType<typeof readMapAlert>;
+  alertFingerprint: string | null;
   returnToLiveMap: () => void;
   anomaliesSummary: ReturnType<typeof useMapAnomalies>['summary'];
   anomaliesOpen: boolean;
@@ -183,6 +186,13 @@ function MapChromeShell({
               showStatsTab: showStats,
             }}
           />
+
+          {alertFingerprint ? (
+            <AnomalyInvestigateDrawer
+              fingerprint={alertFingerprint}
+              onClose={returnToLiveMap}
+            />
+          ) : null}
 
           <MapDetailPanel detail={detail} onClose={closeDetail} />
         </div>
@@ -682,6 +692,7 @@ export default function MapPage() {
         truncHint={truncHint}
         infoDockVisible={viz.infoDockVisible}
         activeAlert={activeAlert}
+        alertFingerprint={alertFingerprint}
         returnToLiveMap={returnToLiveMap}
         anomaliesSummary={anomalies.summary}
         anomaliesOpen={anomalies.open}

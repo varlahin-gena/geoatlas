@@ -5,24 +5,42 @@ export const TERM = {
   hunt: 'Охота',
   episode: 'Эпизод',
   episodes: 'Эпизоды',
-  peer: 'Пир',
-  peers: 'Пиры',
+  peer: 'Связь',
+  peers: 'Связи',
   peerHint: 'связанный узел / IP',
   scope: 'Область',
+  /** Map edge / arc count in a saved hunt view. */
+  huntEdges: 'Связи на карте',
+  huntThreshold: 'Порог срабатывания',
 } as const;
 
 export const COPY = {
-  episodesLoadFailed: 'Не удалось загрузить эпизоды',
+  episodesLoadFailed: 'Не удалось загрузить связанные алерты',
   huntsLoadFailed: 'Не удалось загрузить охоты',
   huntsEmptyTitle: 'Нет охот',
   huntsEmptyDesc:
     'Сохраните текущий вид карты кнопкой «Сохранить охоту»: период, группировка и фильтры останутся в одном месте.',
   huntDeleteConfirm: 'Удалить охоту?',
   huntsLoading: 'Загрузка охот…',
-  peersHead: 'Пиры источника',
+  huntsRefreshing: 'Обновление…',
+  huntRunConfirm: 'Запустить охоту по сохранённому виду карты?',
+  huntEdgeHint: 'Число дуг (связей) в сохранённом виде карты',
+  huntRatioHint: 'Во сколько раз стало больше связей, чем в прошлый запуск',
+  installProfileHint:
+    'Профиль задаётся при установке (низкая / средняя / высокая) и задаёт исходные пороги; правки на странице их переопределяют.',
+  engineDisabledBanner: 'Модуль аномалий выключен на сервере. Включите его в конфигурации службы.',
+  engineDisableConfirm:
+    'Выключить поиск аномалий?\nЖурнал и карта перестанут получать новые сигналы, пока снова не включите.',
+  engineDirtyLeave: 'Есть несохранённые правки. Уйти без сохранения?',
+  engineThresholdImpact: 'После сохранения действует со следующего прохода проверки.',
+  peersHead: 'Связи источника',
   peersEmpty:
     'Нет связей за период. На карту попадают только пары адресов с координатами; если дуга на карте есть, откройте «На карте» с тем же запросом.',
-  peersLoading: 'Загрузка пиров…',
+  peersLoading: 'Загрузка связей…',
+  closeConfirmHint: 'Закрытие необратимо (без подтверждения)',
+  investigateHint: 'Разбор на карте: контекст, связи, действия',
+  mapHint: 'Тот же запрос и период на карте',
+  peersActionHint: 'Связанные пары адресов за период карты',
 } as const;
 
 export function scopeLabel(scope: string): string {

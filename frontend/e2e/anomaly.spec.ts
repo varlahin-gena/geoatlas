@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { MAP_FIXTURE, installSessionMocks, loginAs, seedCsrf } from './helpers';
 
 test.describe('anomaly strip', () => {
-  test('peek opens on map and На карте updates query string', async ({ page }) => {
+  test('peek opens on map and Разбор updates query string', async ({ page }) => {
     await installSessionMocks(page, 'administrator', { events: MAP_FIXTURE, geoCount: 1000 });
     await page.unroute('**/api/anomalies/summary');
     await page.unroute(/\/api\/anomalies(\/|\?|$)/);
@@ -51,7 +51,7 @@ test.describe('anomaly strip', () => {
     await expect(page.locator('.anomaly-panel')).toBeVisible();
     await expect(page).toHaveURL(/\/($|\?)/);
     await expect(page.getByRole('link', { name: 'Все аномалии' })).toBeVisible();
-    await page.getByRole('button', { name: 'На карте' }).click();
+    await page.getByRole('button', { name: 'Разбор' }).click();
     await expect(page).toHaveURL(/q=src/);
     await expect(page).toHaveURL(/group=ip/);
     await expect(page).toHaveURL(/alert=deadbeef/);

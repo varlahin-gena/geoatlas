@@ -151,3 +151,69 @@
   font-size: 12px;
   padding: 4px 8px;
 }
+
+.anomaly-investigate-drawer {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: var(--z-map-dock);
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: var(--shadow-menu);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.anomaly-investigate-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.anomaly-investigate-drawer-body {
+  overflow: auto;
+  padding: 10px 12px 14px;
+  min-height: 0;
+}
+
+.anomaly-investigate-drawer .investigate-card {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  gap: 12px;
+}
+
+.anomaly-investigate-drawer .investigate-title {
+  font-size: 14px;
+}
+
+.anomaly-investigate-drawer .investigate-detail,
+.anomaly-investigate-drawer .investigate-code {
+  font-size: 12px;
+}
+
+.anomaly-investigate-drawer .investigate-delta {
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .anomaly-investigate-drawer {
+    top: auto;
+    bottom: 0;
+    right: 0;
+    left: 0;
+    width: 100%;
+    max-height: min(72vh, 100%);
+    border-radius: 12px 12px 0 0;
+  }
+}

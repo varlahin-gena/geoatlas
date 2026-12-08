@@ -74,11 +74,21 @@ export function SearchBuilder({
   onOpenChange,
   search,
   onApply,
+  variant = 'map',
+  applyLabel,
+  closeOnApply,
+  onBuilderChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   search: string;
   onApply: (query: string) => void;
+  /** `admin` — без вкладок шаблонов и map-примеров (исключения движка). */
+  variant?: 'map' | 'admin';
+  applyLabel?: string;
+  /** Default: true on map, false on admin (draft until page Save). */
+  closeOnApply?: boolean;
+  onBuilderChange?: () => void;
 }) {
   const { isAdmin } = useAuth();
   const { toast } = useToast();
@@ -87,9 +97,12 @@ export function SearchBuilder({
   const [rows, setRows] = useState<BuilderRow[]>([createDefaultBuilderRow()]);
   const [mine, setMine] = useState<Template[]>([]);
   const [all, setAll] = useState<Template[]>([]);
+  const slim = variant === 'admin';
+  const applyText = applyLabel ?? (slim ? 'В черновик' : 'Применить');
+  const shouldCloseOnApply = closeOnApply ?? !slim;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || slim) return;
     function onDoc(e: MouseEvent) {
       const t = e.target as Node;
       if (panelRef.current?.contains(t)) return;
@@ -99,10 +112,10 @@ export function SearchBuilder({
     }
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
-  }, [open, onOpenChange]);
+  }, [open, onOpenChange, slim]);
 
   useEffect(() => {
-    if (!open || (tab !== 'mine' && tab !== 'all')) return;
+    if (!open || slim || (tab !== 'mine' && tab !== 'all')) return;
     const controller = new AbortController();
     void loadTemplates(tab, controller.signal);
     return () => controller.abort();
@@ -129,11 +142,12 @@ export function SearchBuilder({
   function applyRows(next = rows) {
     const q = serializeSearchBuilderRows(next);
     onApply(q);
-    onOpenChange(false);
+    if (shouldCloseOnApply) onOpenChange(false);
   }
 
   function updateRow(idx: number, patch: Partial<BuilderRow>) {
     setRows((prev) => prev.map((r, i) => (i === idx ? ({ ...r, ...patch } as BuilderRow) : r)));
+    onBuilderChange?.();
   }
 
   return (
@@ -142,44 +156,66 @@ export function SearchBuilder({
       className={`search-builder-panel${open ? ' open' : ''}`}
       id="searchBuilderPanel"
     >
-      <div className="search-builder-tabs" role="tablist">
-        <button
-          type="button"
-          className={`search-builder-tab${tab === 'builder' ? ' active' : ''}`}
-          onClick={() => setTab('builder')}
-        >
-          Конструктор
-        </button>
-        <button
-          type="button"
-          className={`search-builder-tab${tab === 'mine' ? ' active' : ''}`}
-          onClick={() => setTab('mine')}
-        >
-          Мои запросы
-        </button>
-        {isAdmin ? (
+      {!slim ? (
+        <div className="search-builder-tabs" role="tablist">
           <button
             type="button"
-            className={`search-builder-tab${tab === 'all' ? ' active' : ''}`}
-            onClick={() => setTab('all')}
+            role="tab"
+            aria-selected={tab === 'builder'}
+            className={`search-builder-tab${tab === 'builder' ? ' active' : ''}`}
+            onClick={() => setTab('builder')}
           >
-            Все шаблоны
+            Конструктор
           </button>
-        ) : null}
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'mine'}
+            className={`search-builder-tab${tab === 'mine' ? ' active' : ''}`}
+            onClick={() => setTab('mine')}
+          >
+            Мои запросы
+          </button>
+          {isAdmin ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'all'}
+              className={`search-builder-tab${tab === 'all' ? ' active' : ''}`}
+              onClick={() => setTab('all')}
+            >
+              Все шаблоны
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
-      {tab === 'builder' ? (
+      {tab === 'builder' || slim ? (
         <div className="search-builder-tab-panel">
           <div className="search-builder-head">
-            <div className="search-builder-title">Конструктор запроса</div>
+            <div className="search-builder-title">
+              {slim ? 'Условие исключения' : 'Конструктор запроса'}
+            </div>
             <div className="search-builder-actions">
               <button type="button" className="primary" onClick={() => applyRows()}>
-                Применить
+                {applyText}
               </button>
-              <button type="button" onClick={() => setRows((r) => [...r, createDefaultBuilderRow()])}>
+              <button
+                type="button"
+                onClick={() => {
+                  setRows((r) => [...r, createDefaultBuilderRow()]);
+                  onBuilderChange?.();
+                }}
+              >
                 Условие
               </button>
-              <button type="button" onClick={() => setRows((r) => [...r, createDefaultBuilderGroup()])}>
+              <button
+                type="button"
+                onClick={() => {
+                  setRows((r) => [...r, createDefaultBuilderGroup()]);
+                  onBuilderChange?.();
+                }}
+              >
                 Группа
               </button>
               <button
@@ -188,30 +224,40 @@ export function SearchBuilder({
                 onClick={() => {
                   setRows([createDefaultBuilderRow()]);
                   onApply('');
+                  onBuilderChange?.();
                 }}
               >
                 Сбросить
               </button>
             </div>
           </div>
-          <div className="search-builder-chips" aria-label="Примеры запросов">
-            {SEARCH_EXAMPLE_CHIPS.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                className="search-example-chip"
-                onClick={() => {
-                  onApply(chip.query);
-                  onOpenChange(false);
-                }}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-          <div className="search-builder-hint">
-            Примеры: src_ip=10.0.0.1 · действие allow/deny · device:fw1 (поле action в запросе)
-          </div>
+          {!slim ? (
+            <>
+              <div className="search-builder-chips" aria-label="Примеры запросов">
+                {SEARCH_EXAMPLE_CHIPS.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    className="search-example-chip"
+                    onClick={() => {
+                      onApply(chip.query);
+                      if (shouldCloseOnApply) onOpenChange(false);
+                    }}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+              <div className="search-builder-hint">
+                Примеры: src_ip=10.0.0.1 · действие allow/deny · device:fw1 (поле action в запросе)
+              </div>
+            </>
+          ) : (
+            <div className="search-builder-hint">
+              Попадёт в черновик страницы — нажмите «Сохранить», чтобы проверка начала молчать по
+              этому трафику.
+            </div>
+          )}
           <div className="search-builder-rows">
             {rows.map((row, idx) => (
               <div

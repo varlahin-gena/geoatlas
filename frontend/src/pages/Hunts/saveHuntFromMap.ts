@@ -3,6 +3,7 @@ import {
   extractHuntPlace,
   huntFilterLabel,
   huntGroupLabel,
+  huntOperatorError,
   huntPeriodLabel,
   huntQueryLabel,
 } from './huntDisplay';
@@ -51,19 +52,21 @@ export async function saveHuntFromMap(
   name: string,
   mapState: HuntMapState,
   toast: (msg: string, kind?: 'success' | 'error' | 'warn') => void,
+  notes?: string,
 ): Promise<boolean> {
   const trimmed = name.trim();
   if (!trimmed) return false;
   try {
     await createHunt({
       name: trimmed,
+      notes: (notes || '').trim() || undefined,
       map: mapState,
       schedule: DEFAULT_SCHEDULE,
     });
-    toast('Охота сохранена', 'success');
+    toast('Охота сохранена — расписание на странице Охоты', 'success');
     return true;
   } catch (e) {
-    toast(e instanceof Error ? e.message : 'Ошибка сохранения охоты', 'error');
+    toast(huntOperatorError(e, 'Не удалось сохранить охоту'), 'error');
     return false;
   }
 }

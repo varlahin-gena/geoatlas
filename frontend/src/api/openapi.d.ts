@@ -5390,6 +5390,7 @@ export interface components {
             current_password?: string;
         };
         AnomalyAssignRequest: {
+            /** @description Исполнитель; пустая строка снимает назначение. */
             assigned_to: string;
         };
         GeoRangeAppendRequest: {

@@ -111,11 +111,11 @@ func (h *AuthHandler) withModuleFlags(resp authUserResponse) authUserResponse {
 // Login — POST /api/auth/login
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if h.authDisabled() {
-		writeJSON(w, http.StatusOK, authUserResponse{
+		writeJSON(w, http.StatusOK, h.withModuleFlags(authUserResponse{
 			Username:     "anonymous",
 			Role:         auth.RoleAdministrator,
 			AuthDisabled: true,
-		})
+		}))
 		return
 	}
 	if h.authUC == nil {
@@ -207,7 +207,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if h.sessions != nil {
 		SetCookie(w, r, out.Token, auth.CookieTTLForRole(out.User.Role, h.sessions.TTL()))
 	}
-	writeJSON(w, http.StatusOK, userResponse(out.User))
+	writeJSON(w, http.StatusOK, h.withModuleFlags(userResponse(out.User)))
 }
 
 // Logout — POST /api/auth/logout

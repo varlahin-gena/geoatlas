@@ -131,10 +131,24 @@ describe('anomalyDisplay', () => {
   });
 
   it('sorts anomalies and toggles direction', () => {
-    const a = { fingerprint: 'a', detected_at: '2026-11-11T10:00:00Z', event_count: 10 } as AnomalyEvent;
-    const b = { fingerprint: 'b', detected_at: '2026-11-11T12:00:00Z', event_count: 5 } as AnomalyEvent;
+    const a = {
+      fingerprint: 'a',
+      detected_at: '2026-11-11T10:00:00Z',
+      event_count: 10,
+      severity: 'warn',
+      code: 'port_scan',
+    } as AnomalyEvent;
+    const b = {
+      fingerprint: 'b',
+      detected_at: '2026-11-11T12:00:00Z',
+      event_count: 5,
+      severity: 'high',
+      code: 'beaconing',
+    } as AnomalyEvent;
     expect(compareAnomalies(a, b, 'detected_at', 'desc')).toBeGreaterThan(0);
     expect(compareAnomalies(a, b, 'event_count', 'desc')).toBeLessThan(0);
+    expect(compareAnomalies(a, b, 'severity', 'desc')).toBeGreaterThan(0);
+    expect(compareAnomalies(a, b, 'code', 'asc')).not.toBe(0);
     expect(nextAnomalySort('detected_at', 'desc', 'detected_at')).toEqual({
       key: 'detected_at',
       dir: 'asc',

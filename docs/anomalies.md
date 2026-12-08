@@ -25,7 +25,7 @@
 На карте — полоска/баннер со ссылкой на `/anomalies`. На странице аномалий:
 
 - **«Связи»** — рёбра из `GET /api/events` по `src`/map.q (агрегированные peers, не сырой PCAP);
-- **«Разбор»** — страница [`/investigate?alert=<fingerprint>`](ui.md): шапка алерта, peers, ack/assign, клиентский CSV peers, сохранение query как search template, deep-link на карту (без встраивания MapLibre).
+- **«Разбор»** — карта с `?alert=<fingerprint>` и боковой карточкой (контекст, связи, ack/assign). Полный вид: [`/investigate?alert=…`](ui.md) (CSV, шаблон, охота).
 
 Fingerprint в URL даёт ссылку на алерт; отдельного хранилища кейсов нет.
 
@@ -100,7 +100,7 @@ Fingerprint в URL даёт ссылку на алерт; отдельного �
 ## Ack и назначение
 
 - **Ack** — `POST /api/anomalies/{fingerprint}/ack` (сессия login): событие отмечено обработанным; могут заполниться `ack_by` / `assigned_to`.
-- **Assign** — `POST /api/anomalies/{fingerprint}/assign`: исполнитель из `GET /api/users/directory`.
-- В UI на `/anomalies` — список, переключатель «Показывать закрытые», назначение ответственного.
+- **Assign** — `POST /api/anomalies/{fingerprint}/assign`: исполнитель из `GET /api/users/directory`. Пустой `assigned_to` снимает назначение.
+- В UI на `/anomalies` — список, переключатель «Показывать закрытые», назначение / снятие ответственного.
 
 Контракт: [`openapi.yaml`](../openapi.yaml). Роли: [ui.md — доступ](ui.md#роли-и-доступ).

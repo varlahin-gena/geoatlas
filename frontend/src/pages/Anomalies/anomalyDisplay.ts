@@ -4,8 +4,21 @@ import { buildPeriodQuery } from '@/pages/Map/mapConstants';
 import { anomalyMapToView } from '@/pages/Map/useMapAnomalies';
 import { MAP_VIEW_DEFAULTS, serializeMapViewSearch } from '@/pages/Map/mapQuery';
 
-export type AnomalySortKey = 'detected_at' | 'event_count';
+export type AnomalySortKey = 'detected_at' | 'event_count' | 'severity' | 'code';
 export type AnomalySortDir = 'asc' | 'desc';
+
+function severityRank(severity?: string): number {
+  switch (severity) {
+    case 'high':
+      return 3;
+    case 'warn':
+      return 2;
+    case 'info':
+      return 1;
+    default:
+      return 0;
+  }
+}
 
 export type AnomalyDescriptionParts = {
   subject: string;
@@ -267,6 +280,10 @@ export function compareAnomalies(
   let cmp = 0;
   if (key === 'event_count') {
     cmp = (a.event_count || 0) - (b.event_count || 0);
+  } else if (key === 'severity') {
+    cmp = severityRank(a.severity) - severityRank(b.severity);
+  } else if (key === 'code') {
+    cmp = eventCodeLabel(a).localeCompare(eventCodeLabel(b), 'ru');
   } else {
     const ta = Date.parse(a.detected_at || '');
     const tb = Date.parse(b.detected_at || '');

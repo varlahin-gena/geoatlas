@@ -448,6 +448,24 @@ func TestRepNewSrc(t *testing.T) {
 	}
 }
 
+func TestAssignAllowsClear(t *testing.T) {
+	store := &fakeStore{}
+	scan := &fakeScan{oldest: time.Now().Add(-30 * 24 * time.Hour)}
+	svc := newSvc(store, scan, nil)
+	if err := svc.Assign(context.Background(), "deadbeef", "alice", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if store.assignedTo != "alice" || store.assignedBy != "bob" {
+		t.Fatalf("assign: %+v", store)
+	}
+	if err := svc.Assign(context.Background(), "deadbeef", "", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if store.assignedTo != "" {
+		t.Fatalf("clear assign=%q", store.assignedTo)
+	}
+}
+
 func TestAckCreatesSuppressionWindow(t *testing.T) {
 	store := &fakeStore{}
 	scan := &fakeScan{oldest: time.Now().Add(-30 * 24 * time.Hour)}
