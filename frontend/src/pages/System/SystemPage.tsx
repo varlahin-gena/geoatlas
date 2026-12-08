@@ -348,6 +348,7 @@ export default function SystemPage() {
               <span className="sm-label">Потери</span>
               <span
                 className={`sm-value ${toneClass(dropsTone(dropsPerSec + syslogngDropsPerSec, bufferDropsPerSec))}`}
+                id="statusDrops"
                 title={`приём ${fmtNumber(dropsPerSec)}/с, буфер ${fmtNumber(bufferDropsPerSec)}/с, syslog ${fmtNumber(syslogngDropsPerSec)}/с`}
               >
                 {fmtNumber(dropsPerSec + bufferDropsPerSec + syslogngDropsPerSec)}/с
