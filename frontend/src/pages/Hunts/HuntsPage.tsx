@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   deleteHunt,
   listMyHunts,
@@ -9,18 +17,35 @@ import {
 } from '@/api/hunts';
 import { huntMapHref } from '@/pages/Hunts/huntMapState';
 import {
+  compareHunts,
   huntCardSubtitle,
   huntCardTitle,
   huntLastRunLabel,
+  huntMatchesQuery,
+  huntOperatorError,
   huntQueryLabel,
   huntScheduleSummary,
+  huntSkipReasonRu,
+  type HuntSortKey,
 } from '@/pages/Hunts/huntDisplay';
 import { AdminLayout } from '@/components/AdminLayout';
 import { EmptyState, ContentSkeleton } from '@/components/Skeleton';
 import { useToast } from '@/components/Toast';
 import { COPY } from '@/lib/glossary';
-import { fmtDate, fmtNumber } from '@/lib/format';
+import { fmtNumber } from '@/lib/format';
 import './hunts.css';
+
+function clampInt(raw: string, min: number, max: number, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function clampFloat(raw: string, min: number, max: number, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
 
 const DEFAULT_SCHEDULE = {
   enabled: false,
@@ -98,12 +123,23 @@ function HuntEditModal({
   }));
   const dialogRef = useDialogA11y<HTMLFormElement>(true, onClose);
 
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const t = window.setTimeout(() => setSlow(true), 4000);
+    return () => window.clearTimeout(t);
+  }, [busy]);
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!draft.name.trim() || busy) return;
     onSave({
       ...draft,
       name: draft.name.trim(),
+      notes: (draft.notes || '').trim() || undefined,
       schedule: { ...DEFAULT_SCHEDULE, ...draft.schedule },
     });
   }
@@ -122,12 +158,15 @@ function HuntEditModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-busy={busy}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         onSubmit={onSubmit}
       >
         <h3 id={titleId}>Настройки охоты</h3>
-        <p className="save-hunt-lead">Имя, заметки и порог расписания.</p>
+        <p className="save-hunt-lead">
+          Имя и заметки. Расписание — когда проверять вид карты и когда писать алерт в Аномалии.
+        </p>
 
         <div className="field">
           <label htmlFor="hunt-edit-name">Название</label>
@@ -168,80 +207,100 @@ function HuntEditModal({
               })
             }
           />
-          Расписание включено
+          Проверять по расписанию
         </label>
 
-        <div className="hunt-edit-row">
-          <div className="field">
-            <label htmlFor="hunt-edit-interval">Интервал (мин)</label>
-            <input
-              id="hunt-edit-interval"
-              type="number"
-              min={15}
-              max={1440}
-              disabled={busy}
-              value={draft.schedule?.interval_min ?? 60}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  schedule: {
-                    ...DEFAULT_SCHEDULE,
-                    ...draft.schedule,
-                    interval_min: Number(e.target.value),
-                  },
-                })
-              }
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="hunt-edit-threshold">Порог рёбер</label>
-            <input
-              id="hunt-edit-threshold"
-              type="number"
-              min={0}
-              disabled={busy}
-              value={draft.schedule?.edge_threshold ?? 0}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  schedule: {
-                    ...DEFAULT_SCHEDULE,
-                    ...draft.schedule,
-                    edge_threshold: Number(e.target.value),
-                  },
-                })
-              }
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="hunt-edit-ratio">Рост к прошлому запуску (×)</label>
-            <input
-              id="hunt-edit-ratio"
-              type="number"
-              min={1}
-              step={0.1}
-              disabled={busy}
-              value={draft.schedule?.edge_ratio ?? 3}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  schedule: {
-                    ...DEFAULT_SCHEDULE,
-                    ...draft.schedule,
-                    edge_ratio: Number(e.target.value),
-                  },
-                })
-              }
-            />
-          </div>
-        </div>
+        {draft.schedule?.enabled ? (
+          <fieldset className="hunt-schedule-fields">
+            <legend className="visually-hidden">Параметры расписания</legend>
+            <div className="hunt-edit-row">
+              <div className="field">
+                <label htmlFor="hunt-edit-interval">Как часто проверять (мин)</label>
+                <input
+                  id="hunt-edit-interval"
+                  type="number"
+                  min={15}
+                  max={1440}
+                  required
+                  disabled={busy}
+                  value={draft.schedule?.interval_min ?? 60}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      schedule: {
+                        ...DEFAULT_SCHEDULE,
+                        ...draft.schedule,
+                        interval_min: clampInt(e.target.value, 15, 1440, 60),
+                      },
+                    })
+                  }
+                />
+                <span className="field-hint">Не чаще чем раз в 15 минут.</span>
+              </div>
+              <div className="field">
+                <label htmlFor="hunt-edit-threshold">Алерт, если связей на карте ≥</label>
+                <input
+                  id="hunt-edit-threshold"
+                  type="number"
+                  min={0}
+                  required
+                  disabled={busy}
+                  value={draft.schedule?.edge_threshold ?? 0}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      schedule: {
+                        ...DEFAULT_SCHEDULE,
+                        ...draft.schedule,
+                        edge_threshold: clampInt(e.target.value, 0, 1_000_000, 0),
+                      },
+                    })
+                  }
+                />
+                <span className="field-hint">{COPY.huntEdgeHint}</span>
+              </div>
+              <div className="field">
+                <label htmlFor="hunt-edit-ratio">Или рост к прошлому запуску ≥</label>
+                <input
+                  id="hunt-edit-ratio"
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={0.1}
+                  required
+                  disabled={busy}
+                  value={draft.schedule?.edge_ratio ?? 3}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      schedule: {
+                        ...DEFAULT_SCHEDULE,
+                        ...draft.schedule,
+                        edge_ratio: clampFloat(e.target.value, 1, 100, 3),
+                      },
+                    })
+                  }
+                />
+                <span className="field-hint">{COPY.huntRatioHint}</span>
+              </div>
+            </div>
+          </fieldset>
+        ) : (
+          <p className="hint">Расписание выключено — запуск только кнопкой «Запустить».</p>
+        )}
+
+        {slow ? (
+          <p className="hint" role="status">
+            Долго нет ответа — проверьте сеть; можно закрыть и повторить позже.
+          </p>
+        ) : null}
 
         <div className="modal-actions">
-          <button type="submit" className="btn primary" disabled={busy || !draft.name.trim()}>
-            {busy ? 'Сохранение…' : 'Сохранить'}
-          </button>
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
             Отмена
+          </button>
+          <button type="submit" className="btn primary" disabled={busy || !draft.name.trim()}>
+            {busy ? 'Сохранение…' : 'Сохранить'}
           </button>
         </div>
       </form>
@@ -262,7 +321,16 @@ function HuntDeleteModal({
 }) {
   const titleId = useId();
   const dialogRef = useDialogA11y<HTMLDivElement>(true, onClose);
-  const title = huntCardTitle(hunt);
+  const name = (hunt.name || '').trim() || huntCardTitle(hunt);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const t = window.setTimeout(() => setSlow(true), 4000);
+    return () => window.clearTimeout(t);
+  }, [busy]);
 
   return (
     <div
@@ -278,13 +346,19 @@ function HuntDeleteModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-busy={busy}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <h3 id={titleId}>{COPY.huntDeleteConfirm}</h3>
         <p className="save-hunt-lead">
-          Охота «{title}» будет удалена. Это действие нельзя отменить.
+          Охота «{name}» будет удалена. Это действие нельзя отменить.
         </p>
+        {slow ? (
+          <p className="hint" role="status">
+            Долго нет ответа — проверьте сеть; можно закрыть и повторить позже.
+          </p>
+        ) : null}
         <div className="modal-actions">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
             Отмена
@@ -300,23 +374,60 @@ function HuntDeleteModal({
 
 export default function HuntsPage() {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<SavedHunt[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [running, setRunning] = useState<string | null>(null);
   const [editing, setEditing] = useState<SavedHunt | null>(null);
   const [deleting, setDeleting] = useState<SavedHunt | null>(null);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<HuntSortKey>('name');
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [focusIdx, setFocusIdx] = useState(0);
+  const [statusMsg, setStatusMsg] = useState('');
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const shelfRef = useRef<HTMLUListElement | null>(null);
+  const modalOpen = Boolean(editing || deleting);
+
+  const visible = useMemo(() => {
+    const filtered = rows.filter((h) => huntMatchesQuery(h, query));
+    return [...filtered].sort((a, b) => compareHunts(a, b, sort));
+  }, [rows, query, sort]);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const soft = rowsRef.current.length > 0;
+    if (soft) setRefreshing(true);
+    else setLoading(true);
+    setLoadError(false);
     try {
       const data = await listMyHunts();
-      setRows(data.hunts || []);
+      const next = data.hunts || [];
+      setRows(next);
+      setSelected((prev) => {
+        const ids = new Set(next.map((h) => h.id));
+        const keep = new Set<string>();
+        prev.forEach((id) => {
+          if (ids.has(id)) keep.add(id);
+        });
+        return keep;
+      });
+      setStatusMsg(
+        soft ? `Обновлено: ${next.length}` : next.length ? `Загружено: ${next.length}` : 'Список пуст',
+      );
     } catch (e) {
-      toast(e instanceof Error ? e.message : COPY.huntsLoadFailed, 'error');
+      setLoadError(true);
+      toast(huntOperatorError(e, COPY.huntsLoadFailed), 'error');
+      setStatusMsg(COPY.huntsLoadFailed);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [toast]);
 
@@ -328,8 +439,111 @@ export default function HuntsPage() {
     void load();
   }, [load]);
 
-  async function onRun(id: string) {
+  useEffect(() => {
+    function onPointerDown(e: MouseEvent) {
+      const open = document.querySelectorAll('details.hunt-more[open]');
+      open.forEach((node) => {
+        if (!node.contains(e.target as Node)) {
+          (node as HTMLDetailsElement).open = false;
+        }
+      });
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, []);
+
+  useEffect(() => {
+    setFocusIdx((i) => (visible.length ? Math.min(i, visible.length - 1) : 0));
+  }, [visible.length]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (modalOpen || bulkBusy || running) return;
+      const t = e.target as HTMLElement | null;
+      const typing =
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.tagName === 'SELECT' ||
+          t.isContentEditable);
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+      if (typing) return;
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        void load();
+        return;
+      }
+      if (!visible.length) return;
+      if (e.key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusIdx((i) => Math.min(visible.length - 1, i + 1));
+        return;
+      }
+      if (e.key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusIdx((i) => Math.max(0, i - 1));
+        return;
+      }
+      const focused = visible[focusIdx];
+      if (!focused) return;
+      if (e.key === 'x' || e.key === 'X') {
+        e.preventDefault();
+        setSelected((prev) => {
+          const next = new Set(prev);
+          if (next.has(focused.id)) next.delete(focused.id);
+          else next.add(focused.id);
+          return next;
+        });
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        navigate(huntMapHref(focused));
+        return;
+      }
+      if (e.key === 'Escape' && selected.size) {
+        e.preventDefault();
+        setSelected(new Set());
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [modalOpen, bulkBusy, running, visible, focusIdx, selected.size, load, navigate]);
+
+  useEffect(() => {
+    const card = shelfRef.current?.querySelector<HTMLElement>(
+      `[data-hunt-id="${visible[focusIdx]?.id || ''}"]`,
+    );
+    card?.scrollIntoView({ block: 'nearest' });
+  }, [focusIdx, visible]);
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function confirmRun(hunt: SavedHunt): boolean {
+    const title = huntCardTitle(hunt);
+    const view = huntCardSubtitle(hunt.map);
+    return window.confirm(
+      `${COPY.huntRunConfirm}\n\n«${title}»\n${view}\nМожет занять несколько секунд.`,
+    );
+  }
+
+  async function onRun(hunt: SavedHunt, skipConfirm = false) {
+    if (running || bulkBusy) return;
+    if (!skipConfirm && !confirmRun(hunt)) return;
+    const id = hunt.id;
     setRunning(id);
+    setStatusMsg(`Запуск «${huntCardTitle(hunt)}»…`);
     try {
       const data = await runHunt(id);
       if (data.hunt) {
@@ -337,17 +551,86 @@ export default function HuntsPage() {
       }
       const run = data.run;
       if (run?.skipped) {
-        toast(`Пропуск: ${run.skipped}`, 'warn');
+        const msg = `Пропуск: ${huntSkipReasonRu(String(run.skipped))}`;
+        toast(msg, 'warn');
+        setStatusMsg(msg);
       } else if (run?.breach) {
-        toast(`Порог превышен: ${fmtNumber(run.edge_count)} рёбер`, 'warn');
+        const msg = `Порог превышен: ${fmtNumber(run.edge_count)} связей — смотрите Аномалии`;
+        toast(msg, 'warn');
+        setStatusMsg(msg);
       } else {
-        toast(`Готово: ${fmtNumber(run?.edge_count ?? 0)} рёбер`, 'success');
+        const msg = `Готово: ${fmtNumber(run?.edge_count ?? 0)} связей`;
+        toast(msg, 'success');
+        setStatusMsg(msg);
       }
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Ошибка запуска', 'error');
+      const msg = huntOperatorError(e, 'Не удалось запустить охоту');
+      toast(msg, 'error');
+      setStatusMsg(msg);
     } finally {
       setRunning(null);
     }
+  }
+
+  async function onBulkRun() {
+    if (!selected.size || running || bulkBusy) return;
+    const targets = visible.filter((h) => selected.has(h.id));
+    if (!targets.length) return;
+    if (
+      !window.confirm(
+        `Запустить ${targets.length} охот(ы)?\nМожет занять несколько секунд на каждую.`,
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    let ok = 0;
+    for (const hunt of targets) {
+      setRunning(hunt.id);
+      setStatusMsg(`Запуск «${huntCardTitle(hunt)}»…`);
+      try {
+        const data = await runHunt(hunt.id);
+        if (data.hunt) {
+          setRows((prev) => prev.map((h) => (h.id === hunt.id ? data.hunt! : h)));
+        }
+        ok += 1;
+      } catch (e) {
+        toast(huntOperatorError(e, `Не удалось запустить «${huntCardTitle(hunt)}»`), 'error');
+      }
+    }
+    setRunning(null);
+    setBulkBusy(false);
+    setStatusMsg(`Запущено: ${ok} из ${targets.length}`);
+    toast(`Запущено: ${ok} из ${targets.length}`, ok === targets.length ? 'success' : 'warn');
+  }
+
+  async function onBulkDelete() {
+    if (!selected.size || running || bulkBusy) return;
+    const targets = rows.filter((h) => selected.has(h.id));
+    if (!targets.length) return;
+    if (
+      !window.confirm(
+        `Удалить ${targets.length} охот(ы)? Это действие нельзя отменить.`,
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    const deleted = new Set<string>();
+    for (const hunt of targets) {
+      try {
+        await deleteHunt(hunt.id);
+        deleted.add(hunt.id);
+      } catch (e) {
+        toast(huntOperatorError(e, `Не удалось удалить «${huntCardTitle(hunt)}»`), 'error');
+      }
+    }
+    setRows((prev) => prev.filter((h) => !deleted.has(h.id)));
+    setSelected(new Set());
+    setBulkBusy(false);
+    const ok = deleted.size;
+    setStatusMsg(`Удалено: ${ok} из ${targets.length}`);
+    toast(`Удалено: ${ok} из ${targets.length}`, ok === targets.length ? 'success' : 'warn');
   }
 
   async function onConfirmDelete() {
@@ -356,10 +639,16 @@ export default function HuntsPage() {
     try {
       await deleteHunt(deleting.id);
       setRows((prev) => prev.filter((h) => h.id !== deleting.id));
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(deleting.id);
+        return next;
+      });
       setDeleting(null);
       toast('Удалено', 'success');
+      setStatusMsg('Охота удалена');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Ошибка удаления', 'error');
+      toast(huntOperatorError(e, 'Не удалось удалить охоту'), 'error');
     } finally {
       setRemoving(false);
     }
@@ -375,159 +664,251 @@ export default function HuntsPage() {
       }
       setEditing(null);
       toast('Сохранено', 'success');
+      setStatusMsg('Настройки сохранены');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Ошибка сохранения', 'error');
+      toast(huntOperatorError(err, 'Не удалось сохранить настройки'), 'error');
     } finally {
       setSaving(false);
     }
   }
 
+  const showShelf = !loading && !loadError && rows.length > 0;
+  const busyAny = Boolean(running) || bulkBusy;
+
   return (
     <AdminLayout title="Охоты">
       <div className="page-content-inner wide">
         <p className="page-lead">
-          Сохранённые виды карты. Если порог превышен, алерт появится в{' '}
-          <Link to="/anomalies">Аномалиях</Link>.
+          Сохранённые виды карты: здесь имя, расписание и запуск; создать вид — на{' '}
+          <Link to="/">карте</Link> («Сохранить охоту»). Срабатывание порога →{' '}
+          <Link to="/anomalies">Аномалии</Link>.
         </p>
-        <details className="hint-more">
-          <summary>Подробнее</summary>
-          <p>
-            Запуск по расписанию или вручную. Сохранить текущий вид: кнопка «Сохранить охоту» на
-            карте или <Link to="/">вернуться на карту</Link>.
-          </p>
-        </details>
+        <p className="hunts-shortcuts hint" id="hunts-shortcuts">
+          Клавиши: <kbd>/</kbd> поиск · <kbd>r</kbd> обновить · <kbd>j</kbd>/<kbd>k</kbd> карточка ·{' '}
+          <kbd>x</kbd> выбрать · <kbd>Enter</kbd> на карте
+        </p>
+        <div className="visually-hidden" aria-live="polite" aria-atomic="true">
+          {statusMsg}
+        </div>
 
-        {loading ? <ContentSkeleton label={COPY.huntsLoading} /> : null}
-
-        {!loading && rows.length ? (
-          <div className="table-wrap hunts-table-wrap">
-            <table className="hunts-table">
-              <thead>
-                <tr>
-                  <th scope="col">Охота</th>
-                  <th scope="col">Запрос</th>
-                  <th scope="col">Расписание</th>
-                  <th scope="col">Последний запуск</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Действия</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((h) => {
-                  const last = huntLastRunLabel(h);
-                  const title = huntCardTitle(h);
-                  const subtitle = huntCardSubtitle(h.map);
-                  const lastRunText = !h.last_run_at
-                    ? 'Ещё не запускали'
-                    : (() => {
-                        const run = h.runs?.length ? h.runs[h.runs.length - 1] : undefined;
-                        const when = fmtDate(h.last_run_at);
-                        if (!run) return when;
-                        return `${when}, ${fmtNumber(run.edge_count ?? 0)} рёбер${
-                          run.breach ? ', порог превышен' : ''
-                        }`;
-                      })();
-                  return (
-                    <tr key={h.id}>
-                      <td>
-                        <div className="hunt-name-cell">
-                          <strong className="hunt-title" title={title}>
-                            {title}
-                          </strong>
-                          <span className="hunt-subtitle" title={subtitle}>
-                            {subtitle}
-                          </span>
-                          {h.schedule?.enabled ? (
-                            <span className="hunt-badge">по расписанию</span>
-                          ) : null}
-                          {h.notes ? (
-                            <span className="hint hunt-notes" title={h.notes}>
-                              {h.notes}
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td
-                        className="hunt-query-cell"
-                        title={huntQueryLabel(h.map) || undefined}
-                      >
-                        {huntQueryLabel(h.map)}
-                      </td>
-                      <td className="hunt-meta-cell" title={huntScheduleSummary(h)}>
-                        {huntScheduleSummary(h)}
-                      </td>
-                      <td
-                        className="hunt-meta-cell"
-                        title={last.title ? fmtDate(last.title) : lastRunText}
-                      >
-                        {lastRunText}
-                      </td>
-                      <td className="actions">
-                        <div className="hunt-actions">
-                          <Link to={huntMapHref(h)} className="btn sm primary">
-                            На карте
-                          </Link>
-                          <button
-                            type="button"
-                            className="btn sm"
-                            disabled={running === h.id}
-                            onClick={() => void onRun(h.id)}
-                          >
-                            {running === h.id ? '…' : 'Запустить'}
-                          </button>
-                          <details className="hunt-more">
-                            <summary
-                              className="btn sm ghost"
-                              aria-label={`Ещё действия: ${title}`}
-                            >
-                              Ещё
-                            </summary>
-                            <div className="hunt-more-menu" role="menu">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="hunt-more-item"
-                                onClick={(e) => {
-                                  const root = e.currentTarget.closest(
-                                    'details',
-                                  ) as HTMLDetailsElement | null;
-                                  if (root) root.open = false;
-                                  setEditing({
-                                    ...h,
-                                    schedule: { ...DEFAULT_SCHEDULE, ...h.schedule },
-                                  });
-                                }}
-                              >
-                                Настройки…
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="hunt-more-item danger"
-                                onClick={(e) => {
-                                  const root = e.currentTarget.closest(
-                                    'details',
-                                  ) as HTMLDetailsElement | null;
-                                  if (root) root.open = false;
-                                  setDeleting(h);
-                                }}
-                              >
-                                Удалить
-                              </button>
-                            </div>
-                          </details>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {showShelf ? (
+          <div className="hunts-toolbar">
+            <Link className="btn primary" to="/">
+              Сохранить новую с карты
+            </Link>
+            <label className="hunts-search">
+              <span className="visually-hidden">Поиск охот</span>
+              <input
+                ref={searchRef}
+                type="search"
+                value={query}
+                placeholder="Поиск по имени, заметкам…"
+                aria-describedby="hunts-shortcuts"
+                disabled={busyAny}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <label className="hunts-sort">
+              <span className="visually-hidden">Сортировка</span>
+              <select
+                value={sort}
+                disabled={busyAny}
+                onChange={(e) => setSort(e.target.value as HuntSortKey)}
+              >
+                <option value="name">По имени</option>
+                <option value="last_run">По последнему запуску</option>
+                <option value="schedule">Сначала по расписанию</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="btn"
+              disabled={busyAny || refreshing}
+              aria-busy={refreshing}
+              onClick={() => void load()}
+            >
+              {refreshing ? COPY.huntsRefreshing : 'Обновить'}
+            </button>
           </div>
         ) : null}
 
-        {!loading && !rows.length ? (
+        {showShelf && selected.size ? (
+          <div className="hunts-bulk" role="region" aria-label="Массовые действия">
+            <span className="hunts-bulk-count">Выбрано: {selected.size}</span>
+            <button type="button" className="btn sm" disabled={busyAny} onClick={() => void onBulkRun()}>
+              Запустить выбранные
+            </button>
+            <button
+              type="button"
+              className="btn sm danger"
+              disabled={busyAny}
+              onClick={() => void onBulkDelete()}
+            >
+              Удалить выбранные
+            </button>
+            <button
+              type="button"
+              className="btn sm ghost"
+              disabled={busyAny}
+              onClick={() => setSelected(new Set())}
+            >
+              Снять выбор
+            </button>
+          </div>
+        ) : null}
+
+        {loading ? <ContentSkeleton label={COPY.huntsLoading} /> : null}
+
+        {!loading && loadError ? (
+          <EmptyState
+            title="Не удалось загрузить охоты"
+            description="Список не обновлён. Проверьте сеть и попробуйте снова — это не «пустой» каталог."
+            action={
+              <button type="button" className="btn primary" onClick={() => void load()}>
+                Повторить
+              </button>
+            }
+          />
+        ) : null}
+
+        {showShelf ? (
+          visible.length ? (
+            <ul className="hunt-shelf" aria-label="Список охот" ref={shelfRef}>
+              {visible.map((h, idx) => {
+                const last = huntLastRunLabel(h);
+                const title = huntCardTitle(h);
+                const subtitle = huntCardSubtitle(h.map);
+                const breached = last.breached;
+                const queryLabel = huntQueryLabel(h.map);
+                const queryText = queryLabel === 'н/д' ? 'Без фильтра' : queryLabel;
+                const isFocused = idx === focusIdx;
+                const isSelected = selected.has(h.id);
+                const runDisabled = busyAny;
+                return (
+                  <li
+                    key={h.id}
+                    data-hunt-id={h.id}
+                    className={`hunt-card${breached ? ' is-breach' : ''}${
+                      h.schedule?.enabled ? ' is-scheduled' : ''
+                    }${isFocused ? ' is-focused' : ''}${isSelected ? ' is-selected' : ''}`}
+                    onClick={() => setFocusIdx(idx)}
+                  >
+                    <div className="hunt-card-head">
+                      <label className="hunt-select">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={busyAny}
+                          aria-label={`Выбрать «${title}»`}
+                          onChange={() => toggleSelect(h.id)}
+                        />
+                      </label>
+                      <h2 className="hunt-title" title={title}>
+                        {title}
+                      </h2>
+                      {h.schedule?.enabled ? (
+                        <span className="hunt-status is-scheduled">По расписанию</span>
+                      ) : (
+                        <span className="hunt-status is-manual">Вручную</span>
+                      )}
+                    </div>
+
+                    <p className="hunt-card-view" title={subtitle}>
+                      <span className="hunt-card-view-label">Вид</span>
+                      {subtitle}
+                    </p>
+                    <p className="hunt-card-query" title={queryText}>
+                      <span className="hunt-card-view-label">Фильтр</span>
+                      {queryText}
+                    </p>
+                    {h.notes ? (
+                      <p className="hint hunt-notes" title={h.notes}>
+                        {h.notes}
+                      </p>
+                    ) : null}
+
+                    <p className="hunt-card-schedule" title={huntScheduleSummary(h)}>
+                      {huntScheduleSummary(h)}
+                    </p>
+                    <p className="hunt-card-lastrun" title={last.title}>
+                      {last.label}
+                    </p>
+                    {breached ? (
+                      <Link className="hunt-breach-link" to="/anomalies">
+                        Открыть в Аномалиях
+                      </Link>
+                    ) : null}
+
+                    <div className="hunt-actions">
+                      <Link to={huntMapHref(h)} className="btn sm">
+                        На карте
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={runDisabled}
+                        aria-busy={running === h.id}
+                        onClick={() => void onRun(h)}
+                      >
+                        {running === h.id ? 'Запуск…' : 'Запустить'}
+                      </button>
+                      <details className="hunt-more">
+                        <summary className="btn sm ghost" aria-label={`Ещё действия: ${title}`}>
+                          Ещё
+                        </summary>
+                        <div className="hunt-more-menu">
+                          <button
+                            type="button"
+                            className="hunt-more-item"
+                            disabled={busyAny}
+                            onClick={(e) => {
+                              const root = e.currentTarget.closest(
+                                'details',
+                              ) as HTMLDetailsElement | null;
+                              if (root) root.open = false;
+                              setEditing({
+                                ...h,
+                                schedule: { ...DEFAULT_SCHEDULE, ...h.schedule },
+                              });
+                            }}
+                          >
+                            Настройки…
+                          </button>
+                          <button
+                            type="button"
+                            className="hunt-more-item danger"
+                            disabled={busyAny}
+                            onClick={(e) => {
+                              const root = e.currentTarget.closest(
+                                'details',
+                              ) as HTMLDetailsElement | null;
+                              if (root) root.open = false;
+                              setDeleting(h);
+                            }}
+                          >
+                            Удалить
+                          </button>
+                        </div>
+                      </details>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState
+              title="Ничего не найдено"
+              description="Измените поисковый запрос или сбросьте фильтр."
+              action={
+                <button type="button" className="btn" onClick={() => setQuery('')}>
+                  Сбросить поиск
+                </button>
+              }
+            />
+          )
+        ) : null}
+
+        {!loading && !loadError && !rows.length ? (
           <EmptyState
             title={COPY.huntsEmptyTitle}
             description={COPY.huntsEmptyDesc}

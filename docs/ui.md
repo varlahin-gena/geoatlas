@@ -19,7 +19,8 @@
 | `/login`               | Вход                  | public              | Логин; смена пароля при `must_reset_password`                                                                                                        |
 | `/`                    | Карта / глобус        | login               | 2D/3D, группировка, фильтры, конструктор поиска и шаблоны, автообновление 30 с/1 м/5 м, порог событий, mono-дуги, экспорт PNG, загрузка GeoIP (admin) |
 | `/anomalies`           | Аномалии              | login               | Список срабатываний, ack / assign; «Связи»; кнопка «Разбор»; баннер на карте                                                                       |
-| `/investigate`         | Разбор алерта         | login               | Workspace по `?alert=<fingerprint>`: шапка, peers, ack/assign, CSV, шаблон поиска, ссылка на карту                                                   |
+| `/` + `?alert=`        | Разбор на карте       | login               | Боковая карточка разбора поверх карты (контекст, связи, ack/assign); «На всю страницу» → `/investigate`                                              |
+| `/investigate`         | Разбор алерта         | login               | Полноэкранный запасной workspace по `?alert=<fingerprint>` (CSV, шаблон, охота)                                                                      |
 | `/hunts`               | Охоты                 | login               | Saved hunts: CRUD, ручной/плановый запуск; сохранение с карты и из разбора                                                                           |
 | `/anomalies/engine`    | Движок аномалий       | administrator       | Состояние поиска, окно обучения, чувствительность проверок (overrides → `anomaly_settings.json`)                                                      |
 | `/reputation`          | Репутация IP          | administrator       | Списки и URL-фиды, каталог, refresh, интервал опроса; модуль можно отключить                                                                         |
@@ -71,9 +72,9 @@ Bearer (env или именованный) **может опустить** reaut
 - [Репутация IP](reputation.md) — фиды, SSRF-ограничения, как выключить.
 - [Аномалии](anomalies.md) — типы, интервал скана, пороги UI, ack/assign, workspace `/investigate`, hunts.
 
-### Разбор алерта (`/investigate`)
+### Разбор алерта (на карте и `/investigate`)
 
-Страница открывается с параметром `?alert=<fingerprint>` (кнопка «Разбор» на `/anomalies`).
+Кнопка «Разбор» открывает карту с `?alert=<fingerprint>` и боковой карточкой (карта остаётся фоном). Отдельная страница `/investigate?alert=…` — запасной полный вид («На всю страницу»).
 
 1. Загружается алерт из `GET /api/anomalies` (окно 7 суток, включая ack).
 2. Панель peers — те же агрегированные связи, что в «Связи» на списке аномалий (`GET /api/events`).

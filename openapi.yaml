@@ -2814,7 +2814,10 @@ components:
       required: [assigned_to]
       additionalProperties: false
       properties:
-        assigned_to: { type: string, maxLength: 128 }
+        assigned_to:
+          type: string
+          maxLength: 128
+          description: Исполнитель; пустая строка снимает назначение.
 
     GeoRangeAppendRequest:
       type: object

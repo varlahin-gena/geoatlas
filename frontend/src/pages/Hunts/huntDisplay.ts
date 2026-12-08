@@ -1,5 +1,6 @@
 import type { HuntMapState, SavedHunt } from '@/api/hunts';
 import { MAP_GROUP_BY_DEFAULT, MAP_GROUP_BY_LABELS } from '@/lib/mapGrouping';
+import { fmtDate, fmtNumber } from '@/lib/format';
 import { PERIODS } from '@/pages/Map/mapPeriods';
 
 const GROUP_LABELS: Record<string, string> = {
@@ -84,9 +85,8 @@ export function huntQueryLabel(map?: HuntMapState | null): string {
   return parts.join(', ') || 'н/д';
 }
 
+/** Display title: only the operator-chosen name (never place-from-query). */
 export function huntCardTitle(hunt: SavedHunt): string {
-  const place = extractHuntPlace(hunt.map);
-  if (place) return place;
   const name = (hunt.name || '').trim();
   return name || 'Охота';
 }
@@ -110,20 +110,87 @@ export function huntScheduleSummary(hunt: SavedHunt): string {
     mins % 60 === 0 && mins >= 60
       ? `каждые ${mins / 60} ч`
       : `каждые ${mins} мин`;
-  return `${every}, порог ${threshold}, ×${ratio}`;
+  return `${every} · алерт если ≥${threshold} связей или рост ×${ratio}`;
 }
 
-export function huntLastRunLabel(hunt: SavedHunt): { label: string; title?: string } {
+export function huntLastRunLabel(hunt: SavedHunt): {
+  label: string;
+  title?: string;
+  breached: boolean;
+} {
   if (!hunt.last_run_at) {
-    return { label: 'Ещё не запускали' };
+    return { label: 'Ещё не запускали', breached: false };
   }
   const last = hunt.runs?.length ? hunt.runs[hunt.runs.length - 1] : undefined;
   const when = hunt.last_run_at;
-  if (!last) return { label: when, title: when };
-  const edges = `${last.edge_count ?? 0} рёбер`;
-  const breach = last.breach ? ', порог превышен' : '';
+  const whenLabel = fmtDate(when);
+  if (!last) return { label: whenLabel, title: when, breached: false };
+  const edges = `${fmtNumber(last.edge_count ?? 0)} связей`;
+  const breach = Boolean(last.breach);
   return {
-    label: `${edges}${breach}`,
+    label: `${whenLabel} · ${edges}${breach ? ' · порог превышен' : ''}`,
     title: when,
+    breached: breach,
   };
+}
+
+export function huntSkipReasonRu(skipped: string): string {
+  const s = skipped.trim().toLowerCase();
+  if (!s) return 'запуск пропущен';
+  if (/disabled|not.?enabled|schedule.?off/.test(s)) return 'расписание выключено';
+  if (/cooldown|too.?soon|interval/.test(s)) return 'слишком рано после прошлого запуска';
+  if (/no.?data|empty/.test(s)) return 'нет данных за период';
+  return skipped.trim();
+}
+
+export function huntOperatorError(e: unknown, fallback: string): string {
+  if (!(e instanceof Error) || !e.message.trim()) return fallback;
+  const msg = e.message.trim();
+  if (/failed to fetch|networkerror|load failed|econnrefused/i.test(msg)) {
+    return 'Нет связи с сервером';
+  }
+  if (/401|unauthorized|unauthenticated/i.test(msg)) {
+    return 'Сессия истекла — войдите снова';
+  }
+  if (/403|forbidden/i.test(msg)) {
+    return 'Недостаточно прав';
+  }
+  if (/404|not found/i.test(msg)) {
+    return 'Охота не найдена';
+  }
+  if (/^[\x00-\x7F]+$/.test(msg) && /error|exception|timeout|internal/i.test(msg)) {
+    return fallback;
+  }
+  return msg;
+}
+
+export type HuntSortKey = 'name' | 'last_run' | 'schedule';
+
+export function compareHunts(a: SavedHunt, b: SavedHunt, key: HuntSortKey): number {
+  if (key === 'last_run') {
+    const ta = Date.parse(a.last_run_at || '') || 0;
+    const tb = Date.parse(b.last_run_at || '') || 0;
+    return tb - ta;
+  }
+  if (key === 'schedule') {
+    const sa = a.schedule?.enabled ? 1 : 0;
+    const sb = b.schedule?.enabled ? 1 : 0;
+    if (sa !== sb) return sb - sa;
+  }
+  return huntCardTitle(a).localeCompare(huntCardTitle(b), 'ru');
+}
+
+export function huntMatchesQuery(hunt: SavedHunt, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const hay = [
+    huntCardTitle(hunt),
+    hunt.notes || '',
+    huntQueryLabel(hunt.map),
+    huntCardSubtitle(hunt.map),
+    huntScheduleSummary(hunt),
+  ]
+    .join(' ')
+    .toLowerCase();
+  return hay.includes(q);
 }

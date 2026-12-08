@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { Link } from 'react-router-dom';
 import {
   fetchAnomalyEngineSettings,
@@ -9,9 +17,21 @@ import {
   type AnomalyThresholds,
 } from '@/api/anomalies';
 import { AdminLayout } from '@/components/AdminLayout';
+import { ContentSkeleton } from '@/components/Skeleton';
 import { useToast } from '@/components/Toast';
+import { useDirtyNavigationGuard } from '@/hooks/useDirtyNavigationGuard';
+import { COPY } from '@/lib/glossary';
 import { SearchBuilder } from '@/pages/Map/SearchBuilder';
 import { fmtBytes, fmtDate, fmtNumber } from '@/lib/format';
+import {
+  anomalyErrorRu,
+  anomalyOperatorError,
+  anomalySkipRu,
+  clampNumber,
+  humanizeExclusionQuery,
+  installProfileRu,
+  thresholdsForSave,
+} from './anomalyEngineDisplay';
 import {
   DETECTOR_THRESHOLD_GROUPS,
   type DetectorThresholdMeta,
@@ -27,6 +47,9 @@ const DEFAULT_SETTINGS: AnomalyEngineSettings = {
   include_private: false,
   new_country_min_share: 0.05,
 };
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function thresholdsFromView(view: AnomalyEngineSettingsView): Required<AnomalyThresholds> {
   const src = view.thresholds ?? view.threshold_defaults;
@@ -88,11 +111,49 @@ function detectorTitleByCode(code: string): string {
   return code;
 }
 
-function StatusPanel({ status }: { status: AnomalyScanStatus | null }) {
+function StatusPanel({
+  status,
+  refreshing,
+  onRefresh,
+}: {
+  status: AnomalyScanStatus | null;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}) {
   if (!status) return null;
+  const health = status.last_error
+    ? 'is-error'
+    : status.learning
+      ? 'is-learning'
+      : (status.enterprise_nets ?? 0) === 0
+        ? 'is-warn'
+        : 'is-ok';
+  const healthLabel =
+    health === 'is-error'
+      ? 'ошибка'
+      : health === 'is-learning'
+        ? 'привыкание'
+        : health === 'is-warn'
+          ? 'нужны сети'
+          : 'готово';
+
   return (
-    <section className="card card-compact anomaly-engine-status">
-      <h3 className="card-title">Состояние</h3>
+    <section className={`card card-compact anomaly-engine-status ${health}`}>
+      <div className="anomaly-engine-status-head">
+        <h3 className="card-title">Состояние</h3>
+        <span className={`anomaly-engine-health ${health}`}>{healthLabel}</span>
+        {onRefresh ? (
+          <button
+            type="button"
+            className="btn sm"
+            disabled={refreshing}
+            aria-busy={refreshing}
+            onClick={onRefresh}
+          >
+            {refreshing ? 'Обновление…' : 'Обновить'}
+          </button>
+        ) : null}
+      </div>
       <dl className="anomaly-engine-dl">
         <div>
           <dt>Привыкание к трафику</dt>
@@ -126,13 +187,13 @@ function StatusPanel({ status }: { status: AnomalyScanStatus | null }) {
         {status.last_skip ? (
           <div>
             <dt>Пропуск</dt>
-            <dd>{status.last_skip}</dd>
+            <dd>{anomalySkipRu(status.last_skip)}</dd>
           </div>
         ) : null}
         {status.last_error ? (
           <div>
             <dt>Ошибка</dt>
-            <dd className="sev-high">{status.last_error}</dd>
+            <dd className="sev-high">{anomalyErrorRu(status.last_error)}</dd>
           </div>
         ) : null}
       </dl>
@@ -156,16 +217,23 @@ function ThresholdField({
   value: number;
   onChange: (v: number) => void;
 }) {
+  const min = field.min ?? (field.step && field.step < 1 ? 0 : 1);
   return (
     <label className="threshold-field">
       <span className="threshold-field-label">{field.label}</span>
       <input
         type="number"
-        min={field.min ?? 1}
+        min={min}
         max={field.max}
         step={field.step ?? 1}
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        required
+        onChange={(e) =>
+          onChange(clampNumber(e.target.value, min, field.max, value, field.step))
+        }
+        onBlur={(e) =>
+          onChange(clampNumber(e.target.value, min, field.max, value, field.step))
+        }
       />
       {field.unit === 'bytes' ? (
         <span className="field-hint">≈ {fmtBytes(value)}</span>
@@ -227,15 +295,19 @@ function DetectorCard({
   const fieldsId = useId();
   const [adviceOpen, setAdviceOpen] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
   const isFanout = detector.code === 'lateral_fanout';
   const preview = detector.fields
     .slice(0, 2)
     .map((f) => `${f.label}: ${fieldPreviewValue(f, thresholds[f.key])}`)
     .join(', ');
+  const exclusionHuman = exclusion ? humanizeExclusionQuery(exclusion) : '';
 
   return (
     <article
-      className={`thresholds-detector${fieldsOpen ? ' is-editing' : ''}${isFanout ? ' is-fanout' : ''}`}
+      className={`thresholds-detector${fieldsOpen ? ' is-editing' : ''}${
+        isFanout ? ' is-fanout' : ''
+      }${exclusion ? ' has-exclusion' : ''}`}
     >
       <header className="thresholds-detector-head">
         <div className="thresholds-detector-titles">
@@ -250,7 +322,7 @@ function DetectorCard({
         <div className="thresholds-detector-actions">
           <button
             type="button"
-            className={`thresholds-action-link${exclusion ? ' has-exclusion' : ''}`}
+            className={`btn sm ghost thresholds-action-btn${exclusion ? ' has-exclusion' : ''}`}
             onClick={onEditExclusion}
             aria-label={
               exclusion
@@ -262,7 +334,7 @@ function DetectorCard({
           </button>
           <button
             type="button"
-            className="thresholds-action-link"
+            className="btn sm ghost thresholds-action-btn"
             aria-expanded={adviceOpen}
             aria-controls={adviceId}
             onClick={() => setAdviceOpen((v) => !v)}
@@ -271,7 +343,7 @@ function DetectorCard({
           </button>
           <button
             type="button"
-            className="btn sm primary"
+            className="btn sm"
             aria-expanded={fieldsOpen}
             aria-controls={fieldsId}
             onClick={() => setFieldsOpen((v) => !v)}
@@ -283,24 +355,35 @@ function DetectorCard({
 
       {adviceOpen ? (
         <div id={adviceId} className="thresholds-detector-advice">
-          <p className="thresholds-detector-code-line">
-            Код проверки: <code className="thresholds-code">{detector.code}</code>
-          </p>
           <p>{detector.summary}</p>
           <p>
             <strong>Рекомендации.</strong> {detector.advice}
           </p>
+          <button
+            type="button"
+            className="btn sm ghost"
+            aria-expanded={codeOpen}
+            onClick={() => setCodeOpen((v) => !v)}
+          >
+            {codeOpen ? 'Скрыть код проверки' : 'Код для поддержки'}
+          </button>
+          {codeOpen ? (
+            <p className="thresholds-detector-code-line">
+              <code className="thresholds-code">{detector.code}</code>
+            </p>
+          ) : null}
         </div>
       ) : null}
 
-      {exclusion ? <p className="thresholds-detector-summary">Не учитывать: {exclusion}</p> : null}
-
-      {isFanout && onFanoutExcludeChange ? (
-        <FanoutExcludeField value={fanoutExclude ?? []} onChange={onFanoutExcludeChange} />
+      {exclusion ? (
+        <p className="thresholds-detector-summary thresholds-exclusion-summary" title={exclusion}>
+          Не учитывать: {exclusionHuman || exclusion}
+        </p>
       ) : null}
 
       {fieldsOpen ? (
         <div id={fieldsId} className="form-row thresholds-detector-fields">
+          <p className="hint thresholds-impact-hint">{COPY.engineThresholdImpact}</p>
           {detector.fields.map((field) => (
             <ThresholdField
               key={field.key}
@@ -309,6 +392,9 @@ function DetectorCard({
               onChange={(v) => onChange({ [field.key]: v })}
             />
           ))}
+          {isFanout && onFanoutExcludeChange ? (
+            <FanoutExcludeField value={fanoutExclude ?? []} onChange={onFanoutExcludeChange} />
+          ) : null}
         </div>
       ) : null}
     </article>
@@ -338,8 +424,19 @@ function ThresholdsPanel({
   onEditExclusion: (code: string) => void;
   onFanoutExcludeChange: (next: string[]) => void;
 }) {
-  const [openGroup, setOpenGroup] = useState(DETECTOR_THRESHOLD_GROUPS[0]?.id || 'scanning');
+  const [openGroups, setOpenGroups] = useState<Set<string>>(
+    () => new Set(DETECTOR_THRESHOLD_GROUPS[0] ? [DETECTOR_THRESHOLD_GROUPS[0].id] : []),
+  );
   const set = (patch: Partial<AnomalyThresholds>) => onChange({ ...thresholds, ...patch });
+
+  function toggleGroup(id: string) {
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   return (
     <section className="card card-compact anomaly-thresholds-panel">
@@ -347,20 +444,35 @@ function ThresholdsPanel({
         <div>
           <h3 className="card-title">Чувствительность</h3>
           <p className="hint">
-            Профиль установки: <strong>{profile || 'medium'}</strong>.
+            Профиль установки: <strong>{installProfileRu(profile)}</strong>.
             {customized
               ? ' Сейчас используются переопределённые значения.'
-              : ' Показаны значения по умолчанию профиля.'}
+              : ' Показаны значения по умолчанию профиля.'}{' '}
+            {COPY.installProfileHint}
           </p>
         </div>
-        <button type="button" className="btn sm" onClick={onReset} disabled={!defaults}>
-          Вернуть значения профиля
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => {
+            if (
+              !window.confirm(
+                'Вернуть только пороги чувствительности к профилю установки? Исключения и расписание не трогаем. Потребуется «Сохранить».',
+              )
+            ) {
+              return;
+            }
+            onReset();
+          }}
+          disabled={!defaults}
+        >
+          Вернуть пороги профиля
         </button>
       </div>
 
       <div className="thresholds-categories">
         {DETECTOR_THRESHOLD_GROUPS.map((group) => {
-          const expanded = openGroup === group.id;
+          const expanded = openGroups.has(group.id);
           const panelId = `threshold-group-${group.id}`;
           return (
             <section
@@ -373,7 +485,7 @@ function ThresholdsPanel({
                   className="thresholds-category-toggle"
                   aria-expanded={expanded}
                   aria-controls={panelId}
-                  onClick={() => setOpenGroup(expanded ? '' : group.id)}
+                  onClick={() => toggleGroup(group.id)}
                 >
                   <span className="thresholds-category-title">{group.title}</span>
                   <span className="thresholds-category-count">
@@ -430,8 +542,15 @@ export default function AnomalyEnginePage() {
     thresholdCustomized: boolean;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveSlow, setSaveSlow] = useState(false);
   const [exclusionCode, setExclusionCode] = useState<string | null>(null);
+  const [exclusionDraftFlash, setExclusionDraftFlash] = useState(false);
+  const [builderDirty, setBuilderDirty] = useState(false);
+  const excludeTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const excludeSheetRef = useRef<HTMLDivElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const applyView = useCallback((data: AnomalyEngineSettingsView) => {
     setView(data);
@@ -456,11 +575,27 @@ export default function AnomalyEnginePage() {
       const data = await fetchAnomalyEngineSettings();
       applyView(data);
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось загрузить настройки аномалий', 'error');
+      toast(anomalyOperatorError(e, 'Не удалось загрузить настройки аномалий'), 'error');
     } finally {
       setLoading(false);
     }
   }, [applyView, toast]);
+
+  const refreshStatus = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const data = await fetchAnomalyEngineSettings();
+      setView((prev) =>
+        prev
+          ? { ...prev, status: data.status, install_profile: data.install_profile }
+          : data,
+      );
+    } catch (e) {
+      toast(anomalyOperatorError(e, 'Не удалось обновить состояние'), 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [toast]);
 
   useEffect(() => {
     document.title = 'ГеоАтлас: Движок аномалий';
@@ -471,18 +606,21 @@ export default function AnomalyEnginePage() {
   }, [load]);
 
   useEffect(() => {
-    if (!exclusionCode) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExclusionCode(null);
-    };
-    document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [exclusionCode]);
+    if (!view) return;
+    const t = window.setInterval(() => {
+      void refreshStatus();
+    }, 60_000);
+    return () => window.clearInterval(t);
+  }, [view, refreshStatus]);
+
+  useEffect(() => {
+    if (!saving) {
+      setSaveSlow(false);
+      return;
+    }
+    const t = window.setTimeout(() => setSaveSlow(true), 4000);
+    return () => window.clearTimeout(t);
+  }, [saving]);
 
   const dirty = useMemo(() => {
     if (!baseline) return false;
@@ -499,6 +637,88 @@ export default function AnomalyEnginePage() {
     return JSON.stringify(cur) !== JSON.stringify(base);
   }, [baseline, settings, thresholds, thresholdCustomized]);
 
+  useDirtyNavigationGuard(dirty, COPY.engineDirtyLeave);
+
+  useEffect(() => {
+    if (!exclusionCode) {
+      setBuilderDirty(false);
+      return;
+    }
+    const sheet = excludeSheetRef.current;
+    const preferred = excludeTitleRef.current;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    (preferred ?? sheet)?.focus();
+
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        requestCloseExclusion();
+        return;
+      }
+      if (e.key !== 'Tab' || !sheet) return;
+      const nodes = Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (!nodes.length) {
+        e.preventDefault();
+        sheet.focus();
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      prev?.focus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exclusionCode]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (exclusionCode || loading || saving) return;
+      const t = e.target as HTMLElement | null;
+      const typing =
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.tagName === 'SELECT' ||
+          t.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (dirty) formRef.current?.requestSubmit();
+        return;
+      }
+      if (typing) return;
+      if (e.key === 'Escape' && dirty) {
+        e.preventDefault();
+        if (window.confirm('Отменить несохранённые правки?')) onDiscard();
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exclusionCode, loading, saving, dirty]);
+
+  function requestCloseExclusion() {
+    if (builderDirty) {
+      if (!window.confirm('В конструкторе есть неподтверждённые условия. Закрыть без «В черновик»?')) {
+        return;
+      }
+    }
+    setExclusionCode(null);
+  }
+
   const onThresholdChange = (next: Required<AnomalyThresholds>) => {
     setThresholds(next);
     setThresholdCustomized(true);
@@ -512,7 +732,7 @@ export default function AnomalyEnginePage() {
     setThresholdCustomized(false);
     setSettings((prev) => ({ ...prev, new_country_min_share: defaults.new_country_min_share }));
     toast(
-      `Пороги профиля ${view.install_profile || 'medium'}: нажмите «Сохранить»`,
+      `Пороги профиля «${installProfileRu(view.install_profile)}»: нажмите «Сохранить»`,
       'success',
     );
   };
@@ -534,41 +754,54 @@ export default function AnomalyEnginePage() {
     try {
       const payload: AnomalyEngineSettings = {
         ...settings,
-        thresholds: thresholdCustomized ? thresholds : null,
+        thresholds: thresholdCustomized ? thresholdsForSave(thresholds) : null,
       };
       const data = await putAnomalyEngineSettings(payload);
       applyView(data);
       toast('Настройки аномалий сохранены', 'success');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось сохранить настройки', 'error');
+      toast(anomalyOperatorError(err, 'Не удалось сохранить настройки'), 'error');
     } finally {
       setSaving(false);
     }
   };
 
+  function onEnabledChange(next: boolean) {
+    if (!next && settings.enabled) {
+      if (!window.confirm(COPY.engineDisableConfirm)) return;
+    }
+    setSettings({ ...settings, enabled: next });
+  }
+
   return (
     <AdminLayout title="Движок аномалий">
       <div className="page-intro">
         <p>
-          Как часто искать аномалии и насколько чувствительны проверки. Журнал алертов: страница{' '}
-          <Link to="/anomalies">Аномалии</Link>. Сети предприятия задаются в{' '}
-          <Link to="/geo-ranges">базе GeoIP</Link>.
+          Включение поиска, расписание и чувствительность проверок. Журнал алертов:{' '}
+          <Link to="/anomalies">Аномалии</Link>. Сети предприятия — в{' '}
+          <Link to="/geo-ranges">базе GeoIP</Link>. Клавиши: Ctrl/⌘S сохранить · Esc отменить правки.
         </p>
       </div>
 
-      {loading ? <p className="hint">Загрузка…</p> : null}
+      {loading ? <ContentSkeleton label="Загрузка настроек…" /> : null}
 
       {!loading && !view ? (
-        <p className="hint warn-banner">
-          Модуль аномалий недоступен (ANOMALY_ENABLED=false на сервере).
-        </p>
+        <p className="hint warn-banner">{COPY.engineDisabledBanner}</p>
       ) : null}
 
       {!loading && view ? (
         <>
-          <StatusPanel status={view.status ?? null} />
+          <StatusPanel
+            status={view.status ?? null}
+            refreshing={refreshing}
+            onRefresh={() => void refreshStatus()}
+          />
 
-          <form className="anomaly-engine-form" onSubmit={(e) => void onSave(e)}>
+          <form
+            ref={formRef}
+            className="anomaly-engine-form"
+            onSubmit={(e) => void onSave(e)}
+          >
             <div className="anomaly-engine-sticky-actions">
               <button type="submit" className="btn primary" disabled={saving || !dirty}>
                 {saving ? 'Сохранение…' : 'Сохранить'}
@@ -587,19 +820,30 @@ export default function AnomalyEnginePage() {
                   Есть несохранённые правки
                 </span>
               ) : null}
+              {saveSlow ? (
+                <span className="hint" role="status">
+                  Долго нет ответа — проверьте сеть.
+                </span>
+              ) : null}
             </div>
 
-            <section className="card card-compact anomaly-engine-schedule">
-              <h3 className="card-title">Расписание</h3>
-
-              <label className="anomaly-include-acked">
+            <section className="card card-compact anomaly-engine-power">
+              <h3 className="card-title">Движок</h3>
+              <label className="anomaly-engine-enable">
                 <input
                   type="checkbox"
                   checked={settings.enabled}
-                  onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
+                  onChange={(e) => onEnabledChange(e.target.checked)}
                 />
                 Искать аномалии
               </label>
+              <p className="hint">
+                Выключение останавливает новые сигналы в журнале и на карте до повторного включения.
+              </p>
+            </section>
+
+            <section className="card card-compact anomaly-engine-schedule">
+              <h3 className="card-title">Расписание</h3>
 
               <div className="form-row">
                 <label className="anomaly-engine-field">
@@ -608,9 +852,13 @@ export default function AnomalyEnginePage() {
                     type="number"
                     min={1}
                     max={1440}
+                    required
                     value={settings.scan_interval_min}
                     onChange={(e) =>
-                      setSettings({ ...settings, scan_interval_min: Number(e.target.value) })
+                      setSettings({
+                        ...settings,
+                        scan_interval_min: clampNumber(e.target.value, 1, 1440, 5),
+                      })
                     }
                   />
                 </label>
@@ -620,9 +868,13 @@ export default function AnomalyEnginePage() {
                     type="number"
                     min={1}
                     max={30}
+                    required
                     value={settings.learning_days}
                     onChange={(e) =>
-                      setSettings({ ...settings, learning_days: Number(e.target.value) })
+                      setSettings({
+                        ...settings,
+                        learning_days: clampNumber(e.target.value, 1, 30, 3),
+                      })
                     }
                   />
                 </label>
@@ -632,9 +884,13 @@ export default function AnomalyEnginePage() {
                     type="number"
                     min={1}
                     max={168}
+                    required
                     value={settings.suppress_hours}
                     onChange={(e) =>
-                      setSettings({ ...settings, suppress_hours: Number(e.target.value) })
+                      setSettings({
+                        ...settings,
+                        suppress_hours: clampNumber(e.target.value, 1, 168, 24),
+                      })
                     }
                   />
                 </label>
@@ -662,40 +918,56 @@ export default function AnomalyEnginePage() {
           </form>
         </>
       ) : null}
+
       {exclusionCode ? (
         <div
           className="anomaly-exclude-backdrop"
-          onMouseDown={() => setExclusionCode(null)}
+          onMouseDown={() => requestCloseExclusion()}
         >
           <div
+            ref={excludeSheetRef}
             className="anomaly-exclude-sheet search-box"
             role="dialog"
             aria-modal="true"
             aria-labelledby="anomaly-exclude-title"
+            tabIndex={-1}
             onMouseDown={(e) => e.stopPropagation()}
           >
             <header className="anomaly-exclude-sheet-head">
               <div>
-                <h2 id="anomaly-exclude-title" className="anomaly-exclude-sheet-title">
+                <h2
+                  id="anomaly-exclude-title"
+                  className="anomaly-exclude-sheet-title"
+                  ref={excludeTitleRef}
+                  tabIndex={-1}
+                >
                   Исключение
                 </h2>
                 <p className="anomaly-exclude-sheet-sub">
-                  {detectorTitleByCode(exclusionCode)}: такой трафик проверка не учитывает
+                  {detectorTitleByCode(exclusionCode)}: такой трафик проверка не учитывает. «В
+                  черновик» пишет на страницу — нужно «Сохранить».
                 </p>
               </div>
               <button
                 type="button"
                 className="btn sm ghost"
-                onClick={() => setExclusionCode(null)}
+                onClick={() => requestCloseExclusion()}
               >
                 Закрыть
               </button>
             </header>
+            {exclusionDraftFlash ? (
+              <p className="anomaly-exclude-draft-flash" role="status">
+                Добавлено в несохранённые правки — нажмите «Сохранить» на странице.
+              </p>
+            ) : null}
             <SearchBuilder
               open
+              variant="admin"
               search={settings.exclusions?.[exclusionCode] ?? ''}
+              onBuilderChange={() => setBuilderDirty(true)}
               onOpenChange={(open) => {
-                if (!open) setExclusionCode(null);
+                if (!open) requestCloseExclusion();
               }}
               onApply={(query) => {
                 const code = exclusionCode;
@@ -706,6 +978,9 @@ export default function AnomalyEnginePage() {
                   else delete next[code];
                   return { ...prev, exclusions: next };
                 });
+                setBuilderDirty(false);
+                setExclusionDraftFlash(true);
+                window.setTimeout(() => setExclusionDraftFlash(false), 4000);
               }}
             />
           </div>

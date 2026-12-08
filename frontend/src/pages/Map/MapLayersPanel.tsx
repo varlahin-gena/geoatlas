@@ -160,7 +160,15 @@ export function MapLayersPanel({
             </div>
 
             <details className="map-chrome-panel-section map-chrome-more">
-              <summary className="map-chrome-more-summary">Ещё: пороги и действия</summary>
+              <summary className="map-chrome-more-summary">
+                <svg className="map-chrome-more-caret" viewBox="0 0 256 256" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"
+                  />
+                </svg>
+                <span>Ещё: пороги и действия</span>
+              </summary>
               <div className="map-chrome-more-body">
                 <div className="map-chrome-panel-label">Порог событий на связь</div>
                 <input

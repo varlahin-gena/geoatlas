@@ -15,10 +15,13 @@ export function AnomalyPeersPanel({
   item,
   toolbar,
   onLinesLoaded,
+  initialVisible = 100,
 }: {
   item: AnomalyEvent;
   toolbar?: ReactNode;
   onLinesLoaded?: (lines: MapLine[]) => void;
+  /** Show this many rows first; «Показать ещё» reveals the rest (max 100 loaded). */
+  initialVisible?: number;
 }) {
   const q = anomalyEventsQuery(item);
   const hours = anomalyPeersHours(item);
@@ -27,8 +30,13 @@ export function AnomalyPeersPanel({
   const [lines, setLines] = useState<MapLine[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [expanded, setExpanded] = useState(false);
   const onLinesRef = useRef(onLinesLoaded);
   onLinesRef.current = onLinesLoaded;
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [item.fingerprint]);
 
   useEffect(() => {
     if (!q) {
@@ -72,12 +80,18 @@ export function AnomalyPeersPanel({
 
   if (!q) return null;
 
+  const visible = expanded ? lines : lines.slice(0, initialVisible);
+  const canExpand = lines.length > initialVisible && !expanded;
+
   return (
     <div className="anomaly-peers-panel">
       <div className="anomaly-peers-head">
         <strong title={TERM.peerHint}>{COPY.peersHead}</strong>
-        <span className="hint" title={`Период ${periodQuery}${q ? `, запрос ${q}` : ''}`}>
+        <span className="hint anomaly-peers-scope">
           {anomalyPeersScopeLabel(item, hours)}
+        </span>
+        <span className="hint anomaly-peers-period" title={q ? `Запрос ${q}` : undefined}>
+          Период: {periodQuery || `${hours}h`}
         </span>
         {toolbar ? <div className="anomaly-peers-toolbar">{toolbar}</div> : null}
       </div>
@@ -86,7 +100,7 @@ export function AnomalyPeersPanel({
       {!loading && !error && lines.length === 0 ? (
         <p className="hint">{COPY.peersEmpty}</p>
       ) : null}
-      {lines.length > 0 ? (
+      {visible.length > 0 ? (
         <div className="table-wrap">
           <table className="anomalies-table anomaly-peers-table">
             <thead>
@@ -99,7 +113,7 @@ export function AnomalyPeersPanel({
               </tr>
             </thead>
             <tbody>
-              {lines.map((line, i) => (
+              {visible.map((line, i) => (
                 <tr key={`${line.src}-${line.dst}-${line.dst_port ?? 0}-${i}`}>
                   <td className="mono">{line.src}</td>
                   <td className="mono">{line.dst}</td>
@@ -111,6 +125,11 @@ export function AnomalyPeersPanel({
             </tbody>
           </table>
         </div>
+      ) : null}
+      {canExpand ? (
+        <button type="button" className="btn sm" onClick={() => setExpanded(true)}>
+          Показать ещё ({fmtNumber(lines.length - initialVisible)})
+        </button>
       ) : null}
     </div>
   );

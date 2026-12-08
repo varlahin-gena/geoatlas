@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import type { AnomalyEvent } from '@/api/anomalies';
 import {
   eventCodeLabel,
-  investigateHref,
   relTime,
   severityLabel,
 } from '@/pages/Anomalies/anomalyDisplay';
@@ -75,16 +74,11 @@ export function AnomalyPeekPanel({ open, onClose, items, loading, onShowOnMap, o
                   <button
                     type="button"
                     className="btn sm primary"
-                    disabled={!item.map}
+                    disabled={!item.map && !fp}
                     onClick={() => onShowOnMap(item)}
                   >
-                    На карте
+                    Разбор
                   </button>
-                  {fp ? (
-                    <Link to={investigateHref(fp)} className="btn sm" onClick={onClose}>
-                      Разбор
-                    </Link>
-                  ) : null}
                   {fp ? (
                     <button type="button" className="btn sm" onClick={() => void onAck(fp)}>
                       Скрыть

@@ -4,7 +4,7 @@ import { COPY, TERM, scopeLabel, scopeOptionLabel } from './glossary';
 describe('glossary', () => {
   it('exposes core RU terms', () => {
     expect(TERM.hunts).toBe('Охоты');
-    expect(TERM.peer).toBe('Пир');
+    expect(TERM.peer).toBe('Связь');
     expect(TERM.episode).toBe('Эпизод');
     expect(TERM.scope).toBe('Область');
   });

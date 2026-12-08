@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom';
 import type { AnomalyEvent } from '@/api/anomalies';
-import { eventCodeLabel, severityLabel } from '@/pages/Anomalies/anomalyDisplay';
+import {
+  eventCodeLabel,
+  investigateHref,
+  severityLabel,
+} from '@/pages/Anomalies/anomalyDisplay';
 
 export type MapAlertContext = {
   fingerprint: string;
@@ -36,8 +40,13 @@ export function AnomalyActiveBanner({ alert, onReturnLive }: Props) {
       </div>
       <div className="anomaly-active-actions">
         <Link to="/anomalies" className="btn sm">
-          К алерту
+          К списку
         </Link>
+        {'fingerprint' in alert && alert.fingerprint ? (
+          <Link to={investigateHref(alert.fingerprint)} className="btn sm">
+            На всю страницу
+          </Link>
+        ) : null}
         <Link to="/" className="btn sm primary" onClick={onReturnLive}>
           К прямому эфиру
         </Link>

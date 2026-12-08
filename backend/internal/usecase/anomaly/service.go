@@ -310,7 +310,8 @@ func (s *Service) Assign(ctx context.Context, fingerprint, assignedTo, by string
 		return fmt.Errorf("invalid fingerprint")
 	}
 	to := strings.TrimSpace(assignedTo)
-	if to == "" || len(to) > 64 {
+	// Empty assigned_to clears the assignee (ReplacingMergeTree insert).
+	if len(to) > 64 {
 		return fmt.Errorf("invalid assigned_to")
 	}
 	by = strings.TrimSpace(by)

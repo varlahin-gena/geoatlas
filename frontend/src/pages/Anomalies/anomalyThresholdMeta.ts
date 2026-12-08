@@ -214,6 +214,14 @@ export const DETECTOR_THRESHOLD_GROUPS: DetectorGroupMeta[] = [
             label: 'Сколько раз адрес уже ходил в страну за 7 дней',
             hint: 'меньше: страна для этого адреса новая',
           },
+          {
+            key: 'new_country_min_share',
+            label: 'Минимальная доля записей адреса в эту страну',
+            hint: 'от 0 до 1; 0,05 = 5% трафика адреса за час',
+            min: 0,
+            max: 1,
+            step: 0.01,
+          },
         ],
       },
       {
