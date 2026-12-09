@@ -8,8 +8,8 @@ import {
   type FormEvent,
   type RefObject,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { apiFetchRaw } from '@/api/client';
+import { Link, useNavigate } from 'react-router-dom';
+import { apiFetchRaw, isAbortError } from '@/api/client';
 import {
   createReputationFeed,
   deleteReputationList,
@@ -29,12 +29,19 @@ import { useToast } from '@/components/Toast';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import {
   REPUTATION_CATEGORY_OPTIONS,
+  REPUTATION_FEED_NAME_PATTERN,
+  REPUTATION_FEED_NAME_RE,
   REPUTATION_FORMAT_OPTIONS,
   reputationCategoryLabel,
+  reputationErrorRu,
   reputationFormatLabel,
+  reputationSourceLabel,
   shortReputationUrl,
 } from './reputationDisplay';
 import './reputation.css';
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 type ActiveRow = {
   name: string;
@@ -47,24 +54,76 @@ type ActiveRow = {
   last_error: string;
 };
 
-function useDialogA11y<T extends HTMLElement>(open: boolean, onDismiss: () => void) {
+type AddMode = 'url' | 'file';
+
+function useDialogA11y<T extends HTMLElement>(
+  open: boolean,
+  onDismiss: () => void,
+  initialFocusSelector?: string,
+) {
   const ref = useRef<T | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
   useEffect(() => {
     if (!open) return;
-    const node = ref.current;
-    node?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismiss();
+    const root = ref.current;
+    if (!root) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const nodes = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const preferred = initialFocusSelector
+      ? root.querySelector<HTMLElement>(initialFocusSelector)
+      : null;
+    (preferred ?? nodes()[0] ?? root).focus();
+
+    const previouslyInert: HTMLElement[] = [];
+    for (const el of Array.from(document.body.children)) {
+      if (!(el instanceof HTMLElement) || el.contains(root) || el === root) continue;
+      if (el.hasAttribute('inert')) continue;
+      el.setAttribute('inert', '');
+      previouslyInert.push(el);
+    }
+
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onDismissRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = nodes();
+      if (list.length === 0) {
+        e.preventDefault();
+        root?.focus();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      for (const el of previouslyInert) el.removeAttribute('inert');
+      prev?.focus();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onDismiss]);
+  }, [open, initialFocusSelector]);
+
   return ref;
 }
 
-function UrlCell({ url }: { url: string }) {
+function SourceCell({ url, source }: { url: string; source: string }) {
+  if (!url) {
+    const label = reputationSourceLabel(source);
+    return <span title={source || undefined}>{label === 'н/д' ? 'Файл' : label}</span>;
+  }
   const short = shortReputationUrl(url);
-  if (!url) return <span>н/д</span>;
   const safe = /^https?:\/\//i.test(url);
   if (safe) {
     return (
@@ -78,11 +137,13 @@ function UrlCell({ url }: { url: string }) {
 
 function DeleteListModal({
   name,
+  rangeCount,
   busy,
   onClose,
   onConfirm,
 }: {
   name: string;
+  rangeCount: number;
   busy: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -109,7 +170,9 @@ function DeleteListModal({
       >
         <h3 id={titleId}>Удалить список?</h3>
         <p className="hint" style={{ marginBottom: 16 }}>
-          «{name}» будет снят. URL-фид с тем же именем тоже удалится. Это нельзя отменить.
+          «{name}» будет снят
+          {rangeCount > 0 ? ` (${fmtNumber(rangeCount)} диапазонов)` : ''}. URL-фид с тем же именем
+          тоже удалится. Карта и аномалии перестанут использовать этот список. Это нельзя отменить.
         </p>
         <div className="modal-actions">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
@@ -125,14 +188,17 @@ function DeleteListModal({
 }
 
 function AddFeedModal({
+  mode,
   busy,
   uploadName,
   name,
   url,
   category,
   format,
+  nameError,
   fileInputRef,
   onClose,
+  onMode,
   onChangeName,
   onChangeUrl,
   onChangeCategory,
@@ -140,14 +206,17 @@ function AddFeedModal({
   onSubmit,
   onPickFile,
 }: {
+  mode: AddMode;
   busy: boolean;
   uploadName: string;
   name: string;
   url: string;
   category: string;
   format: string;
+  nameError: string;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onClose: () => void;
+  onMode: (m: AddMode) => void;
   onChangeName: (v: string) => void;
   onChangeUrl: (v: string) => void;
   onChangeCategory: (v: string) => void;
@@ -156,9 +225,13 @@ function AddFeedModal({
   onPickFile: (file: File) => void;
 }) {
   const titleId = useId();
-  const dialogRef = useDialogA11y<HTMLDivElement>(true, () => {
-    if (!busy) onClose();
-  });
+  const dialogRef = useDialogA11y<HTMLDivElement>(
+    true,
+    () => {
+      if (!busy) onClose();
+    },
+    mode === 'url' ? '#rep-feed-name' : undefined,
+  );
 
   return (
     <div
@@ -177,102 +250,163 @@ function AddFeedModal({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id={titleId}>Добавить фид</h3>
-        <p className="hint reputation-add-lead">
-          Адрес подтянется по расписанию или кнопкой «Скачать фиды сейчас». Таблицу можно загрузить
-          сразу.
-        </p>
-        <form className="reputation-add-form" onSubmit={onSubmit}>
-          <div className="field">
-            <label htmlFor="rep-feed-name">Имя</label>
-            <input
-              id="rep-feed-name"
-              required
-              value={name}
-              onChange={(e) => onChangeName(e.target.value)}
-              placeholder="my_blocklist"
-              autoComplete="off"
-              autoFocus
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="rep-feed-url">URL</label>
-            <input
-              id="rep-feed-url"
-              required
-              type="url"
-              value={url}
-              onChange={(e) => onChangeUrl(e.target.value)}
-              placeholder="https://…"
-              autoComplete="off"
-            />
-          </div>
-          <div className="reputation-add-row">
-            <div className="field">
-              <label htmlFor="rep-feed-cat">Категория</label>
-              <select
-                id="rep-feed-cat"
-                value={category}
-                onChange={(e) => onChangeCategory(e.target.value)}
-              >
-                {REPUTATION_CATEGORY_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="rep-feed-fmt">Формат</label>
-              <select
-                id="rep-feed-fmt"
-                value={format}
-                onChange={(e) => onChangeFormat(e.target.value)}
-              >
-                {REPUTATION_FORMAT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn" disabled={busy} onClick={onClose}>
-              Отмена
-            </button>
-            <button type="submit" className="btn primary" disabled={busy}>
-              Добавить
-            </button>
-          </div>
-        </form>
-
-        <div className="reputation-upload">
-          <span className="reputation-upload-label">Или загрузите CSV вручную</span>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,text/csv,text/plain"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) onPickFile(file);
-            }}
-          />
+        <h3 id={titleId}>{mode === 'url' ? 'Фид по URL' : 'Файл со списками'}</h3>
+        <div className="reputation-add-modes" role="tablist" aria-label="Способ добавления">
           <button
             type="button"
-            className="btn"
+            role="tab"
+            aria-selected={mode === 'url'}
+            className={`btn${mode === 'url' ? ' is-active' : ''}`}
             disabled={busy}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => onMode('url')}
           >
-            Выбрать CSV…
+            Фид по URL
           </button>
-          {uploadName ? <span className="reputation-upload-name">{uploadName}</span> : null}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'file'}
+            className={`btn${mode === 'file' ? ' is-active' : ''}`}
+            disabled={busy}
+            onClick={() => onMode('file')}
+          >
+            Файл со списками
+          </button>
         </div>
+
+        {mode === 'url' ? (
+          <>
+            <p className="hint reputation-add-lead">
+              Адрес опрашивается по расписанию. После добавления списки скачаются сразу.
+            </p>
+            <form className="reputation-add-form" onSubmit={onSubmit} noValidate>
+              <div className="field">
+                <label htmlFor="rep-feed-name">Имя</label>
+                <input
+                  id="rep-feed-name"
+                  required
+                  value={name}
+                  onChange={(e) => onChangeName(e.target.value)}
+                  placeholder="my_blocklist"
+                  autoComplete="off"
+                  pattern={REPUTATION_FEED_NAME_PATTERN}
+                  maxLength={64}
+                  aria-invalid={nameError ? true : undefined}
+                  aria-describedby="rep-feed-name-hint"
+                />
+                <p id="rep-feed-name-hint" className={nameError ? 'field-error' : 'field-hint'}>
+                  {nameError || 'Латиница, цифры, _ и -, до 64 символов'}
+                </p>
+              </div>
+              <div className="field">
+                <label htmlFor="rep-feed-url">URL</label>
+                <input
+                  id="rep-feed-url"
+                  required
+                  type="url"
+                  value={url}
+                  onChange={(e) => onChangeUrl(e.target.value)}
+                  placeholder="https://…"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="reputation-add-row">
+                <div className="field">
+                  <label htmlFor="rep-feed-cat">Категория</label>
+                  <select
+                    id="rep-feed-cat"
+                    value={category}
+                    onChange={(e) => onChangeCategory(e.target.value)}
+                  >
+                    {REPUTATION_CATEGORY_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="rep-feed-fmt">Формат</label>
+                  <select
+                    id="rep-feed-fmt"
+                    value={format}
+                    onChange={(e) => onChangeFormat(e.target.value)}
+                  >
+                    {REPUTATION_FORMAT_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn" disabled={busy} onClick={onClose}>
+                  Отмена
+                </button>
+                <button type="submit" className="btn primary" disabled={busy}>
+                  {busy ? 'Добавление…' : 'Добавить'}
+                </button>
+              </div>
+            </form>
+          </>
+        ) : (
+          <div className="reputation-upload">
+            <p className="hint reputation-add-lead">
+              CSV с колонками <code>Network</code>, <code>List</code>, <code>Category</code>. Имена
+              списков берутся из файла; URL не нужен. Пример строки:{' '}
+              <code>203.0.113.0/24,my_list,attacks</code>
+            </p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv,text/plain"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) onPickFile(file);
+              }}
+            />
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {busy ? 'Загрузка…' : 'Выбрать CSV…'}
+            </button>
+            {uploadName ? <span className="reputation-upload-name">{uploadName}</span> : null}
+            <div className="modal-actions">
+              <button type="button" className="btn" disabled={busy} onClick={onClose}>
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
+}
+
+function isOlderThan(iso: string | null | undefined, intervalHours: number, now: number): boolean {
+  if (!iso || !intervalHours) return false;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return false;
+  const graceMs = Math.max(intervalHours, 1) * 3600_000 * 1.25;
+  return now - t > graceMs;
+}
+
+function scheduleStale(
+  lastCheckAt: string | null,
+  newestContentAt: string | null,
+  intervalHours: number,
+  now = Date.now(),
+): boolean {
+  if (isOlderThan(lastCheckAt, intervalHours, now)) return true;
+  // До первого RecordRun: если содержимое старше интервала — тоже Внимание.
+  if (!lastCheckAt && isOlderThan(newestContentAt, intervalHours, now)) return true;
+  return false;
 }
 
 export default function ReputationPage() {
@@ -280,6 +414,7 @@ export default function ReputationPage() {
   const { reputationEnabled } = useAuth();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const refreshAbortRef = useRef<AbortController | null>(null);
   const [feeds, setFeeds] = useState<Feed[]>([]);
   const [lists, setLists] = useState<RepList[]>([]);
   const [catalog, setCatalog] = useState<Feed[]>([]);
@@ -289,28 +424,36 @@ export default function ReputationPage() {
   const [url, setUrl] = useState('');
   const [category, setCategory] = useState('attacks');
   const [format, setFormat] = useState('netset');
+  const [nameError, setNameError] = useState('');
   const [refreshBusy, setRefreshBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [uploadName, setUploadName] = useState('');
   const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(null);
+  const [lastCheckAt, setLastCheckAt] = useState<string | null>(null);
+  const [lastContentAt, setLastContentAt] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [addMode, setAddMode] = useState<AddMode>('url');
   const [addBusy, setAddBusy] = useState(false);
+  const [catalogAdding, setCatalogAdding] = useState<string | null>(null);
   const [fetchIntervalHours, setFetchIntervalHours] = useState(6);
   const [savedIntervalHours, setSavedIntervalHours] = useState(6);
   const [intervalBusy, setIntervalBusy] = useState(false);
+  const [intervalError, setIntervalError] = useState('');
 
   function resetAddForm() {
     setName('');
     setUrl('');
     setCategory('attacks');
     setFormat('netset');
+    setNameError('');
   }
 
   function closeAddModal() {
     if (addBusy || uploadName) return;
     setAddOpen(false);
     resetAddForm();
+    setAddMode('url');
   }
 
   const activeNames = useMemo(
@@ -366,6 +509,24 @@ export default function ReputationPage() {
   );
 
   const showErrorCol = errorCount > 0;
+  const newestContentAt = useMemo(() => {
+    let best: string | null = lastContentAt;
+    let bestT = best ? Date.parse(best) : NaN;
+    for (const r of activeRows) {
+      if (!r.updated_at) continue;
+      const t = Date.parse(r.updated_at);
+      if (!Number.isFinite(t)) continue;
+      if (!Number.isFinite(bestT) || t > bestT) {
+        best = r.updated_at;
+        bestT = t;
+      }
+    }
+    return best;
+  }, [activeRows, lastContentAt]);
+  const stale = scheduleStale(lastCheckAt, newestContentAt, savedIntervalHours);
+  const pendingDeleteRow = pendingDelete
+    ? activeRows.find((r) => r.name === pendingDelete)
+    : undefined;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -382,9 +543,11 @@ export default function ReputationPage() {
       const hours = s.settings?.fetch_interval_hours ?? 6;
       setFetchIntervalHours(hours);
       setSavedIntervalHours(hours);
+      setLastCheckAt(s.settings?.last_check_at || null);
+      setLastContentAt(s.settings?.last_content_at || null);
       setLoadError('');
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Не удалось загрузить списки репутации';
+      const msg = reputationErrorRu(e instanceof Error ? e.message : '');
       setLoadError(msg);
       toast(msg, 'error');
     } finally {
@@ -396,18 +559,23 @@ export default function ReputationPage() {
     if (intervalBusy) return;
     const hours = Math.round(Number(fetchIntervalHours));
     if (!Number.isFinite(hours) || hours < 1 || hours > 168) {
-      toast('Интервал: от 1 до 168 часов', 'error');
+      setIntervalError('Интервал: от 1 до 168 часов');
       return;
     }
+    setIntervalError('');
     setIntervalBusy(true);
     try {
       const data = await putReputationSettings({ fetch_interval_hours: hours });
       const saved = data.settings?.fetch_interval_hours ?? hours;
       setFetchIntervalHours(saved);
       setSavedIntervalHours(saved);
+      setLastCheckAt(data.settings?.last_check_at || lastCheckAt);
+      setLastContentAt(data.settings?.last_content_at || lastContentAt);
       toast(`Интервал обновления: каждые ${saved} ч`, 'success');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось сохранить интервал', 'error');
+      const msg = reputationErrorRu(err instanceof Error ? err.message : '');
+      setIntervalError(msg);
+      toast(msg, 'error');
     } finally {
       setIntervalBusy(false);
     }
@@ -422,6 +590,12 @@ export default function ReputationPage() {
     void load();
   }, [load, reputationEnabled, navigate]);
 
+  useEffect(() => {
+    return () => {
+      refreshAbortRef.current?.abort();
+    };
+  }, []);
+
   async function addFeedBody(body: {
     name: string;
     url: string;
@@ -431,35 +605,17 @@ export default function ReputationPage() {
     await createReputationFeed(body);
   }
 
-  async function onAddFeed(e: FormEvent) {
-    e.preventDefault();
-    if (addBusy) return;
-    setAddBusy(true);
-    try {
-      const feedName = name.trim();
-      await addFeedBody({
-        name: feedName,
-        url: url.trim(),
-        category: category.trim() || 'unknown',
-        format: format || 'netset',
-      });
-      toast(`Фид «${feedName}» добавлен. Нажмите «Скачать фиды сейчас».`, 'success');
-      setAddOpen(false);
-      resetAddForm();
-      void load();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось добавить фид', 'error');
-    } finally {
-      setAddBusy(false);
-    }
-  }
-
-  async function refreshFeeds() {
+  async function refreshFeeds(opts?: { quiet?: boolean }) {
     if (refreshBusy) return;
+    refreshAbortRef.current?.abort();
+    const ac = new AbortController();
+    refreshAbortRef.current = ac;
     setRefreshBusy(true);
-    toast('Скачивание фидов… это может занять несколько минут', 'info');
+    if (!opts?.quiet) {
+      toast('Скачивание фидов… это может занять несколько минут', 'info');
+    }
     try {
-      const data = await refreshReputation(true);
+      const data = await refreshReputation(true, { signal: ac.signal });
       const updated = Array.isArray(data.updated) ? data.updated : [];
       const skipped = Array.isArray(data.skipped) ? data.skipped : [];
       const failNames = Array.isArray(data.failed) ? data.failed : [];
@@ -489,7 +645,7 @@ export default function ReputationPage() {
         lines.push(`Ошибок: ${failNames.length}`);
         lines.push(
           failNames
-            .map((n) => `${n}: ${errMap[n] ? String(errMap[n]) : 'неизвестная ошибка'}`)
+            .map((n) => `${n}: ${errMap[n] ? reputationErrorRu(String(errMap[n])) : 'ошибка'}`)
             .join('\n'),
         );
       }
@@ -497,9 +653,47 @@ export default function ReputationPage() {
       await load();
       toast(lines.join('\n'), failNames.length ? 'error' : 'success');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось скачать фиды', 'error');
+      if (isAbortError(e)) {
+        toast('Скачивание отменено', 'info');
+        return;
+      }
+      toast(reputationErrorRu(e instanceof Error ? e.message : ''), 'error');
     } finally {
+      if (refreshAbortRef.current === ac) refreshAbortRef.current = null;
       setRefreshBusy(false);
+    }
+  }
+
+  function cancelRefresh() {
+    refreshAbortRef.current?.abort();
+  }
+
+  async function onAddFeed(e: FormEvent) {
+    e.preventDefault();
+    if (addBusy) return;
+    const feedName = name.trim();
+    if (!REPUTATION_FEED_NAME_RE.test(feedName)) {
+      setNameError('Латиница, цифры, _ и -, до 64 символов, начинается с буквы или цифры');
+      return;
+    }
+    setNameError('');
+    setAddBusy(true);
+    try {
+      await addFeedBody({
+        name: feedName,
+        url: url.trim(),
+        category: category.trim() || 'unknown',
+        format: format || 'netset',
+      });
+      setAddOpen(false);
+      resetAddForm();
+      await load();
+      toast(`Фид «${feedName}» добавлен — скачиваем диапазоны…`, 'success');
+      void refreshFeeds({ quiet: true });
+    } catch (err) {
+      toast(reputationErrorRu(err instanceof Error ? err.message : ''), 'error');
+    } finally {
+      setAddBusy(false);
     }
   }
 
@@ -512,7 +706,7 @@ export default function ReputationPage() {
       setPendingDelete(null);
       void load();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось удалить список', 'error');
+      toast(reputationErrorRu(e instanceof Error ? e.message : ''), 'error');
     } finally {
       setDeleteBusy(false);
     }
@@ -520,6 +714,7 @@ export default function ReputationPage() {
 
   async function onUploadFile(file: File) {
     setUploadName(file.name);
+    setAddBusy(true);
     try {
       const res = await apiFetchRaw('/upload-reputation', {
         method: 'POST',
@@ -534,40 +729,72 @@ export default function ReputationPage() {
       toast(`Загружено диапазонов: ${fmtNumber(data.ranges || 0)}`, 'success');
       setAddOpen(false);
       resetAddForm();
+      setAddMode('url');
       void load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось загрузить файл', 'error');
+      toast(reputationErrorRu(err instanceof Error ? err.message : ''), 'error');
     } finally {
       setUploadName('');
+      setAddBusy(false);
+    }
+  }
+
+  async function addFromCatalog(c: Feed) {
+    if (catalogAdding) return;
+    setCatalogAdding(c.name);
+    try {
+      await addFeedBody({
+        name: c.name,
+        url: c.url || '',
+        category: c.category || 'unknown',
+        format: c.format || 'netset',
+      });
+      await load();
+      toast(`«${c.name}» из каталога — скачиваем диапазоны…`, 'success');
+      void refreshFeeds({ quiet: true });
+    } catch (err) {
+      toast(reputationErrorRu(err instanceof Error ? err.message : ''), 'error');
+    } finally {
+      setCatalogAdding(null);
     }
   }
 
   const activeColSpan = 5 + (showFormatCol ? 1 : 0) + (showErrorCol ? 1 : 0);
+  const emptyLists = !loading && !loadError && !activeRows.length;
 
   return (
     <AdminLayout title="Репутация IP">
       <div className="page-content-inner">
-        <p className="page-lead">
-          Подключите списки вредоносных IP: они обновляются по расписанию и участвуют в проверке
-          репутации на карте и в аномалиях.
-        </p>
+        <h1>Репутация IP</h1>
+        <div className="reputation-lead-row">
+          <p className="page-lead">
+            Подключите списки вредоносных IP: они обновляются по расписанию и участвуют в проверке
+            репутации на карте и в аномалиях.
+          </p>
+          <Link className="reputation-map-link" to="/">
+            Показать на карте
+          </Link>
+        </div>
         <div className="page-actions">
-          <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
-            Обновить таблицу
-          </button>
           <button
             type="button"
             className="btn"
             onClick={() => {
               resetAddForm();
+              setAddMode('url');
               setAddOpen(true);
             }}
           >
             Добавить фид
           </button>
+          {refreshBusy ? (
+            <button type="button" className="btn" onClick={cancelRefresh}>
+              Отменить скачивание
+            </button>
+          ) : null}
           <button
             type="button"
-            className="btn primary"
+            className={emptyLists ? 'btn' : 'btn primary'}
             disabled={refreshBusy}
             onClick={() => void refreshFeeds()}
           >
@@ -575,9 +802,9 @@ export default function ReputationPage() {
           </button>
         </div>
 
-        <div className="reputation-interval card">
-          <label className="reputation-interval-field" htmlFor="rep-fetch-interval">
-            Интервал обновления фидов (часы)
+        <div className={`reputation-interval card${stale ? ' is-stale' : ''}`}>
+          <div className="field reputation-interval-field">
+            <label htmlFor="rep-fetch-interval">Интервал обновления фидов (часы)</label>
             <input
               id="rep-fetch-interval"
               type="number"
@@ -585,9 +812,14 @@ export default function ReputationPage() {
               max={168}
               value={fetchIntervalHours}
               disabled={loading || intervalBusy}
-              onChange={(e) => setFetchIntervalHours(Number(e.target.value))}
+              aria-invalid={intervalError ? true : undefined}
+              aria-describedby="rep-fetch-interval-hint"
+              onChange={(e) => {
+                setFetchIntervalHours(Number(e.target.value));
+                setIntervalError('');
+              }}
             />
-          </label>
+          </div>
           <button
             type="button"
             className="btn"
@@ -596,9 +828,26 @@ export default function ReputationPage() {
           >
             {intervalBusy ? 'Сохранение…' : 'Сохранить'}
           </button>
-          <p className="hint reputation-interval-hint">
-            По умолчанию 6 часов. Диапазон 1…168. Применяется сразу, без рестарта.
+          <p id="rep-fetch-interval-hint" className="hint reputation-interval-hint">
+            {intervalError ||
+              'По умолчанию 6 часов. Диапазон 1…168. Применяется сразу, без рестарта.'}
           </p>
+          {stale ? (
+            <p className="reputation-interval-status warn" role="status">
+              Внимание: последний опрос{' '}
+              {lastCheckAt ? fmtDate(lastCheckAt) : 'не зафиксирован'}, при интервале{' '}
+              {savedIntervalHours} ч расписание выглядит просроченным.
+            </p>
+          ) : lastCheckAt ? (
+            <p className="reputation-interval-status hint" role="status">
+              Последний опрос: {fmtDate(lastCheckAt)}
+              {lastContentAt ? ` · содержимое менялось ${fmtDate(lastContentAt)}` : ''}
+            </p>
+          ) : (
+            <p className="reputation-interval-status hint" role="status">
+              Опросов ещё не было — нажмите «Скачать фиды сейчас» или дождитесь расписания.
+            </p>
+          )}
         </div>
 
         <p className="reputation-summary" role="status">
@@ -615,7 +864,7 @@ export default function ReputationPage() {
                 </span>
               ) : null}
               {lastRefreshAt ? (
-                <span className="hint">скачано {fmtDate(lastRefreshAt)}</span>
+                <span className="hint">ручное скачивание {fmtDate(lastRefreshAt)}</span>
               ) : null}
             </>
           ) : (
@@ -625,14 +874,20 @@ export default function ReputationPage() {
           )}
         </p>
 
-        <details className="reputation-details">
+        <details className="hint-more">
           <summary>Как это устроено</summary>
           <p>
-            URL-фиды хранятся на сервере и подтягиваются по интервалу выше или кнопкой «Скачать фиды
-            сейчас». После добавления фида списки нужно скачать, иначе диапазоны появятся не сразу.
+            После добавления URL-фида диапазоны появляются после опроса (сразу или по интервалу
+            выше). Колонка «Содержимое» — когда список реально переписали; 304 без изменений её не
+            двигает.
           </p>
           <p>
-            Форматы: <code>netset</code> / plain, <code>spamhaus_json</code>, <code>csv_ip</code>.
+            Интервал задаёт, как часто сервер проверяет фиды. «Последний опрос» показывает, жив ли
+            scheduler, даже если содержимое не менялось.
+          </p>
+          <p>
+            Файл со списками — CSV с колонками Network, List, Category. Форматы URL-фида:{' '}
+            {REPUTATION_FORMAT_OPTIONS.map((o) => o.label).join('; ')}.
           </p>
         </details>
 
@@ -645,11 +900,11 @@ export default function ReputationPage() {
                   <th scope="col">Имя</th>
                   <th scope="col">Категория</th>
                   {showFormatCol ? <th scope="col">Формат</th> : null}
-                  <th scope="col">Источник</th>
+                  <th scope="col">Адрес</th>
                   <th scope="col" className="num">
                     Диапазонов
                   </th>
-                  <th scope="col">Обновлён</th>
+                  <th scope="col">Содержимое</th>
                   {showErrorCol ? <th scope="col">Ошибка</th> : null}
                   <th scope="col">
                     <span className="visually-hidden">Действия</span>
@@ -675,9 +930,10 @@ export default function ReputationPage() {
                         action={
                           <button
                             type="button"
-                            className="btn primary"
+                            className={emptyLists ? 'btn primary' : 'btn'}
                             onClick={() => {
                               resetAddForm();
+                              setAddMode('url');
                               setAddOpen(true);
                             }}
                           >
@@ -689,21 +945,31 @@ export default function ReputationPage() {
                   </tr>
                 ) : (
                   activeRows.map((r) => (
-                    <tr key={r.name}>
+                    <tr key={r.name} className={r.last_error ? 'has-error' : undefined}>
                       <td className="rep-name">{r.name}</td>
                       <td>{reputationCategoryLabel(r.category)}</td>
                       {showFormatCol ? <td>{reputationFormatLabel(r.format)}</td> : null}
                       <td className="rep-url">
-                        <UrlCell url={r.url} />
+                        <SourceCell url={r.url} source={r.source} />
                       </td>
                       <td className="num">{fmtNumber(r.count)}</td>
                       <td>{fmtDate(r.updated_at)}</td>
                       {showErrorCol ? (
                         <td className="rep-error" title={r.last_error || undefined}>
-                          {r.last_error || 'н/д'}
+                          {r.last_error ? reputationErrorRu(r.last_error) : ''}
                         </td>
                       ) : null}
                       <td className="actions">
+                        {r.count === 0 && r.url ? (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            disabled={refreshBusy}
+                            onClick={() => void refreshFeeds()}
+                          >
+                            Скачать
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           className="btn sm danger ghost"
@@ -730,7 +996,7 @@ export default function ReputationPage() {
                   <th scope="col">Имя</th>
                   <th scope="col">Категория</th>
                   <th scope="col">Формат</th>
-                  <th scope="col">Источник</th>
+                  <th scope="col">Адрес</th>
                   <th scope="col">
                     <span className="visually-hidden">Действия</span>
                   </th>
@@ -772,34 +1038,16 @@ export default function ReputationPage() {
                       <td>{reputationCategoryLabel(c.category)}</td>
                       <td>{reputationFormatLabel(c.format || 'netset')}</td>
                       <td className="rep-url">
-                        <UrlCell url={c.url || ''} />
+                        <SourceCell url={c.url || ''} source="url" />
                       </td>
                       <td className="actions">
                         <button
                           type="button"
                           className="btn sm"
-                          onClick={async () => {
-                            try {
-                              await addFeedBody({
-                                name: c.name,
-                                url: c.url || '',
-                                category: c.category || 'unknown',
-                                format: c.format || 'netset',
-                              });
-                              toast(
-                                `«${c.name}» из каталога. Нажмите «Скачать фиды сейчас».`,
-                                'success',
-                              );
-                              void load();
-                            } catch (err) {
-                              toast(
-                                err instanceof Error ? err.message : 'Не удалось добавить пресет',
-                                'error',
-                              );
-                            }
-                          }}
+                          disabled={catalogAdding === c.name || refreshBusy}
+                          onClick={() => void addFromCatalog(c)}
                         >
-                          Добавить
+                          {catalogAdding === c.name ? 'Добавление…' : 'Добавить'}
                         </button>
                       </td>
                     </tr>
@@ -813,15 +1061,21 @@ export default function ReputationPage() {
 
       {addOpen ? (
         <AddFeedModal
+          mode={addMode}
           busy={addBusy || Boolean(uploadName)}
           uploadName={uploadName}
           name={name}
           url={url}
           category={category}
           format={format}
+          nameError={nameError}
           fileInputRef={fileInputRef}
           onClose={closeAddModal}
-          onChangeName={setName}
+          onMode={setAddMode}
+          onChangeName={(v) => {
+            setName(v);
+            setNameError('');
+          }}
           onChangeUrl={setUrl}
           onChangeCategory={setCategory}
           onChangeFormat={setFormat}
@@ -833,6 +1087,7 @@ export default function ReputationPage() {
       {pendingDelete ? (
         <DeleteListModal
           name={pendingDelete}
+          rangeCount={pendingDeleteRow?.count || 0}
           busy={deleteBusy}
           onClose={() => {
             if (!deleteBusy) setPendingDelete(null);

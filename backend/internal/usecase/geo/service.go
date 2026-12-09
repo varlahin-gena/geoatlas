@@ -408,6 +408,50 @@ func (s *Service) UpdateRange(ctx context.Context, originalNetwork, network, cou
 	}, nil
 }
 
+// DeleteRange удаляет один диапазон по network (IP / CIDR / start-end).
+func (s *Service) DeleteRange(ctx context.Context, network string) (MutateRangeResult, error) {
+	start, end, ok := s.codec.ParseNetwork(network)
+	if !ok {
+		return MutateRangeResult{}, apperr.InvalidInput("invalid network")
+	}
+	existing, err := s.store.Load(ctx)
+	if err != nil {
+		return MutateRangeResult{}, err
+	}
+	var removed model.GeoRange
+	found := false
+	kept := make([]model.GeoRange, 0, len(existing))
+	for _, g := range existing {
+		if g.StartIP == start && g.EndIP == end {
+			found = true
+			removed = g
+			continue
+		}
+		kept = append(kept, g)
+	}
+	if !found {
+		return MutateRangeResult{}, apperr.NotFound("range not found: " + strings.TrimSpace(network))
+	}
+	label := s.codec.FormatNetwork(removed.StartIP, removed.EndIP)
+	if len(kept) == 0 {
+		if _, err := s.ClearAll(ctx); err != nil {
+			return MutateRangeResult{}, err
+		}
+		return MutateRangeResult{
+			Count: 0, Entry: removed, Label: label,
+			Reload: "applied", Backfill: "scheduled",
+		}, nil
+	}
+	count, err := s.persistRanges(ctx, kept)
+	if err != nil {
+		return MutateRangeResult{}, err
+	}
+	return MutateRangeResult{
+		Count: count, Entry: removed, Label: label,
+		Reload: "applied", Backfill: "scheduled",
+	}, nil
+}
+
 // exportCSVFlushRows — как часто сбрасывать буфер csv.Writer в соединение.
 // Полная база — миллионы строк; без сброса прокси рвёт «тихое» соединение.
 const exportCSVFlushRows = 4096

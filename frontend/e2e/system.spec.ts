@@ -31,8 +31,7 @@ test.describe('system page', () => {
 
     await page.goto('/system');
     await expect(page).toHaveURL(/\/system$/);
-    // AdminLayout title is a div.topbar-title, not a heading landmark.
-    await expect(page.locator('#adminApp .topbar-title')).toContainText('Мониторинг системы', {
+    await expect(page.locator('#adminApp h1.topbar-title')).toContainText('Мониторинг системы', {
       timeout: 15_000,
     });
     await expect(page.locator('.status-strip')).toBeVisible();
@@ -40,6 +39,6 @@ test.describe('system page', () => {
 
     await page.getByRole('tab', { name: 'Графики' }).click();
     await expect(page.getByRole('tab', { name: 'Графики' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('.tab-panel')).toBeVisible();
+    await expect(page.locator('.tab-panel.active')).toBeVisible();
   });
 });

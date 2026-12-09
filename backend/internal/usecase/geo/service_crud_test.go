@@ -216,6 +216,21 @@ func TestAppendUpdateExport(t *testing.T) {
 		t.Fatal("missing original")
 	}
 
+	if _, err := s.AppendRange(context.Background(), "10.2.0.0/24", "RU", "SPB", "SPb", 59.9, 30.3); err != nil {
+		t.Fatalf("append second: %v", err)
+	}
+	del, err := s.DeleteRange(context.Background(), "10.2.0.0/24")
+	if err != nil || del.Count != 1 {
+		t.Fatalf("delete: %+v %v", del, err)
+	}
+	if _, err := s.DeleteRange(context.Background(), "10.9.0.0/24"); err == nil {
+		t.Fatal("missing delete")
+	}
+	delLast, err := s.DeleteRange(context.Background(), "10.1.0.0/24")
+	if err != nil || delLast.Count != 0 {
+		t.Fatalf("delete last: %+v %v", delLast, err)
+	}
+
 	var buf bytes.Buffer
 	if err := s.ExportCSV(context.Background(), &buf); err != nil || buf.Len() == 0 {
 		t.Fatalf("export: %v len=%d", err, buf.Len())

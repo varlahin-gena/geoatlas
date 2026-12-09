@@ -113,7 +113,7 @@ export function TableLoadRows({
             description="Проверьте сеть или повторите запрос."
             action={
               onRetry != null ? (
-                <button type="button" className="btn primary" onClick={onRetry}>
+                <button type="button" className="btn" onClick={onRetry}>
                   Повторить
                 </button>
               ) : undefined

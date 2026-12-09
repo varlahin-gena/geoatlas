@@ -1,11 +1,33 @@
 import uPlot from 'uplot';
 import { fmtNumber } from '@/lib/format';
-import { getTheme } from '@/auth/theme';
 import { fmtBytes, fmtBytesAxisTicks, num } from './systemFormat';
 import type { HistoryPoint } from './systemTypes';
 
+export const CHART_TITLES = {
+  events: 'События в секунду',
+  lag: 'Задержка приёма, с',
+  cpu: 'Процессор контейнеров, %',
+  mem: 'Память контейнеров',
+  buffer: 'Буферы',
+  storage: 'Размер хранилища',
+} as const;
+
+const PALETTE_FALLBACK = ['#9b9b9b', '#6b8fb8', '#3fb950', '#d29922', '#f85149'];
+const PALETTE_VARS = ['--text-dim', '--accent', '--green', '--orange', '--red'];
+
+function chartPalette(): string[] {
+  if (typeof document === 'undefined') return PALETTE_FALLBACK;
+  const cs = getComputedStyle(document.documentElement);
+  return PALETTE_VARS.map((name, i) => {
+    const v = cs.getPropertyValue(name).trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : PALETTE_FALLBACK[i];
+  });
+}
+
 function chartAxisStroke(): string {
-  return getTheme() === 'light' ? '#334155' : '#94a3b8';
+  if (typeof document === 'undefined') return '#9b9b9b';
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--text-dim').trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : '#9b9b9b';
 }
 
 export function alignSeries(
@@ -98,7 +120,7 @@ export function makeChart(
   const titleEl = document.createElement('div');
   titleEl.className = 'chart-title';
   titleEl.textContent = title;
-  const colors = ['#38bdf8', '#a78bfa', '#fbbf24', '#2dd4bf', '#f472b6', '#94a3b8'];
+  const colors = chartPalette();
   const legend = buildChartLegend(labels, colors);
   const plotHost = document.createElement('div');
   plotHost.className = 'chart-plot-host';
@@ -112,7 +134,7 @@ export function makeChart(
       label,
       stroke: colors[i % colors.length],
       width: 1.5,
-      fill: i === 0 && labels.length === 1 ? `${colors[0]}22` : undefined,
+      fill: i === 0 && labels.length === 1 && /^#[0-9a-fA-F]{6}$/.test(colors[0]) ? `${colors[0]}22` : undefined,
       points: { show: false },
     });
   });
@@ -134,6 +156,7 @@ export function makeChart(
         { stroke: chartAxisStroke(), grid: { stroke: 'rgba(148,163,184,0.12)' } },
         {
           stroke: chartAxisStroke(),
+          size: opts?.isBytes ? 80 : 56,
           grid: { stroke: 'rgba(148,163,184,0.12)' },
           values: (_u, splits) => {
             if (opts?.isBytes) return fmtBytesAxisTicks(splits);

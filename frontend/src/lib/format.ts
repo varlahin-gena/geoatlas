@@ -26,7 +26,7 @@ export function fmtDate(iso: unknown, timeZone?: string): string {
       opts.timeZone = tz;
       opts.timeZoneName = 'short';
     }
-    return d.toLocaleString('ru-RU', opts);
+    return d.toLocaleString('ru-RU', { ...opts, hourCycle: 'h23' });
   } catch {
     return String(iso);
   }

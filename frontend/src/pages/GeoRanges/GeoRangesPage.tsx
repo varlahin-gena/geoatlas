@@ -5,6 +5,7 @@ import {
   addEnterpriseNet,
   clearGeoRanges,
   deleteEnterpriseNet,
+  deleteGeoRange,
   downloadGeoRangesCsv,
   fetchEnterpriseNets,
   fetchGeoRanges,
@@ -16,75 +17,67 @@ import {
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { EmptyState, TableLoadRows } from '@/components/Skeleton';
 import { useToast } from '@/components/Toast';
+import { resolveGeoSearch } from '@/lib/geoLookup';
 import { fmtNumber } from '@/lib/format';
+import { geoCoordsValid, isNullIsland } from '@/pages/GeoMissing/geoMissingDisplay';
 import './geoRanges.css';
 
-function isIPv4(s: string): boolean {
-  const m = String(s || '')
-    .trim()
-    .match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  for (let i = 1; i <= 4; i++) {
-    if (Number(m[i]) > 255) return false;
-  }
-  return true;
-}
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** IP / CIDR / start-end → lookup params. Empty input → null. */
-function parseIPOrSubnet(
-  raw: string,
-):
-  | { mode: 'ip'; ip: string; label: string }
-  | { mode: 'network'; q: string; label: string }
-  | { mode: 'pending' }
-  | { mode: 'invalid'; message: string }
-  | null {
-  const v = String(raw || '').trim();
-  if (!v) return null;
-  if (isIPv4(v)) return { mode: 'ip', ip: v, label: v };
+function useDialogA11y<T extends HTMLElement>(open: boolean, onDismiss: () => void) {
+  const ref = useRef<T | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
-  const cidr = v.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\/(\d{1,2})$/);
-  if (cidr) {
-    const ip = cidr[1];
-    const bits = Number(cidr[2]);
-    if (isIPv4(ip) && bits >= 0 && bits <= 32) {
-      return { mode: 'ip', ip, label: v };
+  useEffect(() => {
+    if (!open) return;
+    const root = ref.current;
+    if (!root) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const nodes = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+    (nodes()[0] ?? root).focus();
+
+    const previouslyInert: HTMLElement[] = [];
+    for (const el of Array.from(document.body.children)) {
+      if (!(el instanceof HTMLElement) || el.contains(root) || el === root) continue;
+      if (el.hasAttribute('inert')) continue;
+      el.setAttribute('inert', '');
+      previouslyInert.push(el);
     }
-  }
 
-  const range = v.match(
-    /^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\s*-\s*(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/,
-  );
-  if (range && isIPv4(range[1]) && isIPv4(range[2])) {
-    return { mode: 'network', q: `${range[1]}-${range[2]}`, label: v };
-  }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onDismissRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = nodes();
+      if (!list.length) {
+        e.preventDefault();
+        root?.focus();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      for (const el of previouslyInert) el.removeAttribute('inert');
+      prev?.focus();
+    };
+  }, [open]);
 
-  // Ещё дописывают IP/CIDR/range: не считаем ошибкой.
-  if (/^[\d./\s-]+$/.test(v)) return { mode: 'pending' };
-
-  return {
-    mode: 'invalid',
-    message: 'Введите IPv4, CIDR (a.b.c.d/n) или диапазон a.b.c.d-e.f.g.h',
-  };
-}
-
-type GeoListParams = { ip?: string; q?: string; limit?: number };
-
-function resolveGeoSearch(textQ: string, ipOrSubnet: string): {
-  params?: GeoListParams;
-  ipLabel?: string;
-  error?: string;
-  pending?: boolean;
-} {
-  const net = parseIPOrSubnet(ipOrSubnet);
-  if (net?.mode === 'pending') return { pending: true };
-  if (net?.mode === 'invalid') return { error: net.message };
-  if (net?.mode === 'ip') return { params: { ip: net.ip }, ipLabel: net.label };
-  if (net?.mode === 'network') return { params: { q: net.q, limit: 200 }, ipLabel: net.label };
-
-  const q = textQ.trim();
-  if (q) return { params: { q, limit: 2000 } };
-  return {};
+  return ref;
 }
 
 export default function GeoRangesPage() {
@@ -138,11 +131,28 @@ export default function GeoRangesPage() {
   const [entSearchTick, setEntSearchTick] = useState(0);
   const [markedFilter, setMarkedFilter] = useState('');
   const [clearOpen, setClearOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [uploadConfirmOpen, setUploadConfirmOpen] = useState(false);
+  const [pendingUpload, setPendingUpload] = useState<File | null>(null);
+  const [removeNet, setRemoveNet] = useState<EnterpriseNet | null>(null);
+  const deleteTitleId = useId();
   const clearTitleId = useId();
+  const editDialogRef = useDialogA11y<HTMLFormElement>(Boolean(edit) && !deleteOpen, () => {
+    if (!busy && !deleteOpen) setEdit(null);
+  });
+  const clearDialogRef = useDialogA11y<HTMLDivElement>(clearOpen, () => {
+    if (!busy) setClearOpen(false);
+  });
 
   const load = useCallback(async () => {
     const resolved = resolveGeoSearch(q, ipSearch);
-    if (resolved.pending) return;
+    if (resolved.pending) {
+      setIpStatus({
+        mode: 'miss',
+        text: resolved.pendingMessage || 'Допишите IP или подсеть',
+      });
+      return;
+    }
     if (resolved.error) {
       setIpStatus({ mode: 'miss', text: resolved.error });
       setIpLookupActive(false);
@@ -377,6 +387,7 @@ export default function GeoRangesPage() {
   }
 
   function openEdit(r: GeoRange) {
+    const nullIsland = isNullIsland(r.lat, r.lon);
     setEdit(r);
     setForm({
       original_network: r.network || '',
@@ -384,30 +395,38 @@ export default function GeoRangesPage() {
       country: r.country || '',
       region: r.region || '',
       city: r.city || '',
-      lat: r.lat != null ? String(r.lat) : '',
-      lon: r.lon != null ? String(r.lon) : '',
+      lat: nullIsland ? '' : r.lat != null ? String(r.lat) : '',
+      lon: nullIsland ? '' : r.lon != null ? String(r.lon) : '',
     });
   }
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
+    const network = form.network.trim();
+    const country = form.country.trim();
+    if (!form.original_network.trim() || !network) {
+      toast('Укажите сеть', 'error');
+      return;
+    }
+    if (!country) {
+      toast('Укажите страну', 'error');
+      return;
+    }
+    const coords = geoCoordsValid(form.lat, form.lon);
+    if (!coords.ok) {
+      toast(coords.message, 'error');
+      return;
+    }
     const body = {
       original_network: form.original_network.trim(),
-      network: form.network.trim(),
-      country: form.country.trim(),
+      network,
+      country,
       region: form.region.trim(),
       city: form.city.trim(),
-      lat: parseFloat(form.lat),
-      lon: parseFloat(form.lon),
+      lat: coords.lat,
+      lon: coords.lon,
     };
-    if (!body.original_network || !body.network || !body.country || !body.region || !body.city) {
-      toast('Заполните все текстовые поля', 'error');
-      return;
-    }
-    if (!Number.isFinite(body.lat) || !Number.isFinite(body.lon)) {
-      toast('Укажите широту и долготу', 'error');
-      return;
-    }
+    setBusy(true);
     try {
       const data = await updateGeoRange(body);
       setEdit(null);
@@ -415,6 +434,8 @@ export default function GeoRangesPage() {
       void load();
     } catch (err) {
       toast(err instanceof Error ? `Не удалось сохранить: ${err.message}` : 'Ошибка', 'error');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -435,7 +456,29 @@ export default function GeoRangesPage() {
     }
   }
 
-  async function uploadCsv(file: File) {
+  async function confirmDeleteRange() {
+    const network = (form.original_network || form.network || edit?.network || '').trim();
+    if (!network || busy) return;
+    setBusy(true);
+    try {
+      const data = await deleteGeoRange(network);
+      setDeleteOpen(false);
+      setEdit(null);
+      toast(
+        `Удалено: ${data.deleted || network}${
+          data.ranges != null ? ` (осталось: ${fmtNumber(data.ranges)})` : ''
+        }`,
+        'success',
+      );
+      void load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Не удалось удалить диапазон', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadCsv(file: File, force = false) {
     if (uploadMaxBytes > 0 && file.size > uploadMaxBytes) {
       toast(
         `Файл ${fmtNumber(file.size)} байт больше лимита ${fmtNumber(uploadMaxBytes)}`,
@@ -443,12 +486,13 @@ export default function GeoRangesPage() {
       );
       return;
     }
-    if (totalInDb >= 400_000) {
-      const ok = window.confirm(
-        `В базе уже ${fmtNumber(totalInDb)} диапазонов. Полный CSV без очистки часто не принимается.\nНадёжнее сначала нажать «Очистить базу». Продолжить всё равно?`,
-      );
-      if (!ok) return;
+    if (!force && totalInDb >= 400_000) {
+      setPendingUpload(file);
+      setUploadConfirmOpen(true);
+      return;
     }
+    setUploadConfirmOpen(false);
+    setPendingUpload(null);
     setBusy(true);
     try {
       const res = await apiFetchRaw('/upload-geo', {
@@ -467,7 +511,7 @@ export default function GeoRangesPage() {
             : `HTTP ${res.status}`;
         if (res.status === 502 || res.status === 504) {
           msg =
-            'Шлюз оборвал загрузку (часто OOM backend на большом CSV). Очистите базу и залейте с сервера через curl: см. docs/geoip.md. Логи: docker logs backend';
+            'Загрузка оборвалась (часто нехватка памяти на большом CSV). Очистите базу на этой странице и повторите, либо залейте файл с сервера — см. справку GeoIP.';
         }
         throw new Error(msg);
       }
@@ -517,6 +561,8 @@ export default function GeoRangesPage() {
             type="file"
             accept=".csv,text/csv"
             className="visually-hidden"
+            aria-label="Файл CSV базы GeoIP"
+            tabIndex={-1}
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) void uploadCsv(f);
@@ -529,7 +575,7 @@ export default function GeoRangesPage() {
             disabled={busy}
             onClick={() => geoFileRef.current?.click()}
           >
-            Загрузить CSV
+            {busy ? 'Загрузка…' : 'Загрузить CSV'}
           </button>
           <button
             type="button"
@@ -537,7 +583,7 @@ export default function GeoRangesPage() {
             disabled={busy || exporting}
             onClick={onExportCsv}
           >
-            {exporting ? 'Выгрузка…' : 'Выгрузить CSV'}
+            {exporting ? 'Выгрузка…' : 'Выгрузить всю базу CSV'}
           </button>
         </div>
         <nav className="geo-ranges-tabs" role="tablist" aria-label="Разделы базы GeoIP">
@@ -802,7 +848,7 @@ export default function GeoRangesPage() {
                             type="button"
                             className="btn sm danger ghost"
                             disabled={entBusy}
-                            onClick={() => void unmarkNet(n)}
+                            onClick={() => setRemoveNet(n)}
                           >
                             Снять
                           </button>
@@ -817,14 +863,34 @@ export default function GeoRangesPage() {
         ) : (
           <>
             {totalInDb >= 400_000 ? (
-              <p className="geo-ranges-capacity" role="status">
-                В базе уже {fmtNumber(totalInDb)} диапазонов
-                {uploadMaxRanges > 0 ? ` (лимит загрузки ≈ ${fmtNumber(uploadMaxRanges)})` : ''}.
-                Повторная загрузка без очистки, скорее всего, не пройдёт.
-                {uploadMaxBytes > 0
-                  ? ` Лимит размера файла: ${(uploadMaxBytes / (1024 * 1024)).toFixed(0)} МиБ.`
-                  : ''}
-              </p>
+              <div className="geo-ranges-capacity" role="status">
+                <p>
+                  В базе уже {fmtNumber(totalInDb)} диапазонов
+                  {uploadMaxRanges > 0 ? ` (лимит загрузки ≈ ${fmtNumber(uploadMaxRanges)})` : ''}.
+                  Повторная загрузка без очистки, скорее всего, не пройдёт.
+                  {uploadMaxBytes > 0
+                    ? ` Лимит размера файла: ${(uploadMaxBytes / (1024 * 1024)).toFixed(0)} МиБ.`
+                    : ''}
+                </p>
+                <div className="geo-ranges-capacity-actions">
+                  <button
+                    type="button"
+                    className="btn danger"
+                    disabled={busy}
+                    onClick={() => setClearOpen(true)}
+                  >
+                    Очистить базу
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => geoFileRef.current?.click()}
+                  >
+                    Загрузить CSV
+                  </button>
+                </div>
+              </div>
             ) : null}
             <div className="geo-ranges-summary">
               <div className="geo-ranges-stat is-focus">
@@ -868,7 +934,11 @@ export default function GeoRangesPage() {
                   }}
                 />
               </div>
-              {ipStatus.text ? <span className="hint">{ipStatus.text}</span> : null}
+              {ipStatus.text ? (
+                <span className={`geo-ranges-ip-status is-${ipStatus.mode || 'miss'}`}>
+                  {ipStatus.text}
+                </span>
+              ) : null}
               <button type="button" className="btn" onClick={() => void load()}>
                 Обновить
               </button>
@@ -920,10 +990,17 @@ export default function GeoRangesPage() {
                       </td>
                     </tr>
                   ) : (
-                    rows.map((r) => (
+                    rows.map((r) => {
+                      const offMap = isNullIsland(r.lat, r.lon);
+                      return (
                       <tr
                         key={`${r.network}-${r.start_ip}-${r.end_ip}`}
-                        className={ipLookupActive ? 'ip-hit-row' : undefined}
+                        className={[
+                          ipLookupActive ? 'ip-hit-row' : '',
+                          offMap ? 'is-off-map' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ') || undefined}
                       >
                         <td className="mono geo-cell" title={r.network}>
                           {r.network}
@@ -937,8 +1014,18 @@ export default function GeoRangesPage() {
                         <td className="geo-cell" title={r.city || undefined}>
                           {r.city}
                         </td>
-                        <td className="mono geo-cell">{r.lat}</td>
-                        <td className="mono geo-cell">{r.lon}</td>
+                        <td
+                          className={`mono geo-cell${offMap ? ' is-off-map-coord' : ''}`}
+                          title={offMap ? 'На карте не появится: 0, 0' : undefined}
+                        >
+                          {offMap ? '0*' : r.lat}
+                        </td>
+                        <td
+                          className={`mono geo-cell${offMap ? ' is-off-map-coord' : ''}`}
+                          title={offMap ? 'На карте не появится: 0, 0' : undefined}
+                        >
+                          {offMap ? '0*' : r.lon}
+                        </td>
                         <td className="actions">
                           <button
                             type="button"
@@ -949,7 +1036,8 @@ export default function GeoRangesPage() {
                           </button>
                         </td>
                       </tr>
-                    ))
+                    );
+                    })
                   )}
                 </tbody>
               </table>
@@ -976,49 +1064,111 @@ export default function GeoRangesPage() {
         <div
           className="modal-backdrop show"
           role="presentation"
-          onClick={(e) => e.target === e.currentTarget && setEdit(null)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setEdit(null);
+          }}
         >
           <form
+            ref={editDialogRef}
             className="modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="geo-edit-title"
-            onSubmit={onSave}
+            tabIndex={-1}
+            onSubmit={(e) => void onSave(e)}
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="geo-edit-title">Изменить диапазон GeoIP</h3>
             <p className="hint" style={{ marginTop: 0 }}>
-              Поля соответствуют шаблону выгрузки SIEM Kuma.
+              Широта и долгота ставят диапазон на карту. Регион и город необязательны.
+              {isNullIsland(edit.lat, edit.lon)
+                ? ' Сейчас 0, 0 — карта эту запись пропускает.'
+                : ''}
             </p>
             {(
               [
-                ['network', 'Сеть'],
-                ['country', 'Страна'],
-                ['region', 'Регион'],
-                ['city', 'Город'],
-                ['lat', 'Широта'],
-                ['lon', 'Долгота'],
+                ['network', 'Сеть', true],
+                ['country', 'Страна', true],
+                ['region', 'Регион', false],
+                ['city', 'Город', false],
+                ['lat', 'Широта', true],
+                ['lon', 'Долгота', true],
               ] as const
-            ).map(([k, label]) => (
+            ).map(([k, label, req]) => (
               <div className="field" key={k}>
-                <label htmlFor={`geo-edit-${k}`}>{label}</label>
+                <label htmlFor={`geo-edit-${k}`}>
+                  {label}
+                  {!req ? <span className="hint"> (необяз.)</span> : null}
+                </label>
                 <input
                   id={`geo-edit-${k}`}
-                  required
+                  required={req}
+                  placeholder={k === 'lat' || k === 'lon' ? 'не 0, 0' : undefined}
                   value={form[k]}
                   onChange={(e) => setForm({ ...form, [k]: e.target.value })}
                 />
               </div>
             ))}
-            <div className="modal-actions">
-              <button type="button" className="btn" onClick={() => setEdit(null)}>
+            <div className="modal-actions geo-ranges-edit-actions">
+              <button
+                type="button"
+                className="btn danger ghost"
+                disabled={busy}
+                onClick={() => setDeleteOpen(true)}
+              >
+                Удалить диапазон
+              </button>
+              <span className="geo-ranges-edit-actions-spacer" />
+              <button type="button" className="btn" disabled={busy} onClick={() => setEdit(null)}>
                 Отмена
               </button>
-              <button type="submit" className="btn primary">
-                Сохранить
+              <button type="submit" className="btn primary" disabled={busy}>
+                {busy ? 'Сохранение…' : 'Сохранить'}
               </button>
             </div>
           </form>
+        </div>
+      ) : null}
+      {deleteOpen && edit ? (
+        <div
+          className="modal-backdrop show"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setDeleteOpen(false);
+          }}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={deleteTitleId}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id={deleteTitleId}>Удалить диапазон?</h3>
+            <p className="hint" style={{ marginBottom: 16 }}>
+              Сеть {form.original_network || edit.network || 'н/д'} будет удалена из базы GeoIP.
+              Точки на карте для этих IP пропадут, пока не добавите диапазон снова. Это нельзя
+              отменить.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => setDeleteOpen(false)}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={busy}
+                onClick={() => void confirmDeleteRange()}
+              >
+                {busy ? 'Удаление…' : 'Удалить'}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
       {clearOpen ? (
@@ -1030,10 +1180,12 @@ export default function GeoRangesPage() {
           }}
         >
           <div
+            ref={clearDialogRef}
             className="modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby={clearTitleId}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id={clearTitleId}>Очистить базу GeoIP?</h3>
@@ -1057,6 +1209,99 @@ export default function GeoRangesPage() {
                 onClick={() => void clearDatabase()}
               >
                 {busy ? 'Очистка…' : 'Очистить базу'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {uploadConfirmOpen && pendingUpload ? (
+        <div
+          className="modal-backdrop show"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) {
+              setUploadConfirmOpen(false);
+              setPendingUpload(null);
+            }
+          }}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="geo-upload-title">
+            <h3 id="geo-upload-title">Загрузить CSV поверх большой базы?</h3>
+            <p className="hint" style={{ marginBottom: 16 }}>
+              В базе уже {fmtNumber(totalInDb)} диапазонов. Полный CSV без очистки часто не
+              принимается. Надёжнее сначала очистить базу.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => {
+                  setUploadConfirmOpen(false);
+                  setPendingUpload(null);
+                }}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => {
+                  setClearOpen(true);
+                  setUploadConfirmOpen(false);
+                  setPendingUpload(null);
+                }}
+              >
+                Очистить базу
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={busy}
+                onClick={() => void uploadCsv(pendingUpload, true)}
+              >
+                Всё равно загрузить
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {removeNet ? (
+        <div
+          className="modal-backdrop show"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !entBusy) setRemoveNet(null);
+          }}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="geo-unmark-title">
+            <h3 id="geo-unmark-title">Снять отметку?</h3>
+            <p className="hint" style={{ marginBottom: 16 }}>
+              Сеть {removeNet.network || 'н/д'}
+              {removeNet.label ? ` («${removeNet.label}»)` : ''} перестанет считаться сетью
+              предприятия для детектора аномалий.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={entBusy}
+                onClick={() => setRemoveNet(null)}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={entBusy}
+                onClick={() => {
+                  const n = removeNet;
+                  setRemoveNet(null);
+                  void unmarkNet(n);
+                }}
+              >
+                Снять
               </button>
             </div>
           </div>

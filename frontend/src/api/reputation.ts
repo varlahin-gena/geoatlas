@@ -30,9 +30,12 @@ export function createReputationFeed(body: {
   return apiPost('/api/reputation/feeds', body);
 }
 
-export function refreshReputation(force = true): Promise<ReputationRefreshResult> {
+export function refreshReputation(
+  force = true,
+  init?: RequestInit,
+): Promise<ReputationRefreshResult> {
   const path = force ? '/api/reputation/refresh?force=1' : '/api/reputation/refresh';
-  return apiFetch<ReputationRefreshResult>(path, { method: 'POST', body: '{}' });
+  return apiFetch<ReputationRefreshResult>(path, { method: 'POST', body: '{}', ...init });
 }
 
 export function deleteReputationList(name: string): Promise<unknown> {

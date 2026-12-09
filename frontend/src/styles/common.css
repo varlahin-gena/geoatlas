@@ -400,6 +400,7 @@ body.page-admin .topbar {
 }
 body.page-admin .topbar .topbar-title,
 body.page-admin .topbar .title {
+  margin: 0;
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
@@ -623,6 +624,13 @@ label.checkbox {
   min-width: 220px;
 }
 label.checkbox input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
 
 .btn {
   display: inline-flex;

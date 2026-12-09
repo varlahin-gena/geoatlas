@@ -96,6 +96,15 @@ export const PAGE_NAV: NavItem[] = [
     adminOnly: true,
   },
   {
+    href: '/system/backup',
+    label: 'Резервные копии',
+    title: 'Резервные копии',
+    group: 'configure',
+    subgroup: 'ops',
+    match: ['/system/backup'],
+    adminOnly: true,
+  },
+  {
     href: '/dozzle/',
     label: 'Dozzle',
     title: 'Dozzle: логи контейнеров',
@@ -114,11 +123,11 @@ export const PAGE_NAV: NavItem[] = [
     match: ['/connectors'],
     adminOnly: true,
   },
-  // Настройка → Парсеры (Ошибки третьим)
+  // Настройка → Парсеры (Ошибки третьим; счётчик только на пункте «Ошибки»)
   {
     href: '/parsers',
-    label: 'Правила',
-    title: 'Правила парсеров',
+    label: 'Парсеры',
+    title: 'Парсеры',
     group: 'configure',
     subgroup: 'parsers',
     match: ['/parsers'],
@@ -144,8 +153,8 @@ export const PAGE_NAV: NavItem[] = [
   // Настройка → GeoIP
   {
     href: '/geo-missing',
-    label: 'Без гео',
-    title: 'IP без координат',
+    label: 'Без координат',
+    title: 'Без координат',
     group: 'configure',
     subgroup: 'geo',
     match: ['/geo-missing', '/geo-missing.html'],
@@ -168,6 +177,15 @@ export const PAGE_NAV: NavItem[] = [
     match: ['/users', '/users.html'],
     adminOnly: true,
     requiresUIAuth: true,
+  },
+  {
+    href: '/system/security',
+    label: 'Безопасность',
+    title: 'Безопасность',
+    group: 'configure',
+    subgroup: 'access',
+    match: ['/system/security'],
+    adminOnly: true,
   },
   {
     href: '/api-tokens',
@@ -282,6 +300,15 @@ export function subgroupBadgeTotal(
     if (Number.isFinite(n)) sum += n;
   }
   return formatNavBadge(sum, 99);
+}
+
+/** Header rollup. Parsers leaves the count on «Ошибки» so the group does not repeat it. */
+export function subgroupRollupBadge(
+  subgroup: NavSubgroup,
+  badges: Record<string, string | null | undefined>,
+): string | null {
+  if (subgroup.id === 'parsers') return null;
+  return subgroupBadgeTotal(subgroup, badges);
 }
 
 export function sectionBadgeTotal(

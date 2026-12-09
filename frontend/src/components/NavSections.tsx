@@ -20,7 +20,7 @@ import {
   sectionBadgeTotal,
   splitNavItems,
   subgroupBadgeTone,
-  subgroupBadgeTotal,
+  subgroupRollupBadge,
   type NavGroupSection,
   type NavItem,
   type NavSubgroup,
@@ -231,7 +231,7 @@ function NavSubgroupBlock({
         </svg>
         <span className="nav-subgroup-label">{subgroup.label}</span>
         {(() => {
-          const badge = subgroupBadgeTotal(subgroup, badges);
+          const badge = subgroupRollupBadge(subgroup, badges);
           if (!badge) return null;
           return (
             <span className={`side-btn-badge is-${subgroupBadgeTone(subgroup, badges)}`}>

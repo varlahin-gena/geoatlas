@@ -5,6 +5,8 @@ import {
   groupNav,
   navBadgeTone,
   sectionAllItems,
+  subgroupBadgeTotal,
+  subgroupRollupBadge,
   sectionBadgeTitle,
   sectionBadgeTone,
   splitNavItems,
@@ -43,6 +45,7 @@ describe('groupNav', () => {
     expect(configure.subgroups.map((g) => g.id)).toEqual(['ops', 'parsers', 'geo', 'access']);
     expect(configure.subgroups.find((g) => g.id === 'ops')?.items.map((i) => i.href)).toEqual([
       '/system',
+      '/system/backup',
       '/dozzle/',
       '/connectors',
     ]);
@@ -56,6 +59,7 @@ describe('groupNav', () => {
       '/anomalies/engine',
       '/reputation',
       '/system',
+      '/system/backup',
       '/dozzle/',
       '/connectors',
       '/parsers',
@@ -64,6 +68,7 @@ describe('groupNav', () => {
       '/geo-missing',
       '/geo-ranges',
       '/users',
+      '/system/security',
       '/api-tokens',
       '/tls',
     ]);
@@ -126,6 +131,25 @@ describe('navBadgeTone', () => {
   });
 });
 
+describe('parsers nav noun and badge', () => {
+  it('names the page Парсеры and keeps the error count off the group', () => {
+    const parsersLink = PAGE_NAV.find((item) => item.href === '/parsers');
+    expect(parsersLink?.label).toBe('Парсеры');
+    expect(parsersLink?.title).toBe('Парсеры');
+    const items = filterNav(PAGE_NAV, {
+      isAdmin: true,
+      reputationEnabled: true,
+      uiAuthEnabled: true,
+    });
+    const configure = groupNav(items).find((section) => section.id === 'configure')!;
+    const parsers = configure.subgroups.find((group) => group.id === 'parsers')!;
+    const geo = configure.subgroups.find((group) => group.id === 'geo')!;
+    expect(subgroupBadgeTotal(parsers, { '/parse-errors': '22' })).toBe('22');
+    expect(subgroupRollupBadge(parsers, { '/parse-errors': '22' })).toBeNull();
+    expect(subgroupRollupBadge(geo, { '/geo-missing': '3' })).toBe('3');
+  });
+});
+
 describe('sectionBadgeTitle', () => {
   it('lists full item titles with badge counts', () => {
     const items = filterNav(PAGE_NAV, {
@@ -137,7 +161,7 @@ describe('sectionBadgeTitle', () => {
     const configure = sections.find((s) => s.id === 'configure')!;
     expect(sectionBadgeTitle(configure, {})).toBe('Настройка');
     expect(sectionBadgeTitle(configure, { '/geo-missing': '41' })).toBe(
-      'Настройка: IP без координат: 41',
+      'Настройка: Без координат: 41',
     );
   });
 });

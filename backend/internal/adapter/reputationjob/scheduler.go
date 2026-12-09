@@ -29,6 +29,9 @@ type Applier interface {
 	DeleteListData(ctx context.Context, name string) error
 }
 
+// RunRecorder — после полного цикла опроса (фонового или RefreshAll).
+type RunRecorder func(contentChanged bool)
+
 // Scheduler периодически качает REPUTATION_FEEDS.
 type Scheduler struct {
 	feeds    []usecasereputation.Feed
@@ -38,6 +41,7 @@ type Scheduler struct {
 	client   *http.Client
 	heavy    *heavytask.Limiter
 	loop     *jobscheduler.Loop
+	onRun    RunRecorder
 
 	mu      sync.Mutex
 	etag    map[string]string
@@ -50,6 +54,14 @@ func (s *Scheduler) SetLimiter(l *heavytask.Limiter) {
 		return
 	}
 	s.heavy = l
+}
+
+// SetRunRecorder — колбэк после runOnce (для last_check_at в settings).
+func (s *Scheduler) SetRunRecorder(fn RunRecorder) {
+	if s == nil {
+		return
+	}
+	s.onRun = fn
 }
 
 func New(feeds []usecasereputation.Feed, interval time.Duration, enabled bool, applier Applier) *Scheduler {
@@ -162,6 +174,16 @@ func (s *Scheduler) runOnce(ctx context.Context, force bool) usecasereputation.R
 		}
 	}
 	s.pruneObsoleteURLLists(ctx, feeds, &res)
+	if s.onRun != nil {
+		contentChanged := false
+		for _, name := range res.Updated {
+			if !strings.HasPrefix(name, "removed:") {
+				contentChanged = true
+				break
+			}
+		}
+		s.onRun(contentChanged)
+	}
 	return res
 }
 

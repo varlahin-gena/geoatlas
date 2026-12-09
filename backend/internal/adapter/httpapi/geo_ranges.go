@@ -42,6 +42,10 @@ type updateGeoRequest struct {
 	Lon             float64 `json:"lon"`
 }
 
+type deleteGeoRequest struct {
+	Network string `json:"network"`
+}
+
 func (h *GeoHandler) toGeoRangeDTO(g model.GeoRange) geoRangeDTO {
 	network := ""
 	if h.geoUC != nil {
@@ -164,6 +168,32 @@ func (h *GeoHandler) UpdateGeoRange(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "ranges": result.Count, "updated": result.Label,
+		"entry": h.toGeoRangeDTO(result.Entry), "reload": result.Reload, "backfill": result.Backfill,
+	})
+}
+
+func (h *GeoHandler) DeleteGeoRange(w http.ResponseWriter, r *http.Request) {
+	if h.geoUC == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "geo service unavailable"})
+		return
+	}
+	extendConnDeadline(w, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer cancel()
+
+	var req deleteGeoRequest
+	if !decodeJSONBody(w, r, &req, defaultJSONBodyLimit) {
+		return
+	}
+
+	result, err := h.geoUC.DeleteRange(ctx, req.Network)
+	if err != nil {
+		writeDomainError(w, "geo delete failed", err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "ranges": result.Count, "deleted": result.Label,
 		"entry": h.toGeoRangeDTO(result.Entry), "reload": result.Reload, "backfill": result.Backfill,
 	})
 }

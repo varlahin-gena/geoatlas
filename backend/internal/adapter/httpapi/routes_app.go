@@ -100,6 +100,9 @@ func (w *routeWiring) registerMapRoutes() {
 	w.handle("PUT", "/api/geo-ranges",
 		chain(http.HandlerFunc(w.geo.UpdateGeoRange), w.opsMW, w.csrf, maxBytesMW(maxJSONBodySize)),
 	)
+	w.handle("DELETE", "/api/geo-ranges",
+		chain(http.HandlerFunc(w.geo.DeleteGeoRange), w.opsMW, w.csrf, maxBytesMW(maxJSONBodySize)),
+	)
 	w.handle("GET", "/api/enterprise-nets",
 		withTimeout(chain(http.HandlerFunc(w.geo.ListEnterpriseNets), w.adminMW), readTimeout),
 	)

@@ -2495,7 +2495,57 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
+        /**
+         * Удалить один диапазон GeoIP
+         * @description administrator или Bearer (ops). Находит запись по `network` (IP / CIDR / start-end),
+         *     удаляет её, обновляет индекс и планирует backfill. Последний диапазон очищает базу.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GeoRangeDeleteRequest"];
+                };
+            };
+            responses: {
+                /** @description range deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GeoRangeDeleteResponse"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                /** @description unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description range not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -5424,6 +5474,22 @@ export interface components {
             lat: number;
             lon: number;
         };
+        GeoRangeDeleteRequest: {
+            /**
+             * @description Network удаляемой записи (IP / CIDR / start-end)
+             * @example 203.0.113.0/24
+             */
+            network: string;
+        };
+        GeoRangeDeleteResponse: {
+            ok?: boolean;
+            /** @description Осталось диапазонов после удаления */
+            ranges?: number;
+            /** @description Удалённый network */
+            deleted?: string;
+            reload?: string;
+            backfill?: string;
+        };
         EnterpriseNetCreateRequest: {
             /** @example 10.20.0.0/16 */
             network: string;
@@ -6127,6 +6193,16 @@ export interface components {
             fetch_interval_hours: number;
             /** Format: date-time */
             readonly updated_at?: string;
+            /**
+             * Format: date-time
+             * @description Конец последнего опроса фидов (включая 304 без смены содержимого).
+             */
+            readonly last_check_at?: string;
+            /**
+             * Format: date-time
+             * @description Когда диапазоны хотя бы одного фида были переписаны.
+             */
+            readonly last_content_at?: string;
         };
         ReputationRefreshResult: {
             updated?: string[];

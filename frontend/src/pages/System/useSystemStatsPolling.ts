@@ -3,6 +3,7 @@ import { fetchRetention, fetchSystemStats } from '@/api/system';
 import type { Retention, SystemStats } from '@/api/systemTypes';
 import type { ToastKind } from '@/components/Toast';
 import { usePolling } from '@/lib/usePolling';
+import { linkErrorMessage } from './systemFormat';
 
 const DEFAULT_RETENTION: Retention = {
   traffic_logs_days: 30,
@@ -17,6 +18,7 @@ export function useSystemStatsPolling(
 ) {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [retention, setRetention] = useState<Retention>(DEFAULT_RETENTION);
+  const [savedRetention, setSavedRetention] = useState<Retention>(DEFAULT_RETENTION);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const loadStats = useCallback(async () => {
@@ -25,14 +27,17 @@ export function useSystemStatsPolling(
       setStats(data);
       setUpdatedAt(new Date());
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Ошибка stats', 'error');
+      toast(linkErrorMessage(e, 'Не удалось загрузить метрики'), 'error');
     }
   }, [toast]);
 
   const loadRetention = useCallback(async () => {
     try {
       const data = await fetchRetention();
-      if (data.retention) setRetention(data.retention);
+      if (data.retention) {
+        setRetention(data.retention);
+        setSavedRetention(data.retention);
+      }
     } catch {
       /* optional */
     }
@@ -54,10 +59,17 @@ export function useSystemStatsPolling(
     autoRefresh,
   );
 
+  const commitRetention = useCallback((next: Retention) => {
+    setRetention(next);
+    setSavedRetention(next);
+  }, []);
+
   return {
     stats,
     retention,
+    savedRetention,
     setRetention,
+    commitRetention,
     updatedAt,
     loadStats,
     loadRetention,

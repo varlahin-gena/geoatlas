@@ -1,4 +1,4 @@
-import { apiDelete, apiGetQuery, apiPost, apiPut } from './client';
+import { apiDelete, apiFetch, apiGetQuery, apiPost, apiPut } from './client';
 import type { components } from './openapi';
 
 export type GeoRange = components['schemas']['GeoRange'];
@@ -31,6 +31,13 @@ export function fetchGeoRanges(
 
 export function updateGeoRange(body: Record<string, unknown>): Promise<{ updated?: string }> {
   return apiPut('/api/geo-ranges', body);
+}
+
+export function deleteGeoRange(network: string): Promise<{ deleted?: string; ranges?: number }> {
+  return apiFetch('/api/geo-ranges', {
+    method: 'DELETE',
+    body: JSON.stringify({ network }),
+  }) as Promise<{ deleted?: string; ranges?: number }>;
 }
 
 export function clearGeoRanges(): Promise<{ index_before?: number }> {

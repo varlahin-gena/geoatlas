@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"path/filepath"
 	"time"
 
@@ -107,6 +108,11 @@ func buildHTTP(cfg config.Config, a *app, auth authParts, bg backgroundParts, pp
 		if st, err := reputationSettingsUC.LoadAndApply(); err == nil {
 			a.repJobs.SetInterval(time.Duration(st.FetchIntervalHours) * time.Hour)
 		}
+		a.repJobs.SetRunRecorder(func(contentChanged bool) {
+			if err := reputationSettingsUC.RecordRun(contentChanged); err != nil {
+				slog.Warn("reputation settings: record run failed", "err", err)
+			}
+		})
 	}
 
 	var anomalyUC *usecaseanomaly.Service

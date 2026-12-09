@@ -20,6 +20,10 @@ var ErrInvalidReputationSettings = apperr.InvalidInput("invalid reputation setti
 type Settings struct {
 	FetchIntervalHours int    `json:"fetch_interval_hours"`
 	UpdatedAt          string `json:"updated_at,omitempty"`
+	// LastCheckAt — конец последнего опроса фидов (в т.ч. все 304).
+	LastCheckAt string `json:"last_check_at,omitempty"`
+	// LastContentAt — когда хотя бы один фид реально переписал диапазоны.
+	LastContentAt string `json:"last_content_at,omitempty"`
 }
 
 // SettingsStore — персистентность настроек.
@@ -88,12 +92,34 @@ func (s *SettingsService) Update(in Settings) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	prev, prevErr := s.loadNormalized()
+	if prevErr == nil {
+		out.LastCheckAt = prev.LastCheckAt
+		out.LastContentAt = prev.LastContentAt
+	}
 	out.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := s.store.Save(out); err != nil {
 		return Settings{}, err
 	}
 	s.applyInterval(out)
 	return out, nil
+}
+
+// RecordRun фиксирует факт опроса фидов (и опционально смену содержимого).
+func (s *SettingsService) RecordRun(contentChanged bool) error {
+	if s == nil || s.store == nil {
+		return errors.New("reputation settings service not configured")
+	}
+	st, err := s.loadNormalized()
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	st.LastCheckAt = now
+	if contentChanged {
+		st.LastContentAt = now
+	}
+	return s.store.Save(st)
 }
 
 func (s *SettingsService) applyInterval(st Settings) {

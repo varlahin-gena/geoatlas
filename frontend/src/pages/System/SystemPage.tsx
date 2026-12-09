@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ackSystemAlert, putRetention } from '@/api/system';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useToast } from '@/components/Toast';
@@ -8,57 +9,128 @@ import '@/styles/system.css';
 import {
   bufferTone,
   capacityTone,
+  containerRunState,
   dropsTone,
   edgesAggBadge,
   edgesAggHint,
+  fmtDateTimeRu,
+  fmtLag,
   lagTone,
+  linkErrorMessage,
   num,
+  pipelineClickhouseStatus,
   pipelineIngestStatus,
   pipelineSyslogStatus,
   queueTone,
+  ruCardinal,
   toneClass,
-  fmtLag,
 } from './systemFormat';
-import { type Tab } from './systemTypes';
-import { SystemBackupTab } from './SystemBackupTab';
+import { type Retention, type Tab } from './systemTypes';
 import { SystemChartsTab } from './SystemChartsTab';
 import { SystemOverviewTab } from './SystemOverviewTab';
 import { SystemPipelineTab } from './SystemPipelineTab';
-import { SystemSecurityTab } from './SystemSecurityTab';
 import { useSystemCharts } from './useSystemCharts';
 import { useSystemStatsPolling } from './useSystemStatsPolling';
 
+const OBSERVE_TABS = ['overview', 'pipeline', 'charts'] as const;
+
+const TAB_LABELS: Record<Tab, string> = {
+  overview: 'Обзор',
+  pipeline: 'Конвейер',
+  charts: 'Графики',
+};
+
+const RETENTION_DELETE: Record<keyof Pick<Retention, 'traffic_logs_days' | 'edges_days' | 'parse_errors_days' | 'system_metrics_days'>, string> = {
+  traffic_logs_days: 'логи трафика',
+  edges_days: 'сводки для карты',
+  parse_errors_days: 'ошибки разбора',
+  system_metrics_days: 'метрики системы',
+};
+
+function isObserveTab(value: string | null): value is Tab {
+  return value === 'overview' || value === 'pipeline' || value === 'charts';
+}
+
+function readSavedTab(): Tab {
+  try {
+    const saved = localStorage.getItem('nm.system.tab');
+    if (saved === 'overview' || saved === 'pipeline' || saved === 'charts') return saved;
+  } catch {
+    /* ignore */
+  }
+  return 'overview';
+}
+
+function readPolicyRedirect(): '/system/backup' | '/system/security' | null {
+  try {
+    const saved = localStorage.getItem('nm.system.tab');
+    if (saved === 'backup') return '/system/backup';
+    if (saved === 'security' || saved === 'audit') return '/system/security';
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 export default function SystemPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryTab = searchParams.get('tab');
   const { toast } = useToast();
+  const [redirectTo] = useState(readPolicyRedirect);
   const [acking, setAcking] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(() => {
-    try {
-      const saved = localStorage.getItem('nm.system.tab');
-      // Former "Журнал аудита" tab removed — covered by Безопасность.
-      if (saved === 'audit') return 'security';
-      if (
-        saved === 'overview' ||
-        saved === 'pipeline' ||
-        saved === 'backup' ||
-        saved === 'security' ||
-        saved === 'charts'
-      ) {
-        return saved;
-      }
-      return 'overview';
-    } catch {
-      return 'overview';
-    }
-  });
+  const [tab, setTab] = useState<Tab>(isObserveTab(queryTab) ? queryTab : readSavedTab);
   const [period, setPeriod] = useState('1h');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [themeTick, setThemeTick] = useState(0);
 
-  const { stats, retention, setRetention, updatedAt, loadStats } = useSystemStatsPolling(
-    toast,
-    autoRefresh,
-  );
+  const {
+    stats,
+    retention,
+    savedRetention,
+    setRetention,
+    commitRetention,
+    updatedAt,
+    loadStats,
+  } = useSystemStatsPolling(toast, autoRefresh);
   const charts = useSystemCharts(toast, { tab, period, autoRefresh, themeTick });
+
+  useEffect(() => {
+    if (!redirectTo) return;
+    try {
+      localStorage.setItem('nm.system.tab', 'overview');
+    } catch {
+      /* ignore */
+    }
+    navigate(redirectTo, { replace: true });
+  }, [navigate, redirectTo]);
+
+  useEffect(() => {
+    document.title = 'ГеоАтлас: Мониторинг системы';
+  }, []);
+
+  useEffect(() => {
+    if (isObserveTab(queryTab)) setTab(queryTab);
+  }, [queryTab]);
+
+  useEffect(() => {
+    if (redirectTo) return;
+    try {
+      localStorage.setItem('nm.system.tab', tab);
+    } catch {
+      /* ignore */
+    }
+  }, [redirectTo, tab]);
+
+  useEffect(() => {
+    const onTheme = () => setThemeTick((n) => n + 1);
+    document.addEventListener('ga-theme-change', onTheme);
+    return () => document.removeEventListener('ga-theme-change', onTheme);
+  }, []);
+
+  useEffect(() => {
+    document.querySelector('#adminApp.ga-system main.content')?.scrollTo(0, 0);
+  }, [tab]);
 
   async function hideAlert(code?: string, target?: string) {
     if (!code) return;
@@ -69,32 +141,26 @@ export default function SystemPage() {
       await loadStats();
       toast('Алерт скрыт', 'success');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Не удалось скрыть алерт', 'error');
+      toast(linkErrorMessage(err, 'Не удалось скрыть алерт'), 'error');
     } finally {
       setAcking(null);
     }
   }
 
-  useEffect(() => {
-    document.title = 'ГеоАтлас: Мониторинг системы';
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('nm.system.tab', tab);
-    } catch {
-      /* ignore */
-    }
-  }, [tab]);
-
-  useEffect(() => {
-    const onTheme = () => setThemeTick((n) => n + 1);
-    document.addEventListener('ga-theme-change', onTheme);
-    return () => document.removeEventListener('ga-theme-change', onTheme);
-  }, []);
-
   async function saveRetention(e: FormEvent) {
     e.preventDefault();
+    const cuts = (Object.keys(RETENTION_DELETE) as (keyof typeof RETENTION_DELETE)[]).filter(
+      (key) => Number(retention[key] ?? 0) < Number(savedRetention[key] ?? 0),
+    );
+    if (cuts.length) {
+      const lines = cuts.map(
+        (key) => `${RETENTION_DELETE[key]}: ${savedRetention[key]} → ${retention[key]} дн.`,
+      );
+      const ok = window.confirm(
+        `Уменьшение срока удалит данные при следующей очистке:\n\n${lines.join('\n')}`,
+      );
+      if (!ok) return;
+    }
     try {
       const data = await putRetention({
         traffic_logs_days: retention.traffic_logs_days,
@@ -102,11 +168,16 @@ export default function SystemPage() {
         parse_errors_days: retention.parse_errors_days,
         system_metrics_days: retention.system_metrics_days,
       });
-      if (data.retention) setRetention(data.retention);
-      toast('TTL сохранён', 'success');
+      if (data.retention) commitRetention(data.retention);
+      toast('Срок хранения сохранён', 'success');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Ошибка', 'error');
+      toast(linkErrorMessage(err, 'Не удалось сохранить срок хранения'), 'error');
     }
+  }
+
+  async function refreshObserve() {
+    await loadStats();
+    if (tab === 'charts') await charts.reload();
   }
 
   const pipeline = stats?.pipeline || {};
@@ -114,7 +185,6 @@ export default function SystemPage() {
   const rate = pipeline.rate || {};
   const storage = stats?.storage || {};
   const alerts = useMemo(() => stats?.alerts || [], [stats?.alerts]);
-  const lockedNow = (stats?.failed_logins || []).filter((f) => f.locked);
   const edges = stats?.edges_agg;
 
   const eps = num(rate.input_events_per_sec ?? rate.events_per_sec);
@@ -136,7 +206,7 @@ export default function SystemPage() {
   const showInstallProfile = !!stats?.install_profile?.profile && !!epsMax && capPct > 90;
   const parseErr1h = num(pipeline.parse_errors?.count_1h ?? ingest.parse_errors_1h);
   const uptimeSec = num(stats?.uptime_sec ?? ingest.uptime_sec);
-  const ingestStageStatus = pipelineIngestStatus(rate, ingest, queuePct);
+  const ingestStageStatus = stats ? pipelineIngestStatus(rate, ingest, queuePct) : '';
   const syslogng = pipeline.syslogng || {};
   const syslogngDropsPerSec = num(syslogng.drops_per_sec);
   const syslogngFifo = num(
@@ -144,25 +214,31 @@ export default function SystemPage() {
   );
   const syslogngUpRaw = stats?.health?.syslogng?.up;
   const syslogngUp = syslogngUpRaw == null ? undefined : num(syslogngUpRaw as number);
-  const syslogStageStatus = pipelineSyslogStatus(syslogng, syslogngUp, syslogngFifo, syslogngDropsPerSec);
-  // Do not mirror backend EPS — hides a dead/empty syslog-ng scrape.
+  const syslogStageStatus = stats
+    ? pipelineSyslogStatus(syslogng, syslogngUp, syslogngFifo, syslogngDropsPerSec)
+    : '';
   const syslogEps = num(syslogng.events_per_sec);
   const edgesHint = edgesAggHint(edges);
   const edgesBadge = edgesAggBadge(edges);
+  const chHealth = (stats?.health?.clickhouse || {}) as Record<string, unknown>;
+  const chStatus = pipelineClickhouseStatus(stats ? chHealth : undefined, stats ? storage : undefined);
+  const chContainer = containerRunState(stats?.containers?.clickhouse);
 
   const healthLevel = useMemo(() => {
+    if (!stats) return '' as const;
     const hasError = alerts.some((a) => a.level === 'error');
     const hasWarn = alerts.some((a) => a.level === 'warn');
     if (hasError) return 'bad' as const;
     if (hasWarn) return 'warn' as const;
     return 'ok' as const;
-  }, [alerts]);
+  }, [alerts, stats]);
 
-  const healthText =
-    healthLevel === 'bad'
-      ? `${alerts.length} проблем`
+  const healthText = !stats
+    ? 'загрузка…'
+    : healthLevel === 'bad'
+      ? ruCardinal(alerts.length, 'проблема', 'проблемы', 'проблем')
       : healthLevel === 'warn'
-        ? `${alerts.length} предупр.`
+        ? ruCardinal(alerts.length, 'предупреждение', 'предупреждения', 'предупреждений')
         : 'Система в норме';
 
   const alertLevelLabel = (level?: string) => {
@@ -174,20 +250,14 @@ export default function SystemPage() {
 
   const backendHealth = stats?.health?.backend || {};
   const ingestHealth = stats?.health?.ingest || {};
+  const updatedLabel = updatedAt ? fmtDateTimeRu(updatedAt) : '—';
 
-  const tabLabels: Record<Tab, string> = {
-    overview: 'Обзор',
-    pipeline: 'Конвейер',
-    backup: 'Резерв',
-    security: 'Безопасность',
-    charts: 'Графики',
-  };
-  const showKpiStrip = tab === 'overview' || tab === 'pipeline' || tab === 'charts';
+  if (redirectTo) return null;
 
   return (
     <AdminLayout
       className="ga-system"
-      title={`Мониторинг системы / ${tabLabels[tab]}`}
+      title="Мониторинг системы"
       mainClassName="content"
       showSystemHealth={false}
       actions={
@@ -198,10 +268,14 @@ export default function SystemPage() {
               checked={autoRefresh}
               onChange={(e) => setAutoRefresh(e.target.checked)}
             />{' '}
-            Авто-обновление
+            Обновлять метрики
           </label>
-          <div className={`health-pill ${healthLevel}`}>
-            <span>{stats ? healthText : 'загрузка…'}</span>
+          <button type="button" className="btn ghost" onClick={() => void refreshObserve()}>
+            Обновить
+          </button>
+          <span className="observe-updated">Обновлено {updatedLabel}</span>
+          <div className={`health-pill${healthLevel ? ` ${healthLevel}` : ''}`}>
+            <span>{healthText}</span>
           </div>
         </>
       }
@@ -250,14 +324,14 @@ export default function SystemPage() {
           )}
         </section>
 
-        {showKpiStrip ? (
+        {stats ? (
           <div className="status-strip" aria-label="Ключевые метрики">
             <div className="status-metric">
-              <span className="sm-label">EPS</span>
+              <span className="sm-label">События/с</span>
               <span className="sm-value">{fmtNumber(eps)}</span>
             </div>
             <div className="status-metric">
-              <span className="sm-label">Лаг</span>
+              <span className="sm-label">Задержка приёма</span>
               <span className={`sm-value ${toneClass(lagTone(lag))}`}>{fmtLag(ingest.lag_sec)}</span>
             </div>
             <div className="status-metric">
@@ -280,36 +354,50 @@ export default function SystemPage() {
                 {fmtNumber(dropsPerSec + bufferDropsPerSec + syslogngDropsPerSec)}/с
               </span>
             </div>
-            <div className="status-metric" hidden={!epsMax}>
-              <span className="sm-label">EPS профиля</span>
-              <span className={`sm-value ${toneClass(capacityTone(capPct))}`}>{capPct}%</span>
-            </div>
+            {epsMax ? (
+              <div className="status-metric">
+                <span className="sm-label">Загрузка профиля</span>
+                <span className={`sm-value ${toneClass(capacityTone(capPct))}`}>{capPct}%</span>
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        ) : (
+          <div className="status-strip status-strip--loading" aria-busy="true" aria-label="Загрузка метрик">
+            {['События/с', 'Задержка приёма', 'Очередь', 'Буфер', 'Потери'].map((label) => (
+              <div className="status-metric" key={label}>
+                <span className="sm-label">{label}</span>
+                <span className="skeleton skeleton-line" style={{ width: 56, height: 14 }} />
+              </div>
+            ))}
+          </div>
+        )}
 
         <nav className="view-tabs" role="tablist" aria-label="Разделы мониторинга">
-          {(['overview', 'pipeline', 'backup', 'security', 'charts'] as const).map((id) => (
+          {OBSERVE_TABS.map((id) => (
             <button
               key={id}
+              id={`tab-${id}`}
               type="button"
               role="tab"
               data-tab={id}
               className={tab === id ? 'active' : ''}
               aria-selected={tab === id}
-              title={id === 'backup' ? 'Резервное копирование' : undefined}
+              aria-controls={`panel-${id}`}
               onClick={() => setTab(id)}
             >
-              {tabLabels[id]}
-              {id === 'security' && lockedNow.length ? (
-                <span className="tab-badge">{lockedNow.length}</span>
-              ) : null}
+              {TAB_LABELS[id]}
             </button>
           ))}
         </nav>
       </div>
 
       <div className="tab-panels">
-        {tab === 'overview' ? (
+        <div
+          id="panel-overview"
+          className={`tab-panel${tab === 'overview' ? ' active' : ''}`}
+          role="tabpanel"
+          aria-labelledby="tab-overview"
+        >
           <SystemOverviewTab
             showInstallProfile={showInstallProfile}
             stats={stats}
@@ -322,11 +410,15 @@ export default function SystemPage() {
             edges={edges}
             edgesBadge={edgesBadge}
             edgesHint={edgesHint}
-            updatedAt={updatedAt}
           />
-        ) : null}
+        </div>
 
-        {tab === 'pipeline' ? (
+        <div
+          id="panel-pipeline"
+          className={`tab-panel${tab === 'pipeline' ? ' active' : ''}`}
+          role="tabpanel"
+          aria-labelledby="tab-pipeline"
+        >
           <SystemPipelineTab
             syslogEps={syslogEps}
             syslogStageStatus={syslogStageStatus}
@@ -350,16 +442,21 @@ export default function SystemPage() {
             uptimeSec={uptimeSec}
             connectors={stats?.connectors || []}
             retention={retention}
+            savedRetention={savedRetention}
             setRetention={setRetention}
             saveRetention={saveRetention}
+            chStatus={chStatus}
+            chContainer={chContainer}
+            statsReady={!!stats}
           />
-        ) : null}
+        </div>
 
-        {tab === 'backup' ? <SystemBackupTab /> : null}
-
-        {tab === 'security' ? <SystemSecurityTab /> : null}
-
-        {tab === 'charts' ? (
+        <div
+          id="panel-charts"
+          className={`tab-panel${tab === 'charts' ? ' active' : ''}`}
+          role="tabpanel"
+          aria-labelledby="tab-charts"
+        >
           <SystemChartsTab
             period={period}
             onPeriodChange={setPeriod}
@@ -370,7 +467,7 @@ export default function SystemPage() {
             chartBuffer={charts.chartBuffer}
             chartStorage={charts.chartStorage}
           />
-        ) : null}
+        </div>
       </div>
     </AdminLayout>
   );

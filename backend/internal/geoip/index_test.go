@@ -229,11 +229,17 @@ func TestParseRangeEntryAndWriteCSVRoundTrip(t *testing.T) {
 }
 
 func TestParseRangeEntryValidation(t *testing.T) {
-	if _, err := ParseRangeEntry("not-an-ip", "RU", "R", "C", 0, 0); err == nil {
+	if _, err := ParseRangeEntry("not-an-ip", "RU", "R", "C", 1, 1); err == nil {
 		t.Fatal("want invalid network")
 	}
-	if _, err := ParseRangeEntry("1.2.3.4", "", "R", "C", 0, 0); err == nil {
-		t.Fatal("want required fields")
+	if _, err := ParseRangeEntry("1.2.3.4", "", "R", "C", 1, 1); err == nil {
+		t.Fatal("want country required")
+	}
+	if _, err := ParseRangeEntry("1.2.3.4", "RU", "", "", 55.7, 37.6); err != nil {
+		t.Fatalf("region/city optional: %v", err)
+	}
+	if _, err := ParseRangeEntry("1.2.3.4", "RU", "R", "C", 0, 0); err == nil {
+		t.Fatal("want null-island rejected")
 	}
 	if _, err := ParseRangeEntry("1.2.3.4", "RU", "R", "C", 91, 0); err == nil {
 		t.Fatal("want lat bounds")

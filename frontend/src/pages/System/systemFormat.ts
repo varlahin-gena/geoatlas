@@ -39,7 +39,7 @@ export function fmtBytesAxisTicks(splits: number[]): string[] {
 }
 
 export function fmtLag(sec: unknown): string {
-  if (sec == null || sec === '') return 'н/д';
+  if (sec == null || sec === '') return 'не измеряется';
   const s = num(sec);
   if (s < 1) return '<1 с';
   if (s < 60) return `${Math.round(s)} с`;
@@ -60,11 +60,12 @@ const HEALTH_STATE_LABEL: Record<string, string> = {
   degraded: 'ограничен',
 };
 
+/** Container cgroup, not the process health card. */
 const CONTAINER_LABEL: Record<string, string> = {
-  backend: 'Сервер',
-  clickhouse: 'ClickHouse',
-  'syslog-ng': 'Syslog',
-  frontend: 'Интерфейс',
+  backend: 'Сервер, контейнер',
+  clickhouse: 'ClickHouse, контейнер',
+  'syslog-ng': 'Syslog, контейнер',
+  frontend: 'Интерфейс, контейнер',
 };
 
 /** Health badge: up/down/running → Russian, unknown tokens pass through. */
@@ -92,8 +93,43 @@ export function fmtUptime(sec: unknown): string {
   return `${(s / 3600).toFixed(1)} ч`;
 }
 
+/** Numbers stay default text until warn/bad. */
 export function toneClass(kind: 'ok' | 'warn' | 'bad' | ''): string {
-  return kind || '';
+  return kind === 'warn' || kind === 'bad' ? kind : '';
+}
+
+export function linkErrorMessage(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : '';
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'TypeError' || /failed to fetch|networkerror|load failed|network request failed/i.test(raw)) {
+    return 'Нет связи с сервером';
+  }
+  return raw || fallback;
+}
+
+/** Russian cardinal: 1 предупреждение, 2 предупреждения, 5 предупреждений. */
+export function ruCardinal(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(Math.trunc(n));
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? one
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? few
+        : many;
+  return `${n} ${word}`;
+}
+
+export function scrubBackupText(text: string): string {
+  return text.replace(/ga_bak_\w*/gi, 'служебные таблицы');
+}
+
+export function fmtDateTimeRu(value: unknown): string {
+  if (value == null || value === '') return 'н/д';
+  const d = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString('ru-RU', { hourCycle: 'h23' });
 }
 
 export function queueTone(depth: number, capacity: number): 'ok' | 'warn' | 'bad' {
@@ -128,6 +164,17 @@ export function pipelineIngestStatus(
   return 'ok';
 }
 
+function syslogCountersEmpty(syslogng: Record<string, number>): boolean {
+  const processed =
+    num(syslogng.udp_processed) + num(syslogng.tcp_processed) + num(syslogng.processed_total);
+  return (
+    processed === 0 &&
+    num(syslogng.queued) === 0 &&
+    num(syslogng.dropped_total) === 0 &&
+    num(syslogng.events_per_sec) === 0
+  );
+}
+
 export function pipelineSyslogStatus(
   syslogng: Record<string, number>,
   up: number | undefined,
@@ -144,7 +191,33 @@ export function pipelineSyslogStatus(
     if (ratio >= 0.9) return 'bad';
     if (ratio >= 0.75) return 'warn';
   }
+  // No scrape, or up unknown / counters never arrived — not a green idle.
+  if (syslogCountersEmpty(syslogng) || (up == null && Object.keys(syslogng).length === 0)) return 'warn';
   return 'ok';
+}
+
+export function pipelineClickhouseStatus(
+  health: Record<string, unknown> | undefined,
+  storage: Record<string, Record<string, number>> | undefined,
+): 'ok' | 'warn' | 'bad' | '' {
+  const up = health?.up ?? health?.ok;
+  if (up != null && up !== '') {
+    const n = Number(up);
+    if (Number.isFinite(n)) return n >= 1 ? 'ok' : 'bad';
+  }
+  if (storage?.clickhouse?.active_parts != null || storage?.traffic_logs?.row_count != null) return 'ok';
+  return '';
+}
+
+export function containerRunState(stats?: {
+  mem_bytes?: number;
+  cpu_pct?: number;
+} | null): 'up' | 'down' | 'unknown' {
+  if (!stats) return 'unknown';
+  if (stats.mem_bytes != null && stats.mem_bytes > 0) return 'up';
+  if (stats.mem_bytes === 0) return 'down';
+  if (stats.cpu_pct != null) return 'up';
+  return 'unknown';
 }
 
 export function dropsTone(admPerSec: number, bufPerSec: number): 'ok' | 'warn' | 'bad' {
@@ -159,7 +232,7 @@ export function fmtDropAt(iso: unknown): string {
   const s = String(iso);
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleString();
+  return d.toLocaleString('ru-RU', { hourCycle: 'h23' });
 }
 
 const EDGES_STATE_LABEL: Record<string, string> = {
