@@ -161,8 +161,17 @@ export function deleteBackup(name: string): Promise<unknown> {
   return apiDelete(apiPath('/api/system/backups/{name}', { name }));
 }
 
+export type TlsCertInfo = components['schemas']['TlsCertInfo'];
+
 export function fetchTlsStatus(): Promise<components['schemas']['TlsStatusResponse']> {
   return apiGet('/api/system/tls');
+}
+
+export function previewTls(body: {
+  cert_pem: string;
+  key_pem: string;
+}): Promise<{ ok?: boolean; cert?: TlsCertInfo }> {
+  return apiPost('/api/system/tls/preview', body);
 }
 
 export function putTls(body: {
@@ -173,8 +182,8 @@ export function putTls(body: {
   return apiPut('/api/system/tls', body);
 }
 
-export function postTlsReload(): Promise<TlsMutationResponse> {
-  return apiPost('/api/system/tls/reload', {});
+export function postTlsReload(currentPassword: string): Promise<TlsMutationResponse> {
+  return apiPost('/api/system/tls/reload', { current_password: currentPassword });
 }
 
 export function ackSystemAlert(code: string, target?: string): Promise<{ ok?: boolean }> {

@@ -3,10 +3,14 @@ import { ROLE_ADMIN, ROLE_DASHBOARD, ROLE_OPERATOR, type AuthUser, type UserRole
 /** Canonical UI roles (matches OpenAPI AuthUser / AuthUserPublic). */
 export const USER_ROLES: readonly UserRole[] = [ROLE_OPERATOR, ROLE_DASHBOARD, ROLE_ADMIN];
 
-export const USER_ROLE_OPTIONS: ReadonlyArray<{ value: UserRole; label: string }> = [
-  { value: ROLE_OPERATOR, label: 'Оператор' },
-  { value: ROLE_DASHBOARD, label: 'Дэшборд' },
-  { value: ROLE_ADMIN, label: 'Администратор' },
+/** One line under the role select and above the directory. */
+export const ROLE_GLOSS_RU =
+  'Оператор — карта и разбор, обычная сессия. Видеостена — те же экраны, сессия не истекает. Администратор — настройка appliance.';
+
+export const USER_ROLE_OPTIONS: ReadonlyArray<{ value: UserRole; label: string; hint: string }> = [
+  { value: ROLE_OPERATOR, label: 'Оператор', hint: 'карта и разбор, обычная сессия' },
+  { value: ROLE_DASHBOARD, label: 'Видеостена', hint: 'те же экраны, сессия не истекает' },
+  { value: ROLE_ADMIN, label: 'Администратор', hint: 'настройка appliance' },
 ];
 
 /** True only for an authenticated admin (or auth-disabled appliance mode). */
@@ -17,14 +21,11 @@ export function deriveIsAdmin(user: AuthUser | null | undefined): boolean {
 
 /** Human-readable role label for UI. */
 export function roleLabelRu(role: UserRole): string {
-  switch (role) {
-    case ROLE_ADMIN:
-      return 'Администратор';
-    case ROLE_DASHBOARD:
-      return 'Дэшборд';
-    default:
-      return 'Оператор';
-  }
+  return USER_ROLE_OPTIONS.find((opt) => opt.value === role)?.label ?? 'Оператор';
+}
+
+export function roleHintRu(role: UserRole): string {
+  return USER_ROLE_OPTIONS.find((opt) => opt.value === role)?.hint ?? '';
 }
 
 export function deriveReputationEnabled(user: AuthUser | null | undefined): boolean {

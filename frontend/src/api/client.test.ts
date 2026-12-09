@@ -156,6 +156,26 @@ describe('apiFetch', () => {
     window.removeEventListener('ga-session-expired', spy);
   });
 
+  it('does not dispatch session-expired on reauth password 401', async () => {
+    const spy = vi.fn();
+    window.addEventListener('ga-session-expired', spy);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'current password is incorrect' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    await expect(apiFetch('/api/tokens', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+      status: 401,
+      message: 'current password is incorrect',
+    });
+    expect(spy).not.toHaveBeenCalled();
+    window.removeEventListener('ga-session-expired', spy);
+  });
+
   it('does not dispatch session-expired on /api/auth/login 401', async () => {
     const spy = vi.fn();
     window.addEventListener('ga-session-expired', spy);

@@ -1,9 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   persistSidebarCollapsed,
   readSidebarCollapsed,
   SIDEBAR_COLLAPSED_KEY,
+  useAdminRailNarrow,
   useSidebarCollapsed,
 } from './useSidebarCollapsed';
 
@@ -90,5 +91,23 @@ describe('useSidebarCollapsed', () => {
       result.current.collapse();
     });
     expect(result.current.collapsed).toBe(true);
+  });
+});
+
+describe('useAdminRailNarrow', () => {
+  it('reads the 860px media query without writing the stored flag', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 860px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    const { result } = renderHook(() => useAdminRailNarrow());
+    expect(result.current).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

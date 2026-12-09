@@ -27,6 +27,10 @@ func TestTokenStoreCreateVerifyRevoke(t *testing.T) {
 	if !ok || scope != ScopeOps {
 		t.Fatalf("verify got %q ok=%v", scope, ok)
 	}
+	listed := s.List()
+	if len(listed) != 1 || listed[0].LastUsedAt == "" {
+		t.Fatalf("expected last_used_at after verify, got %#v", listed)
+	}
 	if _, ok := s.Verify("ga_wrong"); ok {
 		t.Fatal("expected reject")
 	}

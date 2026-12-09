@@ -6,34 +6,40 @@ import (
 	"strings"
 
 	"geoatlas/internal/mapagg"
+	"geoatlas/internal/parser"
 )
 
 const MaxLines = 200 // защита от вставки огромного файла в тест
 
 // Row — одна строка результата parse-test.
 type Row struct {
-	N           int    `json:"n"`
-	Line        string `json:"line"`
-	Parsed      bool   `json:"parsed"`
-	Skipped     bool   `json:"skipped"`
-	Vendor      string `json:"vendor,omitempty"`
-	Reason      string `json:"reason,omitempty"`
-	Device      string `json:"device,omitempty"`
-	SrcIP       string `json:"src_ip,omitempty"`
-	DstIP       string `json:"dst_ip,omitempty"`
-	SrcPort     uint32 `json:"src_port,omitempty"`
-	DstPort     uint32 `json:"dst_port,omitempty"`
-	Action      string `json:"action,omitempty"`
-	Proto       string `json:"proto,omitempty"`
-	Rule        string `json:"rule,omitempty"`
-	SrcZone     string `json:"src_zone,omitempty"`
-	DstZone     string `json:"dst_zone,omitempty"`
-	SrcCountry  string `json:"src_country,omitempty"`
-	DstCountry  string `json:"dst_country,omitempty"`
-	BytesSent   uint64 `json:"bytes_sent,omitempty"`
-	BytesRecv   uint64 `json:"bytes_recv,omitempty"`
-	PacketsSent uint64 `json:"packets_sent,omitempty"`
-	PacketsRecv uint64 `json:"packets_recv,omitempty"`
+	N       int    `json:"n"`
+	Line    string `json:"line"`
+	Parsed  bool   `json:"parsed"`
+	Skipped bool   `json:"skipped"`
+	Vendor  string `json:"vendor,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Device  string `json:"device,omitempty"`
+	SrcIP   string `json:"src_ip,omitempty"`
+	DstIP   string `json:"dst_ip,omitempty"`
+	SrcPort uint32 `json:"src_port,omitempty"`
+	DstPort uint32 `json:"dst_port,omitempty"`
+	Action  string `json:"action,omitempty"`
+	Proto   string `json:"proto,omitempty"`
+	Rule    string `json:"rule,omitempty"`
+	SrcZone string `json:"src_zone,omitempty"`
+	DstZone string `json:"dst_zone,omitempty"`
+	// SrcCountry / DstCountry — страна по GeoIP lookup, не поле CEF (cs3/cs5).
+	SrcCountry   string `json:"src_country,omitempty"`
+	DstCountry   string `json:"dst_country,omitempty"`
+	BytesSent    uint64 `json:"bytes_sent,omitempty"`
+	BytesRecv    uint64 `json:"bytes_recv,omitempty"`
+	PacketsSent  uint64 `json:"packets_sent,omitempty"`
+	PacketsRecv  uint64 `json:"packets_recv,omitempty"`
+	ParserID     string `json:"parser_id,omitempty"`
+	ParserName   string `json:"parser_name,omitempty"`
+	BytesSentKey string `json:"bytes_sent_key,omitempty"`
+	BytesRecvKey string `json:"bytes_recv_key,omitempty"`
 }
 
 // Result — сводка parse-test.
@@ -58,14 +64,14 @@ func New(parser VerboseParser, geo GeoLookuper, samples SamplesProvider) *Servic
 	return &Service{parser: parser, geo: geo, samples: samples}
 }
 
-// Samples отдаёт пресеты строк по вендорам.
-func (s *Service) Samples() map[string][]string {
+// Samples отдаёт пресеты строк по вендорам ({line, desc}).
+func (s *Service) Samples() map[string][]parser.SampleLine {
 	if s == nil || s.samples == nil {
-		return map[string][]string{}
+		return map[string][]parser.SampleLine{}
 	}
 	out := s.samples.SamplesByVendor()
 	if out == nil {
-		return map[string][]string{}
+		return map[string][]parser.SampleLine{}
 	}
 	return out
 }
@@ -98,6 +104,8 @@ func (s *Service) Run(r io.Reader) (Result, error) {
 		row := Row{
 			N: received, Line: line,
 			Parsed: res.OK, Skipped: res.Skipped, Vendor: res.Vendor,
+			ParserID: res.ParserID, ParserName: res.ParserName,
+			BytesSentKey: res.BytesSentKey, BytesRecvKey: res.BytesRecvKey,
 		}
 
 		switch {

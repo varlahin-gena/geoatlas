@@ -1,0 +1,116 @@
+import type { TokenEnvStatus, TokenRow, TokenScope } from '@/api/tokens';
+import { scopeLabel, scopeOptionLabel } from '@/lib/glossary';
+
+export const TOKEN_NAME_HINT = '2–64 символа: латиница, цифры, пробел, точка, _ и -';
+
+export const EMPTY_TOKENS_COPY = 'Создайте токен для интеграции или автоматизации.';
+
+export const SCOPE_LADDER_HINT =
+  'Админ включает операции и чтение; операции включают чтение. По умолчанию — только чтение карты на 90 дней.';
+
+export const RISK_ACK_LABEL =
+  'Понимаю: область шире чтения или срок без ограничения — токен останется сильным, пока его не отзовут.';
+
+export const SECRET_ONCE_HINT =
+  'Секрет показывается один раз. Скопируйте его сейчас — после закрытия восстановить нельзя.';
+
+export const SECRET_WAIVE_LABEL = 'Закрыть без копирования';
+
+export const ENV_ADMIN_VARS = 'API_AUTH_TOKEN';
+export const ENV_OPS_VARS = 'API_OPS_TOKEN';
+
+const TOKEN_API_ERRORS: Record<string, string> = {
+  'current password is incorrect': 'Текущий пароль неверный',
+  'current_password is required': 'Введите текущий пароль',
+  'invalid api token name': 'Некорректное имя токена',
+  'invalid api token scope': 'Некорректная область',
+  'invalid api token expiry': 'Некорректный срок действия',
+  'api token limit reached': 'Достигнут лимит токенов',
+  'api token not found': 'Токен не найден',
+  'expires_at must be RFC3339': 'Некорректная дата истечения',
+  unauthorized: 'Сессия истекла. Войдите снова',
+};
+
+export function tokenApiErrorRu(message: string): string {
+  const key = message.trim().toLowerCase();
+  if (TOKEN_API_ERRORS[key]) return TOKEN_API_ERRORS[key];
+  if (key.startsWith('invalid api token name')) return 'Некорректное имя токена';
+  if (key.startsWith('invalid api token expiry')) return 'Некорректный срок действия';
+  return message.trim() || 'Ошибка';
+}
+
+export function isReauthPasswordMessage(message: string): boolean {
+  return message.trim().toLowerCase() === 'current password is incorrect';
+}
+
+export function tokenIdSuffix(id: string): string {
+  const clean = id.trim();
+  if (clean.length <= 4) return clean;
+  return clean.slice(-4);
+}
+
+export function formatTokenExpiry(expiresAt: string | undefined | null): {
+  label: string;
+  never: boolean;
+} {
+  const raw = (expiresAt || '').trim();
+  if (!raw) return { label: 'без срока', never: true };
+  return { label: raw, never: false };
+}
+
+export function formatLastUsed(iso: string | undefined | null, now = Date.now()): string {
+  const raw = (iso || '').trim();
+  if (!raw) return 'ещё не использовался';
+  const t = new Date(raw).getTime();
+  if (!Number.isFinite(t) || new Date(raw).getUTCFullYear() < 1970) return 'ещё не использовался';
+  const sec = Math.max(0, Math.round((now - t) / 1000));
+  if (sec < 60) return 'только что';
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min} мин назад`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} ч назад`;
+  return `${Math.round(h / 24)} дн назад`;
+}
+
+export function scopePowers(scope: TokenScope | string): string {
+  switch (scope) {
+    case 'read':
+      return 'чтение карты и просмотр';
+    case 'ops':
+      return 'чтение + приём логов и загрузки';
+    case 'admin':
+      return 'полный доступ к API (включая настройки)';
+    default:
+      return scopeLabel(scope);
+  }
+}
+
+export function scopeSelectHint(scope: TokenScope): string {
+  return scopeOptionLabel(scope);
+}
+
+export function needsRiskAck(scope: TokenScope, expiryNever: boolean): boolean {
+  return scope !== 'read' || expiryNever;
+}
+
+export function revokeConsequence(token: Pick<TokenRow, 'name' | 'scope' | 'expires_at' | 'last_used_at' | 'id'>): string {
+  const suffix = tokenIdSuffix(token.id);
+  const powers = scopePowers(token.scope);
+  const used = formatLastUsed(token.last_used_at);
+  const exp = formatTokenExpiry(token.expires_at);
+  const life = exp.never ? 'срок не ограничен' : 'срок ещё действует';
+  return `«${token.name}» (…${suffix}): пропадёт ${powers}. Последнее использование — ${used}; ${life}. Интеграции с этим секретом сразу получат отказ.`;
+}
+
+export function envTokenWarning(env: TokenEnvStatus | null | undefined): string | null {
+  if (!env) return null;
+  const parts: string[] = [];
+  if (env.admin) parts.push(`${ENV_ADMIN_VARS} (админ)`);
+  if (env.ops) parts.push(`${ENV_OPS_VARS} (операции)`);
+  if (parts.length === 0) return null;
+  return `Активен токен из окружения сервера: ${parts.join(' и ')}. Его нет в списке и отозвать здесь нельзя — только убрать переменную и перезапустить службу.`;
+}
+
+export function canDismissSecret(copied: boolean, waived: boolean): boolean {
+  return copied || waived;
+}

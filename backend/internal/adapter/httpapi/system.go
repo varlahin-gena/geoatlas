@@ -465,6 +465,30 @@ func (h *SystemHandler) GetTLS(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tls": st})
 }
 
+func (h *SystemHandler) PostTLSPreview(w http.ResponseWriter, r *http.Request) {
+	if h.tlsUC == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "tls service unavailable"})
+		return
+	}
+	var req struct {
+		CertPEM string `json:"cert_pem"`
+		KeyPEM  string `json:"key_pem"`
+	}
+	if !decodeJSONBody(w, r, &req, largeJSONBodyLimit) {
+		return
+	}
+	info, err := h.tlsUC.Preview(usecasetls.UpdateInput{CertPEM: req.CertPEM, KeyPEM: req.KeyPEM})
+	if err != nil {
+		if errors.Is(err, usecasetls.ErrInvalidPEM) {
+			writeBadRequest(w, err.Error())
+			return
+		}
+		writeInternalError(w, "tls preview failed", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "cert": info})
+}
+
 func (h *SystemHandler) PutTLS(w http.ResponseWriter, r *http.Request) {
 	if h.tlsUC == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "tls service unavailable"})
@@ -481,7 +505,7 @@ func (h *SystemHandler) PutTLS(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.reauth.Require(w, r, req.CurrentPassword); !ok {
 		return
 	}
-	err := h.tlsUC.Update(usecasetls.UpdateInput{CertPEM: req.CertPEM, KeyPEM: req.KeyPEM})
+	updated, err := h.tlsUC.Update(usecasetls.UpdateInput{CertPEM: req.CertPEM, KeyPEM: req.KeyPEM})
 	if err != nil {
 		writeAuditEvent(r.Context(), h.logs, usecaseaudit.AuditEvent{
 			Actor:        actorFromRequest(r),
@@ -511,8 +535,14 @@ func (h *SystemHandler) PutTLS(w http.ResponseWriter, r *http.Request) {
 		ResourceID:   "https",
 		Result:       "succeeded",
 		IP:           clientIPFromRequest(r),
+		Details:      map[string]any{"backup_saved": updated.BackupSaved},
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reload": reload})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"reload":       reload,
+		"cert":         updated.Cert,
+		"backup_saved": updated.BackupSaved,
+	})
 }
 
 func (h *SystemHandler) PostTLSReload(w http.ResponseWriter, r *http.Request) {
@@ -520,7 +550,23 @@ func (h *SystemHandler) PostTLSReload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "tls service unavailable"})
 		return
 	}
+	var body reauthOnlyRequest
+	if !decodeJSONBody(w, r, &body, defaultJSONBodyLimit) {
+		return
+	}
+	if _, ok := h.reauth.Require(w, r, body.CurrentPassword); !ok {
+		return
+	}
 	reload := h.tlsUC.Reload()
+	writeAuditEvent(r.Context(), h.logs, usecaseaudit.AuditEvent{
+		Actor:        actorFromRequest(r),
+		Action:       "system.tls.reload",
+		ResourceType: "tls",
+		ResourceID:   "https",
+		Result:       "succeeded",
+		IP:           clientIPFromRequest(r),
+		Details:      map[string]any{"reloaded": reload.Reloaded, "restart_required": reload.RestartRequired},
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reload": reload})
 }
 

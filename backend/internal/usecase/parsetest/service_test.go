@@ -31,13 +31,13 @@ func (f fakeGeo) Lookup(ip string) model.GeoLookup {
 	return model.GeoLookup{}
 }
 
-type fakeSamples map[string][]string
+type fakeSamples map[string][]parser.SampleLine
 
-func (f fakeSamples) SamplesByVendor() map[string][]string { return f }
+func (f fakeSamples) SamplesByVendor() map[string][]parser.SampleLine { return f }
 
 type nilSamples struct{}
 
-func (nilSamples) SamplesByVendor() map[string][]string { return nil }
+func (nilSamples) SamplesByVendor() map[string][]parser.SampleLine { return nil }
 
 func TestSamplesGuards(t *testing.T) {
 	var s *Service
@@ -52,9 +52,9 @@ func TestSamplesGuards(t *testing.T) {
 	if out := s.Samples(); len(out) != 0 {
 		t.Fatalf("%v", out)
 	}
-	s = New(nil, nil, fakeSamples{"cisco": {"line"}})
+	s = New(nil, nil, fakeSamples{"cisco": {{Line: "line", Desc: "ASA"}}})
 	out := s.Samples()
-	if len(out["cisco"]) != 1 {
+	if len(out["cisco"]) != 1 || out["cisco"][0].Line != "line" || out["cisco"][0].Desc != "ASA" {
 		t.Fatalf("%v", out)
 	}
 }
@@ -75,7 +75,8 @@ func TestRunNilParser(t *testing.T) {
 func TestRunParsedSkippedErrorAndGeo(t *testing.T) {
 	p := fakeParser{byLine: map[string]parser.ParseResult{
 		"ok": {
-			OK: true, Vendor: "v",
+			OK: true, Vendor: "v", ParserID: "usergate", ParserName: "UserGate CEF",
+			BytesSentKey: "in", BytesRecvKey: "out",
 			Log: model.TrafficLog{
 				Device: "fw1", SrcIP: "1.1.1.1", DstIP: "8.8.8.8",
 				SrcPort: 1, DstPort: 443, Action: "allow", Proto: "tcp",
@@ -109,6 +110,9 @@ func TestRunParsedSkippedErrorAndGeo(t *testing.T) {
 	}
 	if got.BytesSent != 100 || got.BytesRecv != 200 || got.PacketsSent != 3 || got.PacketsRecv != 4 {
 		t.Fatalf("%+v", got)
+	}
+	if got.ParserID != "usergate" || got.ParserName != "UserGate CEF" || got.BytesSentKey != "in" || got.BytesRecvKey != "out" {
+		t.Fatalf("identity %+v", got)
 	}
 	if res.Results[1].Reason != "drop" {
 		t.Fatalf("%+v", res.Results[1])

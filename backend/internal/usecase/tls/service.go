@@ -41,21 +41,27 @@ type CertInfo struct {
 }
 
 type Status struct {
-	Configured   bool      `json:"configured"`
-	Writable     bool      `json:"writable"`
-	CertPresent  bool      `json:"cert_present"`
-	KeyPresent   bool      `json:"key_present"`
-	HTTPSEnabled string    `json:"https_enabled"`
-	HTTPSPort    string    `json:"https_port"`
-	HTTPRedirect string    `json:"http_redirect"`
-	CertPath     string    `json:"cert_path,omitempty"`
-	KeyPath      string    `json:"key_path,omitempty"`
-	Cert         *CertInfo `json:"cert,omitempty"`
+	Configured    bool      `json:"configured"`
+	Writable      bool      `json:"writable"`
+	CertPresent   bool      `json:"cert_present"`
+	KeyPresent    bool      `json:"key_present"`
+	BackupPresent bool      `json:"backup_present"`
+	HTTPSEnabled  string    `json:"https_enabled"`
+	HTTPSPort     string    `json:"https_port"`
+	HTTPRedirect  string    `json:"http_redirect"`
+	CertPath      string    `json:"cert_path,omitempty"`
+	KeyPath       string    `json:"key_path,omitempty"`
+	Cert          *CertInfo `json:"cert,omitempty"`
 }
 
 type UpdateInput struct {
 	CertPEM string
 	KeyPEM  string
+}
+
+type UpdateResult struct {
+	Cert         CertInfo
+	BackupSaved  bool
 }
 
 type ReloadResult struct {
@@ -104,6 +110,7 @@ func (s *Service) Status() (Status, error) {
 	certPEM, certErr := os.ReadFile(s.certPath())
 	keyPresent := fileExists(s.keyPath())
 	out.KeyPresent = keyPresent
+	out.BackupPresent = fileExists(s.certPath()+".bak") || fileExists(s.keyPath()+".bak")
 	if certErr == nil && len(certPEM) > 0 {
 		out.CertPresent = true
 		if info, err := parseCertInfo(certPEM); err == nil {
@@ -113,28 +120,70 @@ func (s *Service) Status() (Status, error) {
 	return out, nil
 }
 
-func (s *Service) Update(in UpdateInput) error {
+// Preview validates the PEM pair and returns cert metadata without writing to disk.
+func (s *Service) Preview(in UpdateInput) (CertInfo, error) {
+	certPEM := strings.TrimSpace(in.CertPEM)
+	keyPEM := strings.TrimSpace(in.KeyPEM)
+	if certPEM == "" || keyPEM == "" {
+		return CertInfo{}, fmt.Errorf("%w: cert_pem and key_pem are required", ErrInvalidPEM)
+	}
+	if err := validatePair(certPEM, keyPEM); err != nil {
+		return CertInfo{}, err
+	}
+	return parseCertInfo([]byte(normalizePEM(certPEM)))
+}
+
+func (s *Service) Update(in UpdateInput) (UpdateResult, error) {
 	if !s.available() {
-		return ErrUnavailable
+		return UpdateResult{}, ErrUnavailable
 	}
 	certPEM := strings.TrimSpace(in.CertPEM)
 	keyPEM := strings.TrimSpace(in.KeyPEM)
 	if certPEM == "" || keyPEM == "" {
-		return fmt.Errorf("%w: cert_pem and key_pem are required", ErrInvalidPEM)
+		return UpdateResult{}, fmt.Errorf("%w: cert_pem and key_pem are required", ErrInvalidPEM)
 	}
 	if err := validatePair(certPEM, keyPEM); err != nil {
-		return err
+		return UpdateResult{}, err
+	}
+	info, err := parseCertInfo([]byte(normalizePEM(certPEM)))
+	if err != nil {
+		return UpdateResult{}, fmt.Errorf("%w: %w", ErrInvalidPEM, err)
 	}
 	if err := os.MkdirAll(s.cfg.CertDir, 0o755); err != nil {
-		return err
+		return UpdateResult{}, err
 	}
 	if !dirWritable(s.cfg.CertDir) {
-		return ErrUnavailable
+		return UpdateResult{}, ErrUnavailable
+	}
+	hadLive := fileExists(s.certPath()) || fileExists(s.keyPath())
+	if err := backupIfExists(s.certPath()); err != nil {
+		return UpdateResult{}, err
+	}
+	if err := backupIfExists(s.keyPath()); err != nil {
+		return UpdateResult{}, err
 	}
 	if err := writeAtomic(s.certPath(), []byte(normalizePEM(certPEM)+"\n"), 0o644); err != nil {
+		return UpdateResult{}, err
+	}
+	if err := writeAtomic(s.keyPath(), []byte(normalizePEM(keyPEM)+"\n"), 0o600); err != nil {
+		return UpdateResult{}, err
+	}
+	return UpdateResult{Cert: info, BackupSaved: hadLive}, nil
+}
+
+func backupIfExists(path string) error {
+	if !fileExists(path) {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
 		return err
 	}
-	return writeAtomic(s.keyPath(), []byte(normalizePEM(keyPEM)+"\n"), 0o600)
+	st, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(path+".bak", data, st.Mode().Perm())
 }
 
 func (s *Service) Reload() ReloadResult {

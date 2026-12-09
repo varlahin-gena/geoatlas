@@ -3,8 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { changePassword } from '@/api/auth';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
+import { AuthPasswordField } from '@/components/AuthPasswordField';
 import { safeNext } from '@/lib/format';
-import { MIN_PASSWORD_LEN, validatePasswordClient } from '@/lib/passwordPolicy';
+import { PASSWORD_RULE_HINT, validatePasswordClient } from '@/lib/passwordPolicy';
+import {
+  mapPasswordApiError,
+  type PasswordErrorField,
+} from '@/pages/Profile/profileDisplay';
 import '@/styles/auth-form.css';
 
 export default function ChangePasswordPage() {
@@ -16,6 +21,7 @@ export default function ChangePasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const [errorField, setErrorField] = useState<PasswordErrorField | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -35,13 +41,16 @@ export default function ChangePasswordPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    setErrorField(null);
     if (newPassword !== confirm) {
       setError('Пароли не совпадают');
+      setErrorField('confirm');
       return;
     }
     const policyErr = validatePasswordClient(newPassword, user?.username);
     if (policyErr) {
       setError(policyErr);
+      setErrorField('new');
       return;
     }
     setBusy(true);
@@ -51,18 +60,20 @@ export default function ChangePasswordPage() {
       navigate(next, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.message === 'current password is incorrect') {
-          setError('Неверный текущий пароль');
-        } else {
-          setError(err.message || 'Ошибка');
-        }
+        const mapped = mapPasswordApiError(err.message);
+        setError(mapped.text);
+        setErrorField(mapped.field);
       } else {
         setError('Сервер недоступен');
+        setErrorField('form');
       }
     } finally {
       setBusy(false);
     }
   }
+
+  const errorId = 'change-password-error';
+  const ruleId = 'change-password-rule';
 
   return (
     <>
@@ -81,38 +92,65 @@ export default function ChangePasswordPage() {
             </p>
           </div>
         </div>
-        <div className={`auth-error${error ? ' show' : ''}`} role="alert">
+        <div className={`auth-error${error ? ' show' : ''}`} id={errorId} role="alert">
           {error}
         </div>
-        <label htmlFor="current">Текущий пароль</label>
-        <input
+        <AuthPasswordField
           id="current"
-          type="password"
+          label="Текущий пароль"
+          name="current-password"
           autoComplete="current-password"
           required
+          disabled={busy}
           value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
+          ariaInvalid={errorField === 'current'}
+          ariaDescribedBy={errorField === 'current' && error ? errorId : undefined}
+          onChange={(v) => {
+            setCurrentPassword(v);
+            if (errorField === 'current') {
+              setError('');
+              setErrorField(null);
+            }
+          }}
         />
-        <label htmlFor="new">Новый пароль</label>
-        <input
+        <AuthPasswordField
           id="new"
-          type="password"
+          label="Новый пароль"
+          name="new-password"
           autoComplete="new-password"
           required
-          minLength={MIN_PASSWORD_LEN}
+          disabled={busy}
           value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
+          ariaInvalid={errorField === 'new'}
+          ariaDescribedBy={[ruleId, errorField === 'new' && error ? errorId : ''].filter(Boolean).join(' ')}
+          onChange={(v) => {
+            setNewPassword(v);
+            if (errorField === 'new') {
+              setError('');
+              setErrorField(null);
+            }
+          }}
         />
-        <p className="hint">Минимум {MIN_PASSWORD_LEN} символов, буква и цифра</p>
-        <label htmlFor="confirm">Повтор</label>
-        <input
+        <p className="hint" id={ruleId}>
+          {PASSWORD_RULE_HINT}
+        </p>
+        <AuthPasswordField
           id="confirm"
-          type="password"
+          label="Повтор"
+          name="confirm-password"
           autoComplete="new-password"
           required
-          minLength={MIN_PASSWORD_LEN}
+          disabled={busy}
           value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          ariaInvalid={errorField === 'confirm'}
+          ariaDescribedBy={errorField === 'confirm' && error ? errorId : undefined}
+          onChange={(v) => {
+            setConfirm(v);
+            if (errorField === 'confirm') {
+              setError('');
+              setErrorField(null);
+            }
+          }}
         />
         <button
           type="submit"

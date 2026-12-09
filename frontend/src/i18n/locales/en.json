@@ -15,6 +15,7 @@
     "submit": "Sign in",
     "submitting": "Signing in…",
     "sessionExpired": "Your session expired. Sign in again to continue.",
+    "sessionEnded": "You ended this sign-in.",
     "sessionNoticeLabel": "Session notice",
     "checkingSession": "Checking session…"
   }

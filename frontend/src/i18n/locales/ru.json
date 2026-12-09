@@ -15,6 +15,7 @@
     "submit": "Войти",
     "submitting": "Вход…",
     "sessionExpired": "Сессия истекла. Войдите снова, чтобы продолжить работу.",
+    "sessionEnded": "Вы завершили этот вход",
     "sessionNoticeLabel": "Уведомление о сессии",
     "checkingSession": "Проверка сессии…"
   }

@@ -86,8 +86,15 @@ export function isAuthApiPath(path: string): boolean {
   }
 }
 
-function notifySessionExpired(path: string, status: number): void {
+/** Re-auth «неверный пароль» — не мёртвая cookie-сессия. */
+function isReauthPasswordError(body: unknown): boolean {
+  if (!body || typeof body !== 'object' || !('error' in body)) return false;
+  return String((body as { error: unknown }).error).trim().toLowerCase() === 'current password is incorrect';
+}
+
+function notifySessionExpired(path: string, status: number, body?: unknown): void {
   if (status !== 401 || isAuthApiPath(path)) return;
+  if (isReauthPasswordError(body)) return;
   if (typeof window === 'undefined') return;
   if (window.location.pathname === '/login') return;
   window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
@@ -115,7 +122,7 @@ export async function apiFetch<T = unknown>(
     ? await res.json().catch(() => ({}))
     : await res.text();
   if (!res.ok) {
-    notifySessionExpired(path, res.status);
+    notifySessionExpired(path, res.status, data);
     const fromBody =
       typeof data === 'object' && data && 'error' in data
         ? String((data as { error: unknown }).error).trim()

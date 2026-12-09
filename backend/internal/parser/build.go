@@ -43,8 +43,10 @@ func BuildRegistry(rules []RuleRecord) (*Registry, error) {
 }
 
 // SamplesFromRules объединяет samples из rules + Cisco corpus.
-func SamplesFromRules(rules []RuleRecord) map[string][]string {
-	out := make(map[string][]string)
+// Desc подставляется из корпуса, если строка оттуда; свои примеры остаются без пояснения.
+func SamplesFromRules(rules []RuleRecord) map[string][]SampleLine {
+	desc := sampleDescByLine()
+	out := make(map[string][]SampleLine)
 	for _, rec := range rules {
 		if !rec.Enabled {
 			continue
@@ -53,12 +55,12 @@ func SamplesFromRules(rules []RuleRecord) map[string][]string {
 			if line == "" {
 				continue
 			}
-			out[rec.Vendor] = append(out[rec.Vendor], line)
+			out[rec.Vendor] = append(out[rec.Vendor], SampleLine{Line: line, Desc: desc[line]})
 		}
 	}
 	for _, s := range sampleCorpus {
 		if s.Vendor == "cisco-asa" || s.Vendor == "cisco-ftd" {
-			out[s.Vendor] = append(out[s.Vendor], s.Line)
+			out[s.Vendor] = append(out[s.Vendor], SampleLine{Line: s.Line, Desc: s.Desc})
 		}
 	}
 	return out

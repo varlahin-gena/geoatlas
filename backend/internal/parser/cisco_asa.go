@@ -12,6 +12,12 @@ type CiscoASA struct{}
 
 func (p *CiscoASA) Vendor() string { return "cisco-asa" }
 
+func (p *CiscoASA) ID() string { return "cisco-asa" }
+
+func (p *CiscoASA) Name() string { return "Cisco ASA" }
+
+func (p *CiscoASA) ByteKeys() (string, string) { return "bytes", "" }
+
 func (p *CiscoASA) CanParse(line string) bool {
 	return strings.Contains(line, "%ASA-")
 }

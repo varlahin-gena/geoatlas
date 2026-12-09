@@ -61,6 +61,9 @@ func (w *routeWiring) registerAdminSystemRoutes() {
 	w.handle("PUT", "/api/system/tls",
 		chain(http.HandlerFunc(w.system.PutTLS), w.adminMW, w.csrf, maxBytesMW(1<<20)),
 	)
+	w.handle("POST", "/api/system/tls/preview",
+		chain(http.HandlerFunc(w.system.PostTLSPreview), w.adminMW, w.csrf, maxBytesMW(1<<20)),
+	)
 	w.handle("POST", "/api/system/tls/reload",
 		chain(http.HandlerFunc(w.system.PostTLSReload), w.adminMW, w.csrf, maxBytesMW(maxJSONBodySize)),
 	)

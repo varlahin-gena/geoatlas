@@ -18,7 +18,31 @@ func (h *APITokensHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "api tokens not configured"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tokens": h.apiTokens.List()})
+	envAdmin, envOps := false, false
+	if h.AuthDeps != nil && !h.apiAuthDisabled {
+		envAdmin = anyNonEmpty(h.apiAuthTokens)
+		envOps = anyNonEmpty(h.apiOpsTokens)
+	}
+	tokens := h.apiTokens.List()
+	if tokens == nil {
+		tokens = []auth.APITokenPublic{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"tokens": tokens,
+		"env": map[string]any{
+			"admin": envAdmin,
+			"ops":   envOps,
+		},
+	})
+}
+
+func anyNonEmpty(vals []string) bool {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *APITokensHandler) Create(w http.ResponseWriter, r *http.Request) {

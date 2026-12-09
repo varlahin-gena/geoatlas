@@ -13,6 +13,8 @@ type AuthPasswordFieldProps = {
   inputRef?: Ref<HTMLInputElement>;
   ariaInvalid?: boolean;
   ariaDescribedBy?: string;
+  /** `field` is admin `.field` chrome. Default matches the auth card. */
+  variant?: 'auth' | 'field';
 };
 
 /** Password input with show/hide toggle and Caps Lock hint (auth forms). */
@@ -29,12 +31,13 @@ export function AuthPasswordField({
   inputRef,
   ariaInvalid,
   ariaDescribedBy,
+  variant = 'auth',
 }: AuthPasswordFieldProps) {
   const [visible, setVisible] = useState(false);
   const [capsOn, setCapsOn] = useState(false);
 
   return (
-    <>
+    <div className={variant === 'field' ? 'field auth-password-field' : 'auth-password-field'}>
       <label htmlFor={id}>{label}</label>
       <div className="auth-password-wrap">
         <input
@@ -73,7 +76,7 @@ export function AuthPasswordField({
           Включён Caps Lock
         </p>
       ) : null}
-    </>
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { isAbortError } from '@/api/client';
 import { fetchSystemStatus, fetchSystemVersion } from '@/api/system';
@@ -7,23 +7,26 @@ import { roleLabelRu } from '@/auth/roles';
 import { themeLabel } from '@/auth/theme';
 import { ReauthModal } from '@/components/ReauthModal';
 import { useToast } from '@/components/Toast';
+import { ruCardinal } from '@/lib/format';
 import { usePolling } from '@/lib/usePolling';
 import { filterNav, PAGE_NAV } from './nav';
 import { NavSections } from './NavSections';
 import { SidebarCollapseButton, SidebarShell } from './SidebarShell';
 import { useNavBadges } from './useNavBadges';
-import { useSidebarCollapsed } from './useSidebarCollapsed';
+import { useAdminRailNarrow, useSidebarCollapsed } from './useSidebarCollapsed';
 
 export function AdminSidebar() {
   const { isAdmin, reputationEnabled, uiAuthEnabled } = useAuth();
   const badges = useNavBadges();
   const { collapsed, toggle } = useSidebarCollapsed();
+  const narrow = useAdminRailNarrow();
+  const railCollapsed = collapsed || narrow;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const app = document.getElementById('adminApp');
     if (!app) return;
-    app.classList.toggle('sidebar-collapsed', collapsed);
-  }, [collapsed]);
+    app.classList.toggle('sidebar-collapsed', railCollapsed);
+  }, [railCollapsed]);
 
   const items = filterNav(PAGE_NAV, {
     isAdmin,
@@ -32,14 +35,15 @@ export function AdminSidebar() {
   });
 
   return (
-    <SidebarShell footer={<SidebarCollapseButton onToggle={toggle} />}>
-      <NavSections items={items} badges={badges} />
+    <SidebarShell footer={narrow ? null : <SidebarCollapseButton onToggle={toggle} />}>
+      <NavSections items={items} badges={badges} collapsed={railCollapsed} />
     </SidebarShell>
   );
 }
 
 export function UserMenu() {
-  const { user, themePreference, toggleTheme, logout, logoutAll } = useAuth();
+  const { user, themePreference, logout, logoutAll } = useAuth();
+  const { pathname } = useLocation();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [logoutAllOpen, setLogoutAllOpen] = useState(false);
@@ -131,6 +135,7 @@ export function UserMenu() {
           to="/profile"
           className="ga-user-menu-item"
           role="menuitem"
+          aria-current={pathname === '/profile' ? 'page' : undefined}
           onClick={(e) => {
             e.stopPropagation();
             setOpen(false);
@@ -138,18 +143,10 @@ export function UserMenu() {
         >
           Профиль
         </Link>
-        <button
-          type="button"
-          className="ga-user-menu-item"
-          role="menuitem"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleTheme();
-          }}
-        >
+        <div className="ga-user-menu-status">
           <span>Тема</span>
           <span className="ga-theme-value">{themeLabel(themePreference)}</span>
-        </button>
+        </div>
         <div className="ga-user-menu-sep" />
 
         <button
@@ -227,7 +224,7 @@ export function SystemHealthPill() {
           .join('\n');
         if (lvl === 'error') {
           setLevel('bad');
-          setText(`${count} проблем`);
+          setText(ruCardinal(count, 'проблема', 'проблемы', 'проблем'));
           setTitle(alertTitle || 'Есть проблемы');
         } else if (lvl === 'warn') {
           setLevel('warn');

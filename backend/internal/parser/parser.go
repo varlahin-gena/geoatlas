@@ -32,11 +32,15 @@ func NewRegistry(p ...Parser) *Registry {
 
 // ParseResult — детальный итог разбора одной строки (для диагностики/тест-страницы).
 type ParseResult struct {
-	OK      bool             // удалось ли разобрать строку
-	Skipped bool             // строка распознана, но осознанно пропущена (не ошибка)
-	Log     model.TrafficLog // результат разбора (валиден только при OK)
-	Vendor  string           // парсер, который успешно разобрал либо распознал/пропустил строку
-	Reason  string           // причина неудачи или пропуска (при !OK)
+	OK           bool             // удалось ли разобрать строку
+	Skipped      bool             // строка распознана, но осознанно пропущена (не ошибка)
+	Log          model.TrafficLog // результат разбора (валиден только при OK)
+	Vendor       string           // парсер, который успешно разобрал либо распознал/пропустил строку
+	ParserID     string           // id правила (RuleParser.ID или встроенный cisco-asa/cisco-ftd)
+	ParserName   string           // отображаемое имя правила, если парсер его знает
+	BytesSentKey string           // ключ сырой строки для байт src→dst, если известен
+	BytesRecvKey string           // ключ сырой строки для байт dst→src, если известен
+	Reason       string           // причина неудачи или пропуска (при !OK)
 }
 
 // ParseVerbose повторяет логику Parse, но возвращает подробности:
@@ -48,7 +52,7 @@ func (r *Registry) ParseVerbose(line string) ParseResult {
 		return ParseResult{Reason: "пустая строка"}
 	}
 
-	var matched []string // парсеры, чей CanParse сработал, но Parse не смог
+	var matched []Parser // CanParse сработал, но Parse не смог и это не skip
 	for _, p := range r.parsers {
 		if !p.CanParse(line) {
 			continue
@@ -56,29 +60,62 @@ func (r *Registry) ParseVerbose(line string) ParseResult {
 		if t, ok := p.Parse(line); ok {
 			// GeoIP и /24-агрегации — только IPv4; IPv6/не-IP события отбрасываем.
 			if !IsIPv4(t.SrcIP) || !IsIPv4(t.DstIP) {
-				return ParseResult{
+				res := withParserMeta(ParseResult{
 					Skipped: true,
-					Vendor:  p.Vendor(),
 					Reason:  "нет пары IPv4 (src/dst)",
-				}
+				}, p)
+				return res
 			}
-			return ParseResult{OK: true, Log: t, Vendor: p.Vendor()}
+			return withParserMeta(ParseResult{OK: true, Log: t}, p)
 		}
 		// Парсер распознал формат, но штатно не хочет это событие?
 		if sp, ok := p.(SkipParser); ok && sp.ShouldSkip(line) {
-			return ParseResult{Skipped: true, Vendor: p.Vendor()}
+			return withParserMeta(ParseResult{Skipped: true}, p)
 		}
-		matched = append(matched, p.Vendor())
+		matched = append(matched, p)
 	}
 
 	if len(matched) > 0 {
-		return ParseResult{
+		names := make([]string, len(matched))
+		for i, p := range matched {
+			names[i] = p.Vendor()
+		}
+		res := ParseResult{
 			Reason: "формат распознан парсером(ами) [" +
-				strings.Join(matched, ", ") +
+				strings.Join(names, ", ") +
 				"], но строку не удалось разобрать",
 		}
+		if len(matched) == 1 {
+			res = withParserMeta(res, matched[0])
+		}
+		return res
 	}
 	return ParseResult{Reason: "ни один парсер не подошёл (неизвестный формат)"}
+}
+
+// withParserMeta копирует id, имя и ключи байт с парсера, который претендует на строку.
+// ID() опционален: у Cisco без метода id берётся из вендора (cisco-asa / cisco-ftd).
+func withParserMeta(res ParseResult, p Parser) ParseResult {
+	if p == nil {
+		return res
+	}
+	res.Vendor = p.Vendor()
+	if idp, ok := p.(interface{ ID() string }); ok {
+		res.ParserID = strings.TrimSpace(idp.ID())
+	}
+	if res.ParserID == "" {
+		switch res.Vendor {
+		case "cisco-asa", "cisco-ftd":
+			res.ParserID = res.Vendor
+		}
+	}
+	if np, ok := p.(interface{ Name() string }); ok {
+		res.ParserName = strings.TrimSpace(np.Name())
+	}
+	if bk, ok := p.(interface{ ByteKeys() (string, string) }); ok {
+		res.BytesSentKey, res.BytesRecvKey = bk.ByteKeys()
+	}
+	return res
 }
 
 // Parse — тонкая обёртка над ParseVerbose. Поведение идентично прежней реализации:

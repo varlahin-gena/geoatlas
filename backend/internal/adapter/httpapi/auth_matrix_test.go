@@ -96,6 +96,7 @@ func expectedAuthMatrix() map[string]authTier {
 		"PUT /api/system/retention":                       tierAdmin,
 		"GET /api/system/tls":                             tierAdmin,
 		"PUT /api/system/tls":                             tierAdmin,
+		"POST /api/system/tls/preview":                    tierAdmin,
 		"POST /api/system/tls/reload":                     tierAdmin,
 		"GET /api/system/backups":                         tierAdmin,
 		"GET /api/dr/history":                             tierAdmin,

@@ -16,6 +16,7 @@ import {
   fmtDateTimeRu,
   fmtLag,
   lagTone,
+  legacySystemTabPath,
   linkErrorMessage,
   num,
   pipelineClickhouseStatus,
@@ -61,23 +62,22 @@ function readSavedTab(): Tab {
   return 'overview';
 }
 
-function readPolicyRedirect(): '/system/backup' | '/system/security' | null {
+function savedSystemTab(): string | null {
   try {
-    const saved = localStorage.getItem('nm.system.tab');
-    if (saved === 'backup') return '/system/backup';
-    if (saved === 'security' || saved === 'audit') return '/system/security';
+    return localStorage.getItem('nm.system.tab');
   } catch {
-    /* ignore */
+    return null;
   }
-  return null;
 }
 
 export default function SystemPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryTab = searchParams.get('tab');
+  const queryRedirect = legacySystemTabPath(queryTab);
+  const [savedRedirect] = useState(() => legacySystemTabPath(savedSystemTab()));
+  const redirectTo = queryRedirect ?? savedRedirect;
   const { toast } = useToast();
-  const [redirectTo] = useState(readPolicyRedirect);
   const [acking, setAcking] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(isObserveTab(queryTab) ? queryTab : readSavedTab);
   const [period, setPeriod] = useState('1h');

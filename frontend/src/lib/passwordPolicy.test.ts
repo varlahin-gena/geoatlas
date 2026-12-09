@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_PASSWORD_LEN, validatePasswordClient } from './passwordPolicy';
+import { MIN_PASSWORD_LEN, PASSWORD_RULE_HINT, validatePasswordClient } from './passwordPolicy';
 
 describe('validatePasswordClient', () => {
   it('rejects short and common', () => {
@@ -11,6 +11,8 @@ describe('validatePasswordClient', () => {
   it('accepts strong', () => {
     expect(validatePasswordClient('Correct1ab')).toBeNull();
     expect(MIN_PASSWORD_LEN).toBe(10);
+    expect(PASSWORD_RULE_HINT).toContain(String(MIN_PASSWORD_LEN));
+    expect(PASSWORD_RULE_HINT).toMatch(/логин/);
   });
 
   it('rejects username match', () => {

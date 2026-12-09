@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -9,6 +10,40 @@ import (
 
 	"geoatlas/internal/auth"
 )
+
+func TestAPITokensListIncludesEnvStatus(t *testing.T) {
+	dir := t.TempDir()
+	store, err := auth.OpenOrCreateTokenStore(filepath.Join(dir, "tokens.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &APITokensHandler{AuthDeps: &AuthDeps{
+		apiTokens:     store,
+		apiAuthTokens: []string{"env-admin"},
+		apiOpsTokens:  []string{"env-ops"},
+	}}
+	rec := httptest.NewRecorder()
+	h.List(rec, httptest.NewRequest(http.MethodGet, "/api/tokens", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Tokens []auth.APITokenPublic `json:"tokens"`
+		Env    struct {
+			Admin bool `json:"admin"`
+			Ops   bool `json:"ops"`
+		} `json:"env"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !body.Env.Admin || !body.Env.Ops {
+		t.Fatalf("env=%+v", body.Env)
+	}
+	if body.Tokens == nil {
+		t.Fatal("tokens must be array")
+	}
+}
 
 func TestCheckOpsAllowsOpsBearer(t *testing.T) {
 	dir := t.TempDir()

@@ -4,8 +4,10 @@ export type TokenRow = components['schemas']['ApiToken'];
 export type TokenCreateResponse = components['schemas']['ApiTokenCreateResponse'];
 export type TokenCreateRequest = components['schemas']['ApiTokenCreateRequest'];
 export type TokenScope = TokenCreateRequest['scope'];
+export type TokenEnvStatus = components['schemas']['ApiTokenEnvStatus'];
+export type TokenListResponse = components['schemas']['ApiTokenList'];
 
-export function listTokens(): Promise<{ tokens?: TokenRow[] }> {
+export function listTokens(): Promise<TokenListResponse> {
   return apiGet('/api/tokens');
 }
 
