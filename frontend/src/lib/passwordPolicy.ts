@@ -1,6 +1,8 @@
 /** Client-side mirror of backend auth.ValidatePassword (min 10, letter+digit, common list). */
 export const MIN_PASSWORD_LEN = 10;
 
+export const PASSWORD_RULE_HINT = `Минимум ${MIN_PASSWORD_LEN} символов, буква и цифра, не совпадает с логином и не из списка простых`;
+
 const COMMON = new Set([
   'admin',
   'operator',

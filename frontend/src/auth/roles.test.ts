@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ROLE_ADMIN, ROLE_DASHBOARD, ROLE_OPERATOR, type AuthUser } from '@/api/types';
-import { deriveIsAdmin, deriveReputationEnabled, deriveUiAuthEnabled, roleLabelRu, USER_ROLES } from './roles';
+import {
+  deriveIsAdmin,
+  deriveReputationEnabled,
+  deriveUiAuthEnabled,
+  ROLE_GLOSS_RU,
+  roleHintRu,
+  roleLabelRu,
+  USER_ROLE_OPTIONS,
+  USER_ROLES,
+} from './roles';
 
 function user(partial: Partial<AuthUser> & Pick<AuthUser, 'username' | 'role'>): AuthUser {
   return { reputationEnabled: true, ...partial };
@@ -58,6 +67,18 @@ describe('roleLabelRu', () => {
   it('maps roles to Russian labels', () => {
     expect(roleLabelRu(ROLE_ADMIN)).toBe('Администратор');
     expect(roleLabelRu(ROLE_OPERATOR)).toBe('Оператор');
-    expect(roleLabelRu(ROLE_DASHBOARD)).toBe('Дэшборд');
+    expect(roleLabelRu(ROLE_DASHBOARD)).toBe('Видеостена');
+  });
+
+  it('explains video wall as a non-expiring session', () => {
+    expect(USER_ROLE_OPTIONS.map((opt) => opt.label)).toEqual([
+      'Оператор',
+      'Видеостена',
+      'Администратор',
+    ]);
+    expect(roleHintRu(ROLE_DASHBOARD)).toMatch(/не истекает/);
+    expect(ROLE_GLOSS_RU).toBe(
+      'Оператор — карта и разбор, обычная сессия. Видеостена — те же экраны, сессия не истекает. Администратор — настройка appliance.',
+    );
   });
 });

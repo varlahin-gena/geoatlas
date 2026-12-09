@@ -307,9 +307,29 @@ html[data-theme="light"] {
 .ga-user-menu-item.danger {
   color: var(--red);
 }
-.ga-user-menu-item .ga-theme-value {
-  color: var(--text-muted);
+.ga-user-menu-item[aria-current='page'] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+  color: var(--text);
+}
+.ga-user-menu-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
   font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  cursor: default;
+  user-select: none;
+}
+.ga-user-menu-item .ga-theme-value,
+.ga-user-menu-status .ga-theme-value {
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
 }
 .ga-user-menu-sep {
   height: 1px;

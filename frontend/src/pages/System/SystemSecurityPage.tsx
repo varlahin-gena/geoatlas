@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import '@/styles/system.css';
+import { SECURITY_PAGE_SUBTITLE } from './securityDisplay';
 import { SystemSecurityTab } from './SystemSecurityTab';
 
 export default function SystemSecurityPage() {
@@ -10,8 +11,9 @@ export default function SystemSecurityPage() {
 
   return (
     <AdminLayout
-      className="ga-system"
+      className="ga-system ga-security"
       title="Безопасность"
+      subtitle={SECURITY_PAGE_SUBTITLE}
       mainClassName="content"
       showSystemHealth={false}
     >

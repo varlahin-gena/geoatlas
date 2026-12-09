@@ -55,7 +55,8 @@ func (c ReauthChecker) Require(w http.ResponseWriter, r *http.Request, password 
 		return "", false
 	}
 	if c.authUC == nil || !c.authUC.VerifyPassword(sess.Username, password) {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "current password is incorrect"})
+		// 403: cookie-сессия жива, неверный только re-auth пароль (не «сессия умерла»).
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "current password is incorrect"})
 		return "", false
 	}
 	return sess.Username, true

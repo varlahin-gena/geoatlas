@@ -132,6 +132,9 @@ func TestParseVerboseSkipsNonIPv4Pair(t *testing.T) {
 	if !strings.Contains(res.Reason, "IPv4") {
 		t.Errorf("reason = %q, want mention of IPv4", res.Reason)
 	}
+	if res.ParserID != "generic" || res.ParserName == "" {
+		t.Errorf("skip identity id=%q name=%q", res.ParserID, res.ParserName)
+	}
 
 	// Смешанная пара (IPv4 + IPv6) тоже отбрасывается.
 	mixed := `src=10.0.0.1 dst=2001:db8::2 action=deny proto=tcp sport=1 dport=80`
@@ -156,6 +159,9 @@ func TestSampleCorpus(t *testing.T) {
 			}
 			if res.Vendor != s.Vendor {
 				t.Errorf("vendor=%q, want %q", res.Vendor, s.Vendor)
+			}
+			if res.ParserID == "" {
+				t.Errorf("parser id empty for %s", s.Vendor)
 			}
 		})
 	}

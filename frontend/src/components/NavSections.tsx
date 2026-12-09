@@ -345,15 +345,19 @@ export function NavSections({
   badges = {},
   sectionClassName = 'sidebar-section',
   middle,
+  collapsed: collapsedOverride,
 }: {
   items: NavItem[];
   badges?: NavBadges;
   sectionClassName?: string;
   /** Optional block between top nav and bottom sections (map tools on /). */
   middle?: ReactNode;
+  /** When set, overrides the stored collapse flag (narrow admin rail). */
+  collapsed?: boolean;
 }) {
   const location = useLocation();
-  const { collapsed } = useSidebarCollapsed();
+  const { collapsed: storedCollapsed } = useSidebarCollapsed();
+  const collapsed = collapsedOverride ?? storedCollapsed;
   const { workspace, sections } = splitNavItems(items);
 
   if (!workspace.length && !sections.length && !middle) return null;

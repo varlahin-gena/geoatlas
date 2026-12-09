@@ -1,10 +1,18 @@
 /* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
+.users-role-gloss {
+  margin: 0;
+  padding: 12px 12px 0;
+  max-width: 46rem;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-dim);
+}
+
 .users-table {
-  table-layout: fixed;
   width: 100%;
-  min-width: 720px;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .users-table th,
@@ -18,34 +26,19 @@
 .users-table th {
   font-size: 12px;
   font-weight: 500;
+  line-height: 16px;
   color: var(--text-dim);
   white-space: nowrap;
 }
 
-.users-table th:nth-child(1),
-.users-table td:nth-child(1) {
-  width: 22%;
-}
-
 .users-table th:nth-child(2),
 .users-table td:nth-child(2) {
-  width: 8.5rem;
-}
-
-.users-table th:nth-child(3),
-.users-table td:nth-child(3) {
-  width: 10rem;
+  min-width: 14rem;
 }
 
 .users-table th:nth-child(4),
 .users-table td:nth-child(4) {
-  width: 4.5rem;
-  text-align: center;
-}
-
-.users-table th:nth-child(5),
-.users-table td:nth-child(5) {
-  width: 9.5rem;
+  width: 8.5rem;
 }
 
 .users-fio-input,
@@ -55,22 +48,31 @@
   box-sizing: border-box;
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text);
   padding: 6px 8px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
   min-height: 32px;
 }
 
-.users-fio-input:focus,
-.users-table select:focus {
+.users-fio-input:focus-visible,
+.users-table select:focus-visible,
+.users-dialog .field input:focus-visible,
+.users-dialog .field select:focus-visible,
+.reauth-modal input:focus-visible {
   border-color: var(--accent);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.users-fio-input[aria-invalid='true'],
+.users-table select[aria-invalid='true'] {
+  border-color: var(--red);
 }
 
 .users-table select:disabled {
-  opacity: 0.65;
   cursor: not-allowed;
 }
 
@@ -79,11 +81,11 @@
   white-space: nowrap;
   color: var(--text-dim);
   font-size: 12px;
+  line-height: 16px;
 }
 
 .users-table td.actions {
-  display: table-cell;
-  width: 3.25rem;
+  width: 1%;
   white-space: nowrap;
   vertical-align: middle;
   text-align: right;
@@ -97,43 +99,33 @@
   gap: 6px;
 }
 
+.users-reset-btn {
+  padding: 4px 6px;
+  min-height: 28px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
 .users-more {
   position: relative;
-}
-
-.users-more > summary {
-  list-style: none;
-}
-
-.users-more > summary::-webkit-details-marker {
-  display: none;
 }
 
 .users-more-trigger {
   min-width: 28px;
   min-height: 28px;
   padding: 4px 8px;
-  font-size: 16px;
-  line-height: 1;
+  font-size: 14px;
+  line-height: 20px;
   letter-spacing: 0.04em;
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-dim);
 }
 
-.users-more-trigger:hover {
+.users-more.is-open > .users-more-trigger {
   background: var(--panel-3);
   border-color: var(--border);
   color: var(--text);
 }
 
-.users-more[open] > .users-more-trigger {
-  background: var(--panel-3);
-  border-color: var(--border);
-  color: var(--text);
-}
-
-/* Pull-down menu must float above table content (HIG popovers). */
 .users-more-menu {
   position: absolute;
   right: 0;
@@ -147,7 +139,7 @@
   box-shadow: var(--shadow);
 }
 
-.users-table tbody tr:has(.users-more[open]) {
+.users-table tbody tr:has(.users-more.is-open) {
   position: relative;
   z-index: calc(var(--z-dropdown) + 1);
 }
@@ -159,11 +151,12 @@
   margin: 0;
   padding: 8px 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
 }
@@ -181,43 +174,130 @@
 }
 
 .users-more-item:disabled {
-  opacity: 0.5;
   cursor: not-allowed;
 }
 
-.users-more-sep {
-  height: 1px;
-  margin: 4px 0;
-  background: var(--border);
+.users-menu-hint,
+.users-role-hint,
+.users-block-hint,
+.users-save-status {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-dim);
 }
 
-.users-enable {
+.users-role-cell,
+.users-enable-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.users-enable-line {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
   min-height: 28px;
-  min-width: 28px;
 }
 
-.users-enable input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
+.users-off-label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.users-switch {
+  position: relative;
+  display: inline-flex;
+  width: 36px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+.users-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
 }
 
-.users-enable input[type='checkbox']:disabled {
+.users-switch input:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+}
+
+.users-switch-ui {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-3);
+  pointer-events: none;
+  position: relative;
+}
+
+.users-switch-ui::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.users-switch input:checked + .users-switch-ui {
+  background: color-mix(in srgb, var(--accent) 28%, var(--panel));
+  border-color: var(--accent);
+}
+
+.users-switch input:checked + .users-switch-ui::after {
+  transform: translateX(16px);
+  background: var(--accent);
+}
+
+.users-switch input:focus-visible + .users-switch-ui {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.users-row-disabled,
+.users-row-disabled .users-switch,
+.users-row-disabled .users-switch-ui {
+  opacity: 1;
+}
+
+.users-row-disabled td:first-child {
+  border-left: 3px solid var(--text-muted);
+}
+
+.users-row-target {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 24px;
 }
 
 .users-login-cell {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   max-width: 100%;
+  min-width: 0;
+}
+
+.users-login-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .users-login-cell b {
@@ -225,20 +305,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
-}
-
-.users-row-disabled td {
-  opacity: 0.72;
-}
-
-.users-row-disabled .users-fio-input,
-.users-row-disabled select {
-  opacity: 1;
+  font-weight: 600;
 }
 
 .users-card.card {
   padding: 0;
-  /* visible so the row More menu is not clipped by the card frame */
   overflow: visible;
 }
 
@@ -248,7 +319,92 @@
   overflow: auto;
 }
 
-/* While a pull-down is open, drop the scroll clip so the menu can paint above rows. */
-.users-card:has(.users-more[open]) .table-wrap {
+.users-card:has(.users-more.is-open) .table-wrap {
   overflow: visible;
+}
+
+.users-dialog label.checkbox {
+  font-size: 14px;
+  line-height: 20px;
+  min-width: 0;
+}
+
+.users-dialog .field label,
+.users-dialog .field-hint {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.users-dialog .modal-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 860px) {
+  .users-table,
+  .users-table tbody,
+  .users-table tr,
+  .users-table td {
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+
+  .users-table thead {
+    display: none;
+  }
+
+  .users-table tr {
+    padding: 12px 12px 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .users-table td {
+    border-bottom: none;
+    padding: 6px 0;
+    text-align: left;
+  }
+
+  .users-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-dim);
+  }
+
+  .users-table th:nth-child(2),
+  .users-table td:nth-child(2),
+  .users-table td.actions {
+    min-width: 0;
+    width: auto;
+    white-space: normal;
+  }
+
+  .users-row-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .users-reset-btn,
+  .users-more-trigger {
+    min-height: 40px;
+  }
+
+  .users-login-cell b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .users-row-disabled {
+    border-left: 3px solid var(--text-muted);
+  }
+
+  .users-row-disabled td:first-child {
+    border-left: none;
+  }
+
+  .users-card .table-wrap {
+    overflow: visible;
+  }
 }

@@ -1,6 +1,8 @@
 import { fmtBytes as fmtBytesShared, fmtNumber } from '@/lib/format';
 import type { EdgesAgg } from './systemTypes';
 
+export { ruCardinal } from '@/lib/format';
+
 export function num(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -105,20 +107,6 @@ export function linkErrorMessage(err: unknown, fallback: string): string {
     return 'Нет связи с сервером';
   }
   return raw || fallback;
-}
-
-/** Russian cardinal: 1 предупреждение, 2 предупреждения, 5 предупреждений. */
-export function ruCardinal(n: number, one: string, few: string, many: string): string {
-  const abs = Math.abs(Math.trunc(n));
-  const mod10 = abs % 10;
-  const mod100 = abs % 100;
-  const word =
-    mod10 === 1 && mod100 !== 11
-      ? one
-      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
-        ? few
-        : many;
-  return `${n} ${word}`;
 }
 
 export function scrubBackupText(text: string): string {
@@ -322,4 +310,11 @@ export function capacityTone(pct: number): 'ok' | 'warn' | 'bad' {
   if (pct >= 125) return 'bad';
   if (pct >= 90) return 'warn';
   return 'ok';
+}
+
+/** Old monitoring tabs that now live on their own routes. */
+export function legacySystemTabPath(tab: string | null | undefined): '/system/backup' | '/system/security' | null {
+  if (tab === 'backup') return '/system/backup';
+  if (tab === 'security' || tab === 'audit') return '/system/security';
+  return null;
 }

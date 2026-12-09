@@ -84,3 +84,25 @@ export function useSidebarCollapsed() {
 
   return { collapsed, toggle, collapse, expand, setCollapsed };
 }
+
+/** Admin pages collapse the persistent rail at this width (users directory cards). */
+const ADMIN_RAIL_NARROW_QUERY = '(max-width: 860px)';
+
+function subscribeNarrow(onStoreChange: () => void) {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const mq = window.matchMedia(ADMIN_RAIL_NARROW_QUERY);
+  if (typeof mq.addEventListener !== 'function') return () => {};
+  const onChange = () => onStoreChange();
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+
+function narrowSnapshot() {
+  if (typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia(ADMIN_RAIL_NARROW_QUERY).matches;
+}
+
+/** True when the admin rail should stay icon-only. Does not write the stored preference. */
+export function useAdminRailNarrow() {
+  return useSyncExternalStore(subscribeNarrow, narrowSnapshot, () => false);
+}

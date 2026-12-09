@@ -56,14 +56,30 @@ var sampleCorpus = []Sample{
 		Line: `src=192.0.2.55 dst=198.51.100.66 spt=12345 dpt=8080 act=deny proto=udp rule=BlockRule out=100 in=200 cn1=2 cn2=3`},
 }
 
+// SampleLine — строка примера и человеческое пояснение для /api/parse-samples.
+type SampleLine struct {
+	Line string `json:"line"`
+	Desc string `json:"desc,omitempty"`
+}
+
 // Samples возвращает весь корпус примеров.
 func Samples() []Sample { return sampleCorpus }
 
 // SamplesByVendor группирует примеры по вендору (для /api/parse-samples).
-func SamplesByVendor() map[string][]string {
-	out := make(map[string][]string)
+func SamplesByVendor() map[string][]SampleLine {
+	out := make(map[string][]SampleLine)
 	for _, s := range sampleCorpus {
-		out[s.Vendor] = append(out[s.Vendor], s.Line)
+		out[s.Vendor] = append(out[s.Vendor], SampleLine{Line: s.Line, Desc: s.Desc})
+	}
+	return out
+}
+
+func sampleDescByLine() map[string]string {
+	out := make(map[string]string, len(sampleCorpus))
+	for _, s := range sampleCorpus {
+		if s.Desc != "" {
+			out[s.Line] = s.Desc
+		}
 	}
 	return out
 }

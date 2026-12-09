@@ -30,6 +30,27 @@ func (p *RuleParser) Vendor() string {
 	return p.rec.Vendor
 }
 
+func (p *RuleParser) ID() string {
+	if p == nil {
+		return ""
+	}
+	return p.rec.ID
+}
+
+func (p *RuleParser) Name() string {
+	if p == nil {
+		return ""
+	}
+	return p.rec.Name
+}
+
+func (p *RuleParser) ByteKeys() (string, string) {
+	if p == nil {
+		return "", ""
+	}
+	return p.rec.Spec.Fields.BytesSent, p.rec.Spec.Fields.BytesRecv
+}
+
 func (p *RuleParser) Record() RuleRecord {
 	if p == nil {
 		return RuleRecord{}

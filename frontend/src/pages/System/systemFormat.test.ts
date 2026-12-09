@@ -11,6 +11,7 @@ import {
   fmtBytes,
   healthStateLabel,
   containerRunState,
+  legacySystemTabPath,
   linkErrorMessage,
   pipelineClickhouseStatus,
   pipelineIngestStatus,
@@ -96,5 +97,9 @@ describe('systemFormat', () => {
     expect(ruCardinal(5, 'предупреждение', 'предупреждения', 'предупреждений')).toBe('5 предупреждений');
     expect(capacityHint(130)).toMatch(/выше лимита/i);
     expect(capacityHint(95)).toMatch(/близка к лимиту/i);
+    expect(legacySystemTabPath('security')).toBe('/system/security');
+    expect(legacySystemTabPath('audit')).toBe('/system/security');
+    expect(legacySystemTabPath('backup')).toBe('/system/backup');
+    expect(legacySystemTabPath('overview')).toBeNull();
   });
 });

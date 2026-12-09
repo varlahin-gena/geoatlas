@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+## [2.8.22] — 2026-12-09
+
+Патч: Impeccable Operate leftovers — API-токены, HTTPS, резервные копии + Access polish.
+
+### Changed
+- **API-токены**: дефолт read+90д с ack для ops/admin/never; жёсткая квитанция секрета; revoke danger+правда; warn по env-токенам; `last_used_at` / `env` в списке.
+- **HTTPS (`/tls`)**: scary Apply с reauth; preview PEM (`POST /tls/preview`); health-strip; `*.bak` при Update; end-state + recovery.
+- **Резервные копии**: ручной снимок и расписание равноправны; явный путь аварийного restore (CLI); confirms как Security; strip+kv; «на диске» / typed delete для sole/newest.
+- **Access**: Profile / Users / Security / ParserTest / reauth — 403 на неверный confirm password (сессия не умирает); dialog dismiss/trap.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.24.0**
+- Продуктовая версия: **2.8.22**
+
 ## [2.8.21] — 2026-12-07
 
 Патч: Login polish + Map critique follow-ups (peek, dock, mobile, DSL).
@@ -471,6 +486,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.22]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.22
 [2.8.21]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.21
 [2.8.20]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.20
 [2.8.19]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.19

@@ -147,27 +147,40 @@ html[data-theme='light'] .auth-card input {
   outline-offset: 2px;
 }
 
+.auth-password-field {
+  min-width: 0;
+}
 .auth-password-wrap {
   position: relative;
+  width: 100%;
   margin-bottom: 14px;
 }
-.auth-password-wrap input {
+.auth-card .auth-password-wrap input,
+.field .auth-password-wrap input {
+  width: 100%;
   margin-bottom: 0;
-  padding-right: 48px;
+  padding-right: 44px;
+  min-height: 44px;
+}
+.field .auth-password-wrap {
+  margin-bottom: 0;
+}
+.field .auth-caps-hint {
+  margin: 0;
 }
 .auth-password-toggle {
   position: absolute;
-  right: 0;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;

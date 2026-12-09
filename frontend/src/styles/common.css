@@ -586,6 +586,15 @@ body.page-admin .admin-main > .content {
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
 .field label { font-size: 11px; color: var(--text-dim); }
 .field-hint { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.field-error {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--red);
+}
+.field input[aria-invalid='true'],
+.field select[aria-invalid='true'] {
+  border-color: var(--red);
+}
 .field input,
 .field select {
   /* Form inset — quieter than chrome tools. */
@@ -612,6 +621,11 @@ select.limit {
 .ctrl:focus,
 body.page-admin .search-box input:focus {
   border-color: var(--accent);
+}
+.field input:focus:not(:focus-visible),
+.field select:focus:not(:focus-visible),
+.ctrl:focus:not(:focus-visible),
+body.page-admin .search-box input:focus:not(:focus-visible) {
   outline: none;
 }
 label.checkbox {

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ГеоАтлас API
-  version: "1.23.0"
+  version: "1.24.0"
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -2237,6 +2237,7 @@ paths:
       description: |
         Только administrator или Bearer (+ CSRF для cookie-сессии).
         Сохраняет `fullchain.pem` и `privkey.pem` на диск.
+        Предыдущие файлы копируются в `*.bak`, затем выполняется reload прокси (как `/tls/reload`).
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -2261,12 +2262,53 @@ paths:
         "400":
           $ref: "#/components/responses/ValidationError"
 
+  /api/system/tls/preview:
+    post:
+      tags: [system]
+      summary: Проверить PEM-пару без записи на диск
+      description: |
+        Только administrator или Bearer (+ CSRF).
+        Валидирует пару и возвращает метаданные сертификата (subject, SAN, fingerprint).
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cert_pem, key_pem]
+              additionalProperties: false
+              properties:
+                cert_pem: { type: string, maxLength: 65536 }
+                key_pem: { type: string, maxLength: 65536 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  cert:
+                    $ref: "#/components/schemas/TlsCertInfo"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
   /api/system/tls/reload:
     post:
       tags: [system]
       summary: Применить сертификаты (reload nginx)
       description: |
         Только administrator или Bearer (+ CSRF).
+        Требует `current_password` для cookie-сессии.
         Выполняет GA_TLS_RELOAD_CMD, если задан, иначе возвращает подсказку о перезапуске frontend.
       security:
         - bearerAuth: []
@@ -2276,6 +2318,12 @@ paths:
           in: header
           required: false
           schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReauthRequest"
       responses:
         "200":
           description: Результат применения
@@ -2283,6 +2331,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TlsMutationResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          description: Неверный current_password
 
   /api/system/backups:
     get:
@@ -2568,7 +2620,9 @@ paths:
         - cookieAuth: []
       responses:
         "200":
-          description: Sample parse results
+          description: >
+            Объект samples: вендор → [{line, desc}].
+            desc — пояснение из корпуса примеров, может быть пустым.
 
   /api/parse-test:
     post:
@@ -2585,7 +2639,10 @@ paths:
             schema: { type: string }
       responses:
         "200":
-          description: Parse results
+          description: >
+            Сводка разбора. В results: parser_id и parser_name правила,
+            src_country/dst_country — страна GeoIP (не CEF cs3/cs5),
+            bytes_sent_key/bytes_recv_key — ключ сырой строки, если известен.
 
   /api/parsers:
     get:
@@ -3605,6 +3662,20 @@ components:
           type: string
           format: date-time
           description: RFC3339; отсутствует — без срока
+        last_used_at:
+          type: string
+          format: date-time
+          description: RFC3339; отсутствует — ещё не использовался
+
+    ApiTokenEnvStatus:
+      type: object
+      properties:
+        admin:
+          type: boolean
+          description: Задан API_AUTH_TOKEN (+ previous) и Bearer admin активен
+        ops:
+          type: boolean
+          description: Задан API_OPS_TOKEN (+ previous) и Bearer ops активен
 
     ApiTokenList:
       type: object
@@ -3613,6 +3684,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiToken"
+        env:
+          $ref: "#/components/schemas/ApiTokenEnvStatus"
 
     ApiTokenCreateResponse:
       type: object
@@ -3974,6 +4047,7 @@ components:
         writable: { type: boolean }
         cert_present: { type: boolean }
         key_present: { type: boolean }
+        backup_present: { type: boolean }
         https_enabled: { type: string }
         https_port: { type: string }
         http_redirect: { type: string }
@@ -3994,6 +4068,9 @@ components:
       type: object
       properties:
         ok: { type: boolean }
+        backup_saved: { type: boolean }
+        cert:
+          $ref: "#/components/schemas/TlsCertInfo"
         reload:
           type: object
           properties:

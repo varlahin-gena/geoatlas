@@ -58,30 +58,33 @@ func ScopeAtLeast(have, need string) bool {
 
 // APIToken — именованный Bearer с scope (секрет хранится как SHA-256 hex).
 type APIToken struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	TokenHash string `json:"token_hash"`
-	Scope     string `json:"scope"`
-	CreatedAt string `json:"created_at,omitempty"`
-	ExpiresAt string `json:"expires_at,omitempty"` // RFC3339; пусто = без срока
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	TokenHash  string `json:"token_hash"`
+	Scope      string `json:"scope"`
+	CreatedAt  string `json:"created_at,omitempty"`
+	ExpiresAt  string `json:"expires_at,omitempty"`   // RFC3339; пусто = без срока
+	LastUsedAt string `json:"last_used_at,omitempty"` // RFC3339; пусто = ещё не использовался
 }
 
 // APITokenPublic — без хеша (для списка).
 type APITokenPublic struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Scope     string `json:"scope"`
-	CreatedAt string `json:"created_at,omitempty"`
-	ExpiresAt string `json:"expires_at,omitempty"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Scope      string `json:"scope"`
+	CreatedAt  string `json:"created_at,omitempty"`
+	ExpiresAt  string `json:"expires_at,omitempty"`
+	LastUsedAt string `json:"last_used_at,omitempty"`
 }
 
 func (t APIToken) Public() APITokenPublic {
 	return APITokenPublic{
-		ID:        t.ID,
-		Name:      t.Name,
-		Scope:     t.Scope,
-		CreatedAt: t.CreatedAt,
-		ExpiresAt: t.ExpiresAt,
+		ID:         t.ID,
+		Name:       t.Name,
+		Scope:      t.Scope,
+		CreatedAt:  t.CreatedAt,
+		ExpiresAt:  t.ExpiresAt,
+		LastUsedAt: t.LastUsedAt,
 	}
 }
 
@@ -307,6 +310,7 @@ func (s *TokenStore) Rotate(id string) (pub APITokenPublic, plaintext string, er
 }
 
 // Verify возвращает scope при совпадении plaintext с хешем в store (истекшие — false).
+// Обновляет last_used_at; на диск пишет не чаще раза в минуту на токен.
 func (s *TokenStore) Verify(plaintext string) (scope string, ok bool) {
 	if s == nil {
 		return "", false
@@ -319,8 +323,8 @@ func (s *TokenStore) Verify(plaintext string) (scope string, ok bool) {
 	wantb := []byte(want)
 	now := time.Now().UTC()
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, t := range s.byID {
 		hb := []byte(t.TokenHash)
 		if len(hb) != len(wantb) {
@@ -330,10 +334,27 @@ func (s *TokenStore) Verify(plaintext string) (scope string, ok bool) {
 			if t.expired(now) {
 				return "", false
 			}
+			prev := t.LastUsedAt
+			t.LastUsedAt = now.Format(time.RFC3339)
+			if shouldPersistLastUsed(prev, now) {
+				_ = s.persistUnlocked()
+			}
 			return t.Scope, true
 		}
 	}
 	return "", false
+}
+
+func shouldPersistLastUsed(prev string, now time.Time) bool {
+	prev = strings.TrimSpace(prev)
+	if prev == "" {
+		return true
+	}
+	ts, err := time.Parse(time.RFC3339, prev)
+	if err != nil {
+		return true
+	}
+	return now.Sub(ts) >= time.Minute
 }
 
 func (s *TokenStore) persistUnlocked() error {

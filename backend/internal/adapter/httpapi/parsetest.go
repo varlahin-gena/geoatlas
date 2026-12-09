@@ -19,10 +19,11 @@ func (h *ParseHandler) ParseTest(w http.ResponseWriter, r *http.Request) {
 }
 
 // ParseSamples отдаёт примеры строк по вендорам для кнопок-пресетов.
+// Форма: {"samples": {"usergate": [{"line","desc"}, ...]}}.
 func (h *ParseHandler) ParseSamples(w http.ResponseWriter, r *http.Request) {
-	if h.parseTestUC == nil {
-		writeJSON(w, http.StatusOK, map[string][]string{})
-		return
+	var samples any = map[string]any{}
+	if h.parseTestUC != nil {
+		samples = h.parseTestUC.Samples()
 	}
-	writeJSON(w, http.StatusOK, h.parseTestUC.Samples())
+	writeJSON(w, http.StatusOK, map[string]any{"samples": samples})
 }

@@ -69,4 +69,10 @@ func TestRuleParserKVAndHelpers(t *testing.T) {
 	if len(sm["cisco-asa"]) == 0 || len(sm["usergate"]) == 0 {
 		t.Fatalf("%v", sm)
 	}
+	if sm["usergate"][0].Line == "" || sm["usergate"][0].Desc == "" {
+		t.Fatalf("usergate sample %+v", sm["usergate"][0])
+	}
+	if sm["cisco-asa"][0].Desc == "" {
+		t.Fatalf("cisco desc %+v", sm["cisco-asa"][0])
+	}
 }

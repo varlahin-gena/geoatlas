@@ -52,7 +52,7 @@ func TestReauthCheckerRequiresPasswordForCookieSession(t *testing.T) {
 	if _, ok := checker.Require(rec2, req, "wrong"); ok {
 		t.Fatal("expected wrong password to fail")
 	}
-	if rec2.Code != http.StatusUnauthorized {
+	if rec2.Code != http.StatusForbidden {
 		t.Fatalf("wrong password: status=%d body=%s", rec2.Code, rec2.Body.String())
 	}
 

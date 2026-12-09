@@ -15,7 +15,7 @@ type GeoLookuper interface {
 	Lookup(ipStr string) model.GeoLookup
 }
 
-// SamplesProvider — пресеты строк по вендорам.
+// SamplesProvider — пресеты строк по вендорам (line + desc).
 type SamplesProvider interface {
-	SamplesByVendor() map[string][]string
+	SamplesByVendor() map[string][]parser.SampleLine
 }

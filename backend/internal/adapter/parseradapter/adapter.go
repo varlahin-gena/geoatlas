@@ -42,40 +42,40 @@ func (a *Adapter) ContainsIPv4(line string) bool {
 
 // SamplesHolder — atomic map for /api/parse-samples.
 type SamplesHolder struct {
-	cur atomic.Pointer[map[string][]string]
+	cur atomic.Pointer[map[string][]parser.SampleLine]
 }
 
-func NewSamplesHolder(initial map[string][]string) *SamplesHolder {
+func NewSamplesHolder(initial map[string][]parser.SampleLine) *SamplesHolder {
 	h := &SamplesHolder{}
 	h.Store(initial)
 	return h
 }
 
-func (h *SamplesHolder) Store(m map[string][]string) {
+func (h *SamplesHolder) Store(m map[string][]parser.SampleLine) {
 	if h == nil {
 		return
 	}
 	if m == nil {
-		m = map[string][]string{}
+		m = map[string][]parser.SampleLine{}
 	}
-	cp := make(map[string][]string, len(m))
+	cp := make(map[string][]parser.SampleLine, len(m))
 	for k, v := range m {
-		cp[k] = append([]string(nil), v...)
+		cp[k] = append([]parser.SampleLine(nil), v...)
 	}
 	h.cur.Store(&cp)
 }
 
-func (h *SamplesHolder) SamplesByVendor() map[string][]string {
+func (h *SamplesHolder) SamplesByVendor() map[string][]parser.SampleLine {
 	if h == nil {
 		return parser.SamplesByVendor()
 	}
 	p := h.cur.Load()
 	if p == nil || *p == nil {
-		return map[string][]string{}
+		return map[string][]parser.SampleLine{}
 	}
-	out := make(map[string][]string, len(*p))
+	out := make(map[string][]parser.SampleLine, len(*p))
 	for k, v := range *p {
-		out[k] = append([]string(nil), v...)
+		out[k] = append([]parser.SampleLine(nil), v...)
 	}
 	return out
 }
@@ -107,7 +107,7 @@ func (a *ParseTestAdapter) ParseVerbose(line string) parser.ParseResult {
 	return a.src.ParseVerbose(line)
 }
 
-func (a *ParseTestAdapter) SamplesByVendor() map[string][]string {
+func (a *ParseTestAdapter) SamplesByVendor() map[string][]parser.SampleLine {
 	if a == nil || a.samples == nil {
 		return parser.SamplesByVendor()
 	}

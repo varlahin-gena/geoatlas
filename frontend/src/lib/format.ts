@@ -36,3 +36,17 @@ export function safeNext(next: string | null | undefined, fallback = '/'): strin
   if (!next || typeof next !== 'string') return fallback;
   return next.startsWith('/') && !next.startsWith('//') ? next : fallback;
 }
+
+/** Russian cardinal: 1 проблема, 2 проблемы, 5 проблем. */
+export function ruCardinal(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(Math.trunc(n));
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? one
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? few
+        : many;
+  return `${n} ${word}`;
+}

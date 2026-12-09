@@ -12,6 +12,12 @@ type CiscoFTD struct{}
 
 func (p *CiscoFTD) Vendor() string { return "cisco-ftd" }
 
+func (p *CiscoFTD) ID() string { return "cisco-ftd" }
+
+func (p *CiscoFTD) Name() string { return "Cisco FTD" }
+
+func (p *CiscoFTD) ByteKeys() (string, string) { return "InitiatorBytes", "ResponderBytes" }
+
 func (p *CiscoFTD) CanParse(line string) bool {
 	if !strings.Contains(line, "%FTD-") {
 		return false

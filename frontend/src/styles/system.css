@@ -66,6 +66,36 @@ body.page-admin {
         width: 100%;
         /* скролл задаётся в common.css: body.page-admin .admin-main > .content */
     }
+    &.ga-security .content {
+        max-width: 1120px;
+    }
+    &.ga-security .topbar {
+        height: auto;
+        min-height: var(--topbar-h);
+        align-items: center;
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+    &.ga-security .topbar .topbar-spacer {
+        display: none;
+    }
+    &.ga-security .topbar .title {
+        flex: 1 1 auto;
+        max-width: none;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+    }
+    &.ga-security .topbar .title .sub {
+        margin-left: 0;
+        font-weight: 400;
+        color: var(--text-dim);
+        white-space: normal;
+    }
 
     /* Sticky chrome: alerts + metrics + tabs.
        Scroll parent is .content (not the viewport) — top must be 0, not topbar-h. */
@@ -643,7 +673,7 @@ body.page-admin {
         flex: 0 1 180px;
         background: var(--panel-2);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: 4px;
         color: var(--text);
         padding: 8px 10px;
         font-size: 14px;
@@ -1032,4 +1062,102 @@ body.page-admin {
         height: 100%;
     }
     .status-strip--loading .skeleton-line { margin-top: 2px; }
+
+    /* Backup page (SystemBackupTab) */
+    .backup-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+    }
+    .backup-card-head .card-title { margin: 0; }
+    .backup-health {
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--border);
+        background: var(--panel-2);
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--text);
+    }
+    .backup-health.is-ok { border-left-color: var(--green); }
+    .backup-health.is-warn {
+        border-left-color: var(--orange);
+        background: var(--warn-bg-soft);
+    }
+    .backup-health.is-bad {
+        border-left-color: var(--red);
+        background: var(--danger-bg-soft);
+    }
+    .backup-health.is-busy {
+        border-left-color: var(--accent);
+    }
+    .backup-health.is-neutral { border-left-color: var(--border-strong, var(--border)); }
+    .backup-paths {
+        display: grid;
+        gap: 10px;
+        margin: 0 0 14px;
+    }
+    .backup-path {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+    }
+    .backup-path.is-danger {
+        border-left: 3px solid var(--orange);
+        background: var(--warn-bg-soft);
+    }
+    .backup-path-title {
+        margin: 0 0 6px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    .backup-banner {
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--warn-border);
+        border-left: 3px solid var(--orange);
+        background: var(--warn-bg-soft);
+        font-size: 12px;
+        line-height: 1.45;
+    }
+    .backup-card-actions {
+        margin-top: 12px;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    .backup-row-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .backup-sched-badge.is-warn {
+        background: var(--warn-bg);
+        color: var(--text);
+    }
+    .backup-sched-badge.is-on {
+        background: color-mix(in srgb, var(--green) 18%, var(--panel));
+        color: var(--text);
+    }
+    .backup-history {
+        padding-top: 12px;
+    }
+    .backup-history-summary {
+        cursor: pointer;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    .backup-history-summary::-webkit-details-marker { display: none; }
 }

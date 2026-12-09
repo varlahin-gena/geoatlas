@@ -43,6 +43,8 @@ var mutationPaths = []struct {
 	{"delete", "/api/system/alerts/ack"},
 	{"put", "/api/system/retention"},
 	{"put", "/api/system/tls"},
+	{"post", "/api/system/tls/preview"},
+	{"post", "/api/system/tls/reload"},
 	{"put", "/api/system/backup-schedule"},
 	{"post", "/api/parse-errors/delete"},
 	{"post", "/api/parsers"},

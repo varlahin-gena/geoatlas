@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
+import { clearLoginNotice, peekLoginNotice } from '@/auth/loginNotice';
 import { ApiError } from '@/api/client';
 import { AuthPasswordField } from '@/components/AuthPasswordField';
 import { safeNext } from '@/lib/format';
@@ -32,7 +33,10 @@ export default function LoginPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const next = safeNext(params.get('next'), '/');
-  const sessionNotice = params.get('reason') === 'session';
+  const queryReason = params.get('reason');
+  const storedReason = peekLoginNotice();
+  const ended = queryReason === 'ended' || storedReason === 'ended';
+  const sessionNotice = ended || queryReason === 'session' || storedReason === 'session';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -46,6 +50,10 @@ export default function LoginPage() {
     document.title = t('login.title');
     return () => document.body.classList.remove('page-auth');
   }, [t]);
+
+  useEffect(() => {
+    if (sessionNotice) clearLoginNotice();
+  }, [sessionNotice]);
 
   useEffect(() => {
     if (loading || !user) return;
@@ -116,7 +124,7 @@ export default function LoginPage() {
         </div>
         {sessionNotice ? (
           <div className="auth-notice" role="status" aria-label={t('login.sessionNoticeLabel')}>
-            {t('login.sessionExpired')}
+            {ended ? t('login.sessionEnded') : t('login.sessionExpired')}
           </div>
         ) : null}
         <div

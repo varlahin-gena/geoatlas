@@ -4498,6 +4498,7 @@ export interface paths {
          * Загрузить HTTPS-сертификат и ключ
          * @description Только administrator или Bearer (+ CSRF для cookie-сессии).
          *     Сохраняет `fullchain.pem` и `privkey.pem` на диск.
+         *     Предыдущие файлы копируются в `*.bak`, затем выполняется reload прокси (как `/tls/reload`).
          */
         put: {
             parameters: {
@@ -4533,6 +4534,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/tls/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Проверить PEM-пару без записи на диск
+         * @description Только administrator или Bearer (+ CSRF).
+         *     Валидирует пару и возвращает метаданные сертификата (subject, SAN, fingerprint).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-CSRF-Token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        cert_pem: string;
+                        key_pem: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok?: boolean;
+                            cert?: components["schemas"]["TlsCertInfo"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/tls/reload": {
         parameters: {
             query?: never;
@@ -4545,6 +4599,7 @@ export interface paths {
         /**
          * Применить сертификаты (reload nginx)
          * @description Только administrator или Bearer (+ CSRF).
+         *     Требует `current_password` для cookie-сессии.
          *     Выполняет GA_TLS_RELOAD_CMD, если задан, иначе возвращает подсказку о перезапуске frontend.
          */
         post: {
@@ -4556,7 +4611,11 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReauthRequest"];
+                };
+            };
             responses: {
                 /** @description Результат применения */
                 200: {
@@ -4566,6 +4625,14 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["TlsMutationResponse"];
                     };
+                };
+                400: components["responses"]["ValidationError"];
+                /** @description Неверный current_password */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -5093,7 +5160,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Sample parse results */
+                /** @description Объект samples: вендор → [{line, desc}]. desc — пояснение из корпуса примеров, может быть пустым. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5136,7 +5203,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Parse results */
+                /** @description Сводка разбора. В results: parser_id и parser_name правила, src_country/dst_country — страна GeoIP (не CEF cs3/cs5), bytes_sent_key/bytes_recv_key — ключ сырой строки, если известен. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6031,9 +6098,21 @@ export interface components {
              * @description RFC3339; отсутствует — без срока
              */
             expires_at?: string;
+            /**
+             * Format: date-time
+             * @description RFC3339; отсутствует — ещё не использовался
+             */
+            last_used_at?: string;
+        };
+        ApiTokenEnvStatus: {
+            /** @description Задан API_AUTH_TOKEN (+ previous) и Bearer admin активен */
+            admin?: boolean;
+            /** @description Задан API_OPS_TOKEN (+ previous) и Bearer ops активен */
+            ops?: boolean;
         };
         ApiTokenList: {
             tokens?: components["schemas"]["ApiToken"][];
+            env?: components["schemas"]["ApiTokenEnvStatus"];
         };
         ApiTokenCreateResponse: {
             token?: components["schemas"]["ApiToken"];
@@ -6283,6 +6362,7 @@ export interface components {
             writable?: boolean;
             cert_present?: boolean;
             key_present?: boolean;
+            backup_present?: boolean;
             https_enabled?: string;
             https_port?: string;
             http_redirect?: string;
@@ -6297,6 +6377,8 @@ export interface components {
         };
         TlsMutationResponse: {
             ok?: boolean;
+            backup_saved?: boolean;
+            cert?: components["schemas"]["TlsCertInfo"];
             reload?: {
                 reloaded?: boolean;
                 restart_required?: boolean;

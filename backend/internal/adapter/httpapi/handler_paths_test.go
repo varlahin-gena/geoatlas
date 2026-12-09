@@ -62,7 +62,7 @@ func TestSystemHandlerNilAndBareUC(t *testing.T) {
 		nilH.GetEdgesAggStatus, nilH.GetInstallProfile, nilH.GetRetention, nilH.PutRetention,
 		nilH.GetBackups, nilH.PostBackup, nilH.PostBackupAttach, nilH.PostBackupDetach,
 		nilH.DeleteBackup, nilH.GetBackupSchedule, nilH.PutBackupSchedule,
-		nilH.GetDRHistory, nilH.GetAuditLog, nilH.GetTLS, nilH.PutTLS, nilH.PostTLSReload,
+		nilH.GetDRHistory, nilH.GetAuditLog, nilH.GetTLS, nilH.PutTLS, nilH.PostTLSPreview, nilH.PostTLSReload,
 	} {
 		rec := call(fn, http.MethodGet, "/x", "")
 		if rec.Code != http.StatusServiceUnavailable && rec.Code != http.StatusBadRequest {
@@ -700,9 +700,14 @@ func TestSystemRetentionBackupTLSAuditHappy(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("put tls: %d %s", rec.Code, rec.Body.String())
 	}
-	rec = call(h.PostTLSReload, http.MethodPost, "/api/system/tls/reload", "")
+	rec = call(h.PostTLSReload, http.MethodPost, "/api/system/tls/reload", `{"current_password":"x"}`)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("reload: %d", rec.Code)
+		t.Fatalf("reload: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = call(h.PostTLSPreview, http.MethodPost, "/api/system/tls/preview",
+		`{"cert_pem":`+jsonQuote(certPEM)+`,"key_pem":`+jsonQuote(keyPEM)+`}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
