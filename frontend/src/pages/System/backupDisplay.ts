@@ -37,12 +37,12 @@ export function createDisabledReason(cat: BackupCatalog | null | undefined): str
   return null;
 }
 
-export function isNewestBackup(list: BackupEntry[], name: string): boolean {
+function isNewestBackup(list: BackupEntry[], name: string): boolean {
   if (list.length === 0) return false;
   return list[0]?.name === name;
 }
 
-export function isSoleBackup(list: BackupEntry[]): boolean {
+function isSoleBackup(list: BackupEntry[]): boolean {
   return list.length === 1;
 }
 

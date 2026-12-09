@@ -280,7 +280,7 @@ export const THREAT_DEFS = [
   },
 ] as const;
 
-export type ThreatKey = (typeof THREAT_DEFS)[number]['key'];
+type ThreatKey = (typeof THREAT_DEFS)[number]['key'];
 
 export type ThreatWindow = Partial<Record<ThreatKey, number>>;
 

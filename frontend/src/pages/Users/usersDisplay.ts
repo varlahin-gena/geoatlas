@@ -10,9 +10,9 @@ export const NEXT_LOGIN_LABEL = 'Потребовать смену при сле
 
 export const SELF_ROLE_HINT = 'Свою роль здесь не меняют';
 
-export const SELF_ENABLE_HINT = 'Свою учётку не выключают';
+const SELF_ENABLE_HINT = 'Свою учётку не выключают';
 
-export const LAST_ADMIN_HINT = 'Последний активный администратор';
+const LAST_ADMIN_HINT = 'Последний активный администратор';
 
 export const SELF_DELETE_HINT = 'Свою учётку не удаляют';
 

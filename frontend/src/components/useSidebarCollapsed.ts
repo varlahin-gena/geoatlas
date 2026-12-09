@@ -86,7 +86,7 @@ export function useSidebarCollapsed() {
 }
 
 /** Admin pages collapse the persistent rail at this width (users directory cards). */
-export const ADMIN_RAIL_NARROW_QUERY = '(max-width: 860px)';
+const ADMIN_RAIL_NARROW_QUERY = '(max-width: 860px)';
 
 function subscribeNarrow(onStoreChange: () => void) {
   if (typeof window.matchMedia !== 'function') return () => {};

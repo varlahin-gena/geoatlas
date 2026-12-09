@@ -8,7 +8,7 @@ import {
   type TlsStatus,
 } from '@/api/system';
 import { SettingsLayout } from '@/components/SettingsLayout';
-import { ReauthField, ReauthModal } from '@/components/ReauthModal';
+import { ReauthModal } from '@/components/ReauthModal';
 import { useToast } from '@/components/Toast';
 import { fmtDate } from '@/lib/format';
 import {

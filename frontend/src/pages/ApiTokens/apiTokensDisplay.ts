@@ -16,8 +16,8 @@ export const SECRET_ONCE_HINT =
 
 export const SECRET_WAIVE_LABEL = 'Закрыть без копирования';
 
-export const ENV_ADMIN_VARS = 'API_AUTH_TOKEN';
-export const ENV_OPS_VARS = 'API_OPS_TOKEN';
+const ENV_ADMIN_VARS = 'API_AUTH_TOKEN';
+const ENV_OPS_VARS = 'API_OPS_TOKEN';
 
 const TOKEN_API_ERRORS: Record<string, string> = {
   'current password is incorrect': 'Текущий пароль неверный',

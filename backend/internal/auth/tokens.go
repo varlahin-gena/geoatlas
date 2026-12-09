@@ -63,7 +63,7 @@ type APIToken struct {
 	TokenHash  string `json:"token_hash"`
 	Scope      string `json:"scope"`
 	CreatedAt  string `json:"created_at,omitempty"`
-	ExpiresAt  string `json:"expires_at,omitempty"`  // RFC3339; пусто = без срока
+	ExpiresAt  string `json:"expires_at,omitempty"`   // RFC3339; пусто = без срока
 	LastUsedAt string `json:"last_used_at,omitempty"` // RFC3339; пусто = ещё не использовался
 }
 

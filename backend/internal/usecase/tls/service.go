@@ -60,8 +60,8 @@ type UpdateInput struct {
 }
 
 type UpdateResult struct {
-	Cert         CertInfo
-	BackupSaved  bool
+	Cert        CertInfo
+	BackupSaved bool
 }
 
 type ReloadResult struct {
