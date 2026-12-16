@@ -9,6 +9,8 @@ describe('nextDestinationLabel', () => {
 
   it('names known admin and triage routes', () => {
     expect(nextDestinationLabel('/anomalies')).toBe('Аномалии');
+    expect(nextDestinationLabel('/investigate')).toBe('Разбор');
+    expect(nextDestinationLabel('/investigate?alert=abc')).toBe('Разбор');
     expect(nextDestinationLabel('/system/backup')).toBe('Резервные копии');
     expect(nextDestinationLabel('/users?x=1')).toBe('Пользователи');
   });

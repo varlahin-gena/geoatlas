@@ -79,16 +79,6 @@ body.page-auth #root {
   box-shadow: var(--shadow-menu);
 }
 
-.auth-host {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  color: var(--text-muted);
-  text-align: center;
-  line-height: 1.35;
-}
 .auth-card.wide {
   max-width: 400px;
 }
@@ -137,8 +127,9 @@ body.page-auth #root {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  background: var(--panel);
-  border: 1px solid var(--border);
+  /* Inset fill so resting edges read on dark panel (≥3:1 vs fill). */
+  background: var(--panel-2);
+  border: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--border));
   border-radius: 4px;
   color: var(--text);
   padding: 8px 12px;
@@ -149,6 +140,7 @@ body.page-auth #root {
   outline: none;
   transition:
     border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
 }
 .auth-card input:disabled {
@@ -160,9 +152,14 @@ body.page-auth #root {
 }
 html[data-theme='light'] .auth-card input {
   background: color-mix(in srgb, var(--panel-2) 45%, var(--panel));
+  border-color: var(--border);
 }
 .auth-card input:hover:not(:disabled):not(:focus-visible) {
   background: var(--panel-3);
+  border-color: color-mix(in srgb, var(--text-muted) 70%, var(--border));
+}
+html[data-theme='light'] .auth-card input:hover:not(:disabled):not(:focus-visible) {
+  border-color: var(--border-strong);
 }
 .auth-card input:focus-visible {
   outline: 2px solid var(--accent);
@@ -271,7 +268,7 @@ html[data-theme='light'] .auth-card input {
 }
 .auth-card button[type='submit'].is-waiting:disabled {
   background: var(--panel-2);
-  color: var(--text-muted);
+  color: var(--text-dim);
   border-color: var(--border);
   filter: none;
 }
@@ -327,12 +324,24 @@ html[data-theme='light'] .auth-card input {
   border-left: 3px solid color-mix(in srgb, var(--orange) 75%, var(--border));
   color: var(--text);
 }
+.auth-notice.is-neutral {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-dim);
+}
 .auth-hint,
 .auth-card .hint {
   margin: 0 0 14px;
+  min-height: calc(12px * 1.4);
   font-size: 12px;
   color: var(--text-muted);
   line-height: 1.4;
+}
+.auth-hint.is-reserved {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 .auth-card .field-error {
   margin: -8px 0 12px;
