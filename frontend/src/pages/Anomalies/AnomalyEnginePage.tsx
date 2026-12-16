@@ -860,7 +860,6 @@ export default function AnomalyEnginePage() {
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exclusionCode, loading, saving, dirty]);
 
   function requestCloseExclusion() {

@@ -59,6 +59,9 @@ func TestGeoGroupExprsIPAndSubnet(t *testing.T) {
 	if !strings.Contains(sk, "toUInt32(src_ip)") || !strings.Contains(sk, "/24") {
 		t.Fatalf("subnet /24: %s", sk)
 	}
+	if !strings.Contains(dk, "toUInt32(dst_ip)") || !strings.Contains(dk, "/24") {
+		t.Fatalf("subnet /24 dst: %s", dk)
+	}
 	if !strings.Contains(sk, "4294967040") {
 		t.Fatalf("subnet /24 mask missing: %s", sk)
 	}

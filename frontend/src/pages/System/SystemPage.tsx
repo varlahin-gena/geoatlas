@@ -46,7 +46,7 @@ import {
   type RetentionCut,
 } from './systemFormat';
 import { copyText } from '@/lib/clipboard';
-import { type Retention, type Tab } from './systemTypes';
+import { type Tab } from './systemTypes';
 import { SystemChartsTab } from './SystemChartsTab';
 import { SystemOverviewTab } from './SystemOverviewTab';
 import { SystemPipelineTab } from './SystemPipelineTab';

@@ -29,7 +29,6 @@ import {
   JOURNAL_TITLE,
   LOCKOUTS_EMPTY,
   SESSION_TTL_LEAD,
-  THREAT_DEFS,
   THREATS_EMPTY,
   activeThreats,
   asOfStamp,

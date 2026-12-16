@@ -365,7 +365,7 @@ function ipv4ToInt(ip: string): number | null {
 
 /** Returns [network, maskBits] or null. Bare IPv4 → /32. */
 export function parseIPv4CIDR(raw: string): { network: number; bits: number } | null {
-  let s = String(raw || '').trim();
+  const s = String(raw || '').trim();
   if (!s) return null;
   if (!s.includes('/')) {
     const ip = ipv4ToInt(s);
