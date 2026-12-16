@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 /** Shared across Map and Admin shells. */
 export const SIDEBAR_COLLAPSED_KEY = 'nm.sidebarCollapsed';
@@ -44,8 +44,19 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
+function hydrateFromStorage() {
+  const next = readSidebarCollapsed();
+  if (next === collapsedSnapshot) return false;
+  collapsedSnapshot = next;
+  return true;
+}
+
 function subscribe(listener: Listener) {
   listeners.add(listener);
+  if (hydrateFromStorage()) {
+    // Preference changed on disk (other tab / late storage) — notify after subscribe.
+    queueMicrotask(() => emit());
+  }
   return () => {
     listeners.delete(listener);
   };
@@ -66,8 +77,31 @@ function setCollapsed(next: boolean) {
   emit();
 }
 
+/** Cross-tab + focus re-sync so the last saved rail state wins. */
+function useStorageResync() {
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea && e.storageArea !== localStorage) return;
+      if (e.key != null && e.key !== SIDEBAR_COLLAPSED_KEY && !LEGACY_KEYS.includes(e.key as (typeof LEGACY_KEYS)[number])) {
+        return;
+      }
+      if (hydrateFromStorage()) emit();
+    };
+    const onFocus = () => {
+      if (hydrateFromStorage()) emit();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+}
+
 /** One collapse preference for map + admin sidebars (shared across hook callers). */
 export function useSidebarCollapsed() {
+  useStorageResync();
   const collapsed = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const toggle = useCallback(() => {

@@ -249,7 +249,7 @@ export function SearchBuilder({
                 ))}
               </div>
               <div className="search-builder-hint">
-                Примеры: src_ip=10.0.0.1 · действие allow/deny · device:fw1 (поле action в запросе)
+                Примеры: src_ip insubnet (10.0.0.0/8) · action=allow · device:fw1
               </div>
             </>
           ) : (

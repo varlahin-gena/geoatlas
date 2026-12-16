@@ -104,6 +104,31 @@
   color: var(--text-dim);
 }
 
+.geo-ranges-offmap-legend,
+.geo-ranges-csv-help {
+  margin: -4px 0 12px;
+  font-size: 12px;
+  color: var(--text-dim);
+  max-width: 48rem;
+}
+
+.geo-ranges-csv-help a {
+  color: var(--accent-light);
+}
+
+.geo-ranges-hits-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 4px;
+}
+
+.geo-ranges-hits-head .geo-ranges-section-title {
+  margin: 0;
+}
+
 .geo-ranges-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -149,6 +174,18 @@
 .geo-ranges-toolbar input:focus {
   border-color: var(--accent);
   outline: none;
+}
+
+.geo-ranges-toolbar input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 2px;
+}
+
+.geo-ranges-toolbar > .btn:focus-visible,
+.geo-ranges-toolbar > button.btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 2px;
 }
 
 .geo-ranges-toolbar > .btn.primary {
@@ -279,8 +316,32 @@
   letter-spacing: -0.01em;
 }
 
+.geo-ranges-section-meta {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.geo-ranges-marked-block {
+  margin: 0 0 8px;
+}
+
+.geo-ranges-hits-block {
+  margin: 16px 0 0;
+}
+
 .geo-ranges-hits {
-  margin-bottom: 16px;
+  max-height: 20rem;
+  overflow: auto;
+  margin-bottom: 0;
+}
+
+.geo-ranges-hits thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: 0 1px 0 var(--border);
 }
 
 .geo-ranges-table tr.ip-hit-row td {
@@ -288,7 +349,7 @@
 }
 
 .geo-ranges-table tr.is-off-map td {
-  background: color-mix(in srgb, var(--orange) 10%, transparent);
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
 }
 
 .geo-ranges-table .is-off-map-coord {
@@ -304,18 +365,24 @@
   text-align: right;
 }
 
-.geo-danger-zone {
-  margin-top: 16px;
+.geo-ranges-edit-modal {
+  max-width: 480px;
 }
 
 .geo-ranges-edit-actions {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   width: 100%;
+  align-items: center;
 }
 
 .geo-ranges-edit-actions-spacer {
   flex: 1 1 auto;
   min-width: 8px;
+}
+
+.geo-ranges-edit-actions .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .geo-ranges-edit-actions .btn.danger.ghost {

@@ -3,6 +3,7 @@ import {
   filterNav,
   formatNavBadge,
   groupNav,
+  ANOMALY_NAV_TONE_KEY,
   navBadgeTone,
   sectionAllItems,
   subgroupBadgeTotal,
@@ -114,8 +115,12 @@ describe('formatNavBadge', () => {
 });
 
 describe('navBadgeTone', () => {
-  it('reserves danger for anomalies only', () => {
-    expect(navBadgeTone('/anomalies')).toBe('danger');
+  it('uses danger for anomalies only when high alerts are open', () => {
+    expect(navBadgeTone('/anomalies', { [ANOMALY_NAV_TONE_KEY]: 'danger' })).toBe('danger');
+    expect(navBadgeTone('/anomalies', { '/anomalies': '5', [ANOMALY_NAV_TONE_KEY]: 'warn' })).toBe(
+      'warn',
+    );
+    expect(navBadgeTone('/anomalies', { '/anomalies': '5' })).toBe('warn');
     expect(navBadgeTone('/parse-errors')).toBe('muted');
     expect(navBadgeTone('/geo-missing')).toBe('muted');
     const items = filterNav(PAGE_NAV, {
@@ -127,7 +132,12 @@ describe('navBadgeTone', () => {
     const configure = sections.find((s) => s.id === 'configure')!;
     const triage = sections.find((s) => s.id === 'triage')!;
     expect(sectionBadgeTone(configure, { '/parse-errors': '99+' })).toBe('muted');
-    expect(sectionBadgeTone(triage, { '/anomalies': '5' })).toBe('danger');
+    expect(
+      sectionBadgeTone(triage, { '/anomalies': '5', [ANOMALY_NAV_TONE_KEY]: 'danger' }),
+    ).toBe('danger');
+    expect(sectionBadgeTone(triage, { '/anomalies': '5', [ANOMALY_NAV_TONE_KEY]: 'warn' })).toBe(
+      'warn',
+    );
   });
 });
 

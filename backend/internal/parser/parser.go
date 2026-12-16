@@ -70,7 +70,10 @@ func (r *Registry) ParseVerbose(line string) ParseResult {
 		}
 		// Парсер распознал формат, но штатно не хочет это событие?
 		if sp, ok := p.(SkipParser); ok && sp.ShouldSkip(line) {
-			return withParserMeta(ParseResult{Skipped: true}, p)
+			return withParserMeta(ParseResult{
+				Skipped: true,
+				Reason:  "нет пары IPv4 (src/dst)",
+			}, p)
 		}
 		matched = append(matched, p)
 	}

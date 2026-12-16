@@ -33,6 +33,17 @@ type SystemStatsResponse struct {
 	InstallProfile *CapacityProfile              `json:"install_profile,omitempty"`
 	EdgesAgg       EdgesAggView                  `json:"edges_agg"`
 	Connectors     []ConnectorPipelineRow        `json:"connectors,omitempty"`
+	TLS            TLSSnapshot                   `json:"tls,omitempty"`
+}
+
+// TLSSnapshot is a compact cert/HTTPS posture for system alerts (no PEM material).
+type TLSSnapshot struct {
+	Configured   bool   `json:"configured,omitempty"`
+	HTTPSEnabled string `json:"https_enabled,omitempty"`
+	HTTPRedirect string `json:"http_redirect,omitempty"`
+	CertPresent  bool   `json:"cert_present,omitempty"`
+	KeyPresent   bool   `json:"key_present,omitempty"`
+	CertParsed   bool   `json:"cert_parsed,omitempty"`
 }
 
 // CapacityProfile is the installation sizing data required by system APIs.

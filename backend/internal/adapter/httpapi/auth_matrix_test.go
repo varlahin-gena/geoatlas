@@ -70,6 +70,7 @@ func expectedAuthMatrix() map[string]authTier {
 		"DELETE /api/reputation/lists/{name}":             tierOps,
 		"GET /api/reputation/feeds":                       tierAdmin,
 		"POST /api/reputation/feeds":                      tierOps,
+		"PATCH /api/reputation/feeds/{name}":              tierOps,
 		"DELETE /api/reputation/feeds/{name}":             tierOps,
 		"GET /api/connectors":                             tierAdmin,
 		"POST /api/connectors":                            tierOps,

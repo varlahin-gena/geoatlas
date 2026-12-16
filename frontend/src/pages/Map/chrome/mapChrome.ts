@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { MapRefreshSec } from '../mapRefreshInterval';
 import type { MapSidebarProps } from '../MapSidebar';
 import type { MapTopbarProps } from '../MapTopbar';
@@ -27,6 +27,8 @@ export type MapChromeTopbarInput = {
   setBuilderOpen: Dispatch<SetStateAction<boolean>>;
   groupBy: string;
   setGroupBy: (v: string) => void;
+  subnetMask: number;
+  setSubnetMask: (v: number) => void;
   filter: 'all' | 'allowed' | 'blocked';
   setFilter: (v: 'all' | 'allowed' | 'blocked') => void;
   hideIntraCountry: boolean;
@@ -84,12 +86,22 @@ export type MapChromeTopbarInput = {
   clearFocusedCountry: () => void;
   navOpen?: boolean;
   onToggleNav?: () => void;
+  onChromeSheetChange?: (open: boolean) => void;
+  closeChromePanelRef?: MutableRefObject<(() => void) | null>;
+  onChromePanelOpenChange?: (open: boolean) => void;
+  loading?: boolean;
+  loadingPhase?: string;
 };
 
 export function buildMapTopbarProps(input: MapChromeTopbarInput): MapTopbarProps {
   return {
     navOpen: input.navOpen,
     onToggleNav: input.onToggleNav,
+    onChromeSheetChange: input.onChromeSheetChange,
+    closeChromePanelRef: input.closeChromePanelRef,
+    onChromePanelOpenChange: input.onChromePanelOpenChange,
+    loading: input.loading,
+    loadingPhase: input.loadingPhase,
     search: {
       search: input.search,
       setSearch: input.setSearch,
@@ -100,6 +112,7 @@ export function buildMapTopbarProps(input: MapChromeTopbarInput): MapTopbarProps
         periodFrom: input.periodFrom,
         periodTo: input.periodTo,
         groupBy: input.groupBy,
+        subnetMask: input.subnetMask,
         filter: input.filter,
         focusedCountry: input.focusedCountry,
         maxArcs: input.maxArcs,
@@ -108,6 +121,8 @@ export function buildMapTopbarProps(input: MapChromeTopbarInput): MapTopbarProps
     grouping: {
       groupBy: input.groupBy,
       setGroupBy: input.setGroupBy,
+      subnetMask: input.subnetMask,
+      setSubnetMask: input.setSubnetMask,
       filter: input.filter,
       setFilter: input.setFilter,
       hideIntraCountry: input.hideIntraCountry,

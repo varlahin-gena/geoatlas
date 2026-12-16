@@ -58,7 +58,8 @@ export function flowRankAlpha(rankIndex: number, total: number): number {
 }
 
 /**
- * SOC + flow endpoint alpha. Allow muted, block sharper; source → target fade;
+ * SOC + flow endpoint alpha. Rank/volume owns readability; status is a light
+ * nudge (block slightly sharper, allow no longer crushed). Source → target fade;
  * highlight lifts the edge and dims siblings.
  */
 export function arcEndpointAlpha(
@@ -70,27 +71,46 @@ export function arcEndpointAlpha(
 ): number {
   let a = baseAlpha;
   if (!monoOrRep) {
-    if (status === 'blocked') a = Math.min(200, Math.round(a * 1.28));
-    else if (status !== 'unknown') a = Math.round(a * 0.55);
+    // Was 1.28 / 0.55 — block owned the glance even when allow volume was higher.
+    if (status === 'blocked') a = Math.min(200, Math.round(a * 1.08));
+    else if (status !== 'unknown') a = Math.round(a * 0.95);
   }
   a = end === 'target' ? Math.round(a * 0.42) : Math.min(200, Math.round(a * 1.02));
-  if (role === 'highlight') return Math.min(240, Math.round(a * 1.35) + 36);
-  if (role === 'dim') return Math.max(14, Math.round(a * 0.32));
+  // Open detail must read through a dense fan: lift hard, dim siblings harder.
+  if (role === 'highlight') return Math.min(255, Math.round(a * 1.55) + 48);
+  if (role === 'dim') return Math.max(8, Math.round(a * 0.18));
   return a;
 }
 
-/** Thin pixel width: 1–3 by count; blocked slightly thicker; highlight / dim. */
+/** Thin pixel width: 1–3 by count; status does not thicken (volume owns weight). */
 export function arcPixelWidth(
   count: number,
   status: string | undefined,
   role: 'normal' | 'highlight' | 'dim',
   monoArcColor: boolean,
 ): number {
-  let w = Math.max(0.9, Math.min(3, 0.9 + Math.log2((count || 1) + 1) * 0.48));
-  if (!monoArcColor && status === 'blocked') w += 0.4;
-  if (role === 'highlight') return w + 1.5;
-  if (role === 'dim') return Math.max(0.7, w * 0.8);
+  void status;
+  void monoArcColor;
+  const w = Math.max(0.9, Math.min(3, 0.9 + Math.log2((count || 1) + 1) * 0.48));
+  if (role === 'highlight') return w + 2.4;
+  if (role === 'dim') return Math.max(0.55, w * 0.65);
   return w;
+}
+
+/** Split so the open edge can paint above the fan (deck draws later layers on top). */
+export function partitionArcLinesForHighlight(
+  lines: MapLine[],
+  highlightEdgeKeys: string[] | undefined,
+): { rest: MapLine[]; highlighted: MapLine[] } {
+  if (!highlightEdgeKeys?.length) return { rest: lines, highlighted: [] };
+  const keys = new Set(highlightEdgeKeys);
+  const rest: MapLine[] = [];
+  const highlighted: MapLine[] = [];
+  for (const line of lines) {
+    if (keys.has(edgeKey(line.src, line.dst))) highlighted.push(line);
+    else rest.push(line);
+  }
+  return { rest, highlighted };
 }
 
 function arcRole(
@@ -338,14 +358,22 @@ function decorateFlowLines(lines: MapLine[]): MapLine[] {
   const sorted = [...lines].sort((a, b) => (b.count || 0) - (a.count || 0));
   const n = sorted.length;
   const corridorTilt = new Map<string, number>();
+  const hasReverse = new Set(sorted.map((l) => `${l.dst}\0${l.src}`));
   return sorted.map((line, idx) => {
     const alpha = flowRankAlpha(idx, n);
     const edgeId = `${line.src}\0${line.dst}`;
     let tilt = corridorTilt.get(edgeId);
     if (tilt === undefined) {
-      let h = 0;
-      for (let i = 0; i < edgeId.length; i++) h = (h * 31 + edgeId.charCodeAt(i)) | 0;
-      tilt = ((h % 11) - 5) * 1.5;
+      if (hasReverse.has(edgeId)) {
+        // Opposite directions on the same city pair: push apart (±) so allow
+        // is not buried under a blocked twin in the same hairline corridor.
+        const forward = line.src < line.dst;
+        tilt = forward ? 6 : -6;
+      } else {
+        let h = 0;
+        for (let i = 0; i < edgeId.length; i++) h = (h * 31 + edgeId.charCodeAt(i)) | 0;
+        tilt = ((h % 11) - 5) * 1.5;
+      }
       corridorTilt.set(edgeId, tilt);
     }
     return { ...line, _flowAlpha: alpha, _flowTilt: tilt, _flowRank: idx };
@@ -466,7 +494,7 @@ export interface BuildLayersOpts {
   theme: string;
   globeView: ViewState;
   maxArcs: number;
-  onLineClick: (line: MapLine) => void;
+  onLineClick: (line: MapLine, pick?: { x: number; y: number }) => void;
   onPointClick: (point: MapPointEntry) => void;
   onCountryClick: (countryKey: string, feature: GeoFeature) => void;
   highlightNodeKeys?: string[];
@@ -638,9 +666,19 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
   const nodeRgb = cssRgbOr('--map-node-rgb', [148, 163, 184]);
   // Keep nodes as quiet anchors under arcs — never compete with flow colour.
   const nodeOpacity = 88;
-  const highlightRgb = cssRgbOr('--map-arc-block-rgb', ARC_FALLBACK.block);
+  // Selected endpoints use brand mono/accent, not block-red (allow flows looked "blocked").
+  const highlightRgb = cssRgbOr('--map-arc-mono-rgb', ARC_FALLBACK.mono);
 
   const hoverAccent = cssRgbOr('--map-arc-mono-rgb', ARC_FALLBACK.mono);
+
+  // When detail is open, paint siblings first and the open edge last so highlight
+  // is not buried under later low-rank arcs in a single ArcLayer. If the open
+  // edge is not in the drawn set, skip dimming so the whole fan does not grey out.
+  const { rest: arcRest, highlighted: arcHi } = partitionArcLinesForHighlight(
+    lines,
+    opts.highlightEdgeKeys,
+  );
+  const paintHighlightKeys = arcHi.length ? opts.highlightEdgeKeys : undefined;
 
   const pushArcLayer = (id: string, arcLines: MapLine[], greatCircle: boolean) => {
     if (!arcLines.length) return;
@@ -655,7 +693,7 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
         d._flowAlpha || 100,
         d.status,
         end,
-        arcRole(d, opts.highlightEdgeKeys),
+        arcRole(d, paintHighlightKeys),
         monoOrRep,
       );
       return [rgb[0], rgb[1], rgb[2], alpha];
@@ -696,7 +734,7 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
           arcPixelWidth(
             d.count || 1,
             d.status,
-            arcRole(d, opts.highlightEdgeKeys),
+            arcRole(d, paintHighlightKeys),
             opts.monoArcColor,
           ),
         widthUnits: 'pixels',
@@ -727,23 +765,28 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
         highlightColor: [hoverAccent[0], hoverAccent[1], hoverAccent[2], 55],
         parameters: isGlobe ? GLOBE_LAYER_PARAMETERS : { depthTest: false },
         updateTriggers: {
-          getWidth: [opts.highlightEdgeKeys, opts.monoArcColor],
+          getWidth: [paintHighlightKeys, opts.monoArcColor],
           getSourceColor: [
             opts.monoArcColor,
             opts.repColorArcs,
-            opts.highlightEdgeKeys,
+            paintHighlightKeys,
             opts.theme,
           ],
           getTargetColor: [
             opts.monoArcColor,
             opts.repColorArcs,
-            opts.highlightEdgeKeys,
+            paintHighlightKeys,
             opts.theme,
           ],
           getTargetPosition: [isGlobe],
         },
-        onClick: (info: { object?: MapLine }) => {
-          if (info.object) opts.onLineClick(info.object);
+        onClick: (info: { object?: MapLine; x?: number; y?: number }) => {
+          if (!info.object) return;
+          const pick =
+            typeof info.x === 'number' && typeof info.y === 'number'
+              ? { x: info.x, y: info.y }
+              : undefined;
+          opts.onLineClick(info.object, pick);
         },
       }),
     );
@@ -751,7 +794,12 @@ export function buildDeckLayers(opts: BuildLayersOpts): BuildLayersResult {
 
   // 2D Mercator: always flat arcs (geodesic shoots over the pole off-screen).
   // Globe: geodesic. Antimeridian on map uses longitude unwrap in getTargetPosition.
-  pushArcLayer('arcs', lines, isGlobe);
+  if (arcHi.length) {
+    pushArcLayer('arcs-dim', arcRest, isGlobe);
+    pushArcLayer('arcs-hi', arcHi, isGlobe);
+  } else {
+    pushArcLayer('arcs', lines, isGlobe);
+  }
 
   layers.push(
     new ScatterplotLayer({

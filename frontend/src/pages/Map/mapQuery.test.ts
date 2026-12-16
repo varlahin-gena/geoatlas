@@ -31,6 +31,7 @@ describe('map view query string', () => {
       periodFrom: '',
       periodTo: '',
       groupBy: 'city',
+      subnetMask: 24,
       filter: 'all',
       search: '',
       focusedCountry: null,
@@ -44,6 +45,7 @@ describe('map view query string', () => {
       periodFrom: '',
       periodTo: '',
       groupBy: 'ip',
+      subnetMask: 24,
       filter: 'blocked',
       search: 'country:Germany',
       focusedCountry: 'Russia',
@@ -53,10 +55,27 @@ describe('map view query string', () => {
       periodFrom: '',
       periodTo: '',
       groupBy: 'ip',
+      subnetMask: 24,
       filter: 'blocked',
       search: 'country:Germany',
       focusedCountry: 'Russia',
     });
+  });
+
+  it('round-trips subnet mask', () => {
+    const sp = serializeMapViewSearch({
+      period: '1d',
+      periodFrom: '',
+      periodTo: '',
+      groupBy: 'subnet',
+      subnetMask: 16,
+      filter: 'all',
+      search: '',
+      focusedCountry: null,
+    });
+    expect(sp.get('group')).toBe('subnet');
+    expect(sp.get('mask')).toBe('16');
+    expect(parseMapViewSearch(sp)).toMatchObject({ groupBy: 'subnet', subnetMask: 16 });
   });
 
   it('accepts city_country group', () => {
@@ -65,6 +84,7 @@ describe('map view query string', () => {
       periodFrom: '',
       periodTo: '',
       groupBy: 'city_country',
+      subnetMask: 24,
       filter: 'all',
       search: '',
       focusedCountry: null,
@@ -79,6 +99,7 @@ describe('map view query string', () => {
       periodFrom: '2026-08-01T00:00',
       periodTo: '2026-08-02T00:00',
       groupBy: 'city',
+      subnetMask: 24,
       filter: 'all',
       search: '',
       focusedCountry: null,
@@ -114,6 +135,7 @@ describe('map view query string', () => {
         periodFrom: '',
         periodTo: '',
         groupBy: 'country',
+        subnetMask: 24,
         filter: 'all',
         search: '',
         focusedCountry: null,
@@ -124,4 +146,3 @@ describe('map view query string', () => {
     expect(sp.toString()).toBe('');
   });
 });
-

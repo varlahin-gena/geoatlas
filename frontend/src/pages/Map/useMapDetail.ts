@@ -68,32 +68,41 @@ export function useMapDetail(opts: {
     }
   }, []);
 
+  const openPointDetailRef = useRef<(point: MapPointEntry) => void>(() => {});
+
   const openLineDetail = useCallback(
     (line: MapLine) => {
+      const openPoint = (key: string) => {
+        const p = points[key];
+        if (!p) return undefined;
+        return () => openPointDetailRef.current({ key, ...p });
+      };
       setDetail(
-        buildLineDetail(
-          line,
-          groupBy,
-          [
+        buildLineDetail(line, groupBy, {
+          points,
+          srcActions: [
             {
-              label: 'Копировать источник',
+              label: 'Копировать',
               onClick: () => void copyToClipboard(line.src || '', toast),
             },
             {
-              label: 'Копировать назначение',
+              label: 'Искать',
+              onClick: () => applySearchFilter(line.src_label || line.src || ''),
+            },
+          ],
+          dstActions: [
+            {
+              label: 'Копировать',
               onClick: () => void copyToClipboard(line.dst || '', toast),
             },
             {
-              label: 'Искать источник',
-              onClick: () => applySearchFilter(line.src_label || line.src || ''),
-            },
-            {
-              label: 'Искать назначение',
+              label: 'Искать',
               onClick: () => applySearchFilter(line.dst_label || line.dst || ''),
             },
           ],
-          points,
-        ),
+          onOpenSrc: openPoint(line.src),
+          onOpenDst: openPoint(line.dst),
+        }),
       );
     },
     [groupBy, toast, applySearchFilter, points],
@@ -121,6 +130,7 @@ export function useMapDetail(opts: {
     },
     [lines, toast, applySearchFilter, openLineDetail],
   );
+  openPointDetailRef.current = openPointDetail;
 
   const openCountryDetail = useCallback(
     (countryKey: string, _feature?: GeoFeature) => {

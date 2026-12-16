@@ -28,8 +28,11 @@ import {
   anomalyOperatorError,
   anomalySkipRu,
   clampNumber,
+  engineDirtyParts,
+  engineDirtySummaryRu,
   humanizeExclusionQuery,
   installProfileRu,
+  thresholdImpactSummary,
   thresholdsForSave,
 } from './anomalyEngineDisplay';
 import {
@@ -50,6 +53,122 @@ const DEFAULT_SETTINGS: AnomalyEngineSettings = {
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+type EngineConfirmKind =
+  | 'disable'
+  | 'discard'
+  | 'reset-thresholds'
+  | 'close-exclusion'
+  | 'leave';
+
+function EngineConfirmModal({
+  kind,
+  onClose,
+  onConfirm,
+}: {
+  kind: EngineConfirmKind;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const panel = dialogRef.current;
+    if (!panel) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const nodes = () => Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+    (nodes()[0] ?? panel).focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = nodes();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      prev?.focus();
+    };
+  }, [onClose]);
+
+  let title = '';
+  let lead = '';
+  let confirmLabel = 'Подтвердить';
+  let danger = false;
+  if (kind === 'disable') {
+    title = 'Выключить поиск аномалий?';
+    lead = COPY.engineDisableConfirm.replace(/^Выключить поиск аномалий\?\n?/, '');
+    confirmLabel = 'Выключить';
+    danger = true;
+  } else if (kind === 'discard') {
+    title = 'Отменить несохранённые правки?';
+    lead = 'Изменения на странице будут сброшены.';
+    confirmLabel = 'Отменить правки';
+  } else if (kind === 'reset-thresholds') {
+    title = 'Вернуть пороги профиля?';
+    lead =
+      'Вернуть только пороги чувствительности к профилю установки? Исключения и расписание не трогаем. Потребуется «Сохранить».';
+    confirmLabel = 'Вернуть пороги';
+  } else if (kind === 'close-exclusion') {
+    title = 'Закрыть конструктор?';
+    lead = 'В конструкторе есть неподтверждённые условия. Закрыть без «В черновик»?';
+    confirmLabel = 'Закрыть';
+  } else {
+    title = 'Уйти без сохранения?';
+    lead = COPY.engineDirtyLeave;
+    confirmLabel = 'Уйти';
+    danger = true;
+  }
+
+  return (
+    <div
+      className="modal-backdrop show anomaly-engine-confirm-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="modal anomaly-engine-confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id={titleId}>{title}</h3>
+        <p className="anomaly-engine-confirm-lead">{lead}</p>
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Отмена
+          </button>
+          <button
+            type="button"
+            className={`btn${danger ? ' danger' : ' primary'}`}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function thresholdsFromView(view: AnomalyEngineSettingsView): Required<AnomalyThresholds> {
   const src = view.thresholds ?? view.threshold_defaults;
@@ -181,8 +300,12 @@ function StatusPanel({
           <dd>{formatScanDuration(status.last_duration)}</dd>
         </div>
         <div>
-          <dt>Найдено за последний проход</dt>
-          <dd>{fmtNumber(status.last_inserted ?? 0)}</dd>
+          <dt>Алертов добавлено за проход</dt>
+          <dd>
+            {(status.last_inserted ?? 0) === 0
+              ? '0 — новых нет'
+              : fmtNumber(status.last_inserted ?? 0)}
+          </dd>
         </div>
         {status.last_skip ? (
           <div>
@@ -217,7 +340,9 @@ function ThresholdField({
   value: number;
   onChange: (v: number) => void;
 }) {
+  const hintId = useId();
   const min = field.min ?? (field.step && field.step < 1 ? 0 : 1);
+  const showHint = Boolean(field.hint || field.unit === 'bytes');
   return (
     <label className="threshold-field">
       <span className="threshold-field-label">{field.label}</span>
@@ -228,6 +353,8 @@ function ThresholdField({
         step={field.step ?? 1}
         value={value}
         required
+        aria-label={field.label}
+        aria-describedby={showHint ? hintId : undefined}
         onChange={(e) =>
           onChange(clampNumber(e.target.value, min, field.max, value, field.step))
         }
@@ -235,10 +362,13 @@ function ThresholdField({
           onChange(clampNumber(e.target.value, min, field.max, value, field.step))
         }
       />
-      {field.unit === 'bytes' ? (
-        <span className="field-hint">≈ {fmtBytes(value)}</span>
+      {showHint ? (
+        <span id={hintId} className="field-hint">
+          {field.unit === 'bytes' ? `≈ ${fmtBytes(value)}` : null}
+          {field.unit === 'bytes' && field.hint ? ' · ' : null}
+          {field.hint || null}
+        </span>
       ) : null}
-      {field.hint ? <span className="field-hint">{field.hint}</span> : null}
     </label>
   );
 }
@@ -277,6 +407,7 @@ function FanoutExcludeField({
 function DetectorCard({
   detector,
   thresholds,
+  defaults,
   exclusion,
   fanoutExclude,
   onChange,
@@ -285,6 +416,7 @@ function DetectorCard({
 }: {
   detector: DetectorThresholdMeta;
   thresholds: Required<AnomalyThresholds>;
+  defaults: AnomalyThresholds | null;
   exclusion: string;
   fanoutExclude?: string[];
   onChange: (patch: Partial<AnomalyThresholds>) => void;
@@ -302,6 +434,11 @@ function DetectorCard({
     .map((f) => `${f.label}: ${fieldPreviewValue(f, thresholds[f.key])}`)
     .join(', ');
   const exclusionHuman = exclusion ? humanizeExclusionQuery(exclusion) : '';
+  const impact = thresholdImpactSummary(
+    thresholds as unknown as Record<string, number>,
+    defaults as unknown as Record<string, number> | null,
+    detector.fields.map((f) => f.key),
+  );
 
   return (
     <article
@@ -322,15 +459,12 @@ function DetectorCard({
         <div className="thresholds-detector-actions">
           <button
             type="button"
-            className={`btn sm ghost thresholds-action-btn${exclusion ? ' has-exclusion' : ''}`}
-            onClick={onEditExclusion}
-            aria-label={
-              exclusion
-                ? `Изменить исключение для «${detector.title}»`
-                : `Задать исключение для «${detector.title}»`
-            }
+            className="btn sm"
+            aria-expanded={fieldsOpen}
+            aria-controls={fieldsId}
+            onClick={() => setFieldsOpen((v) => !v)}
           >
-            {exclusion ? 'Исключение задано' : 'Исключение'}
+            {fieldsOpen ? 'Свернуть' : 'Изменить'}
           </button>
           <button
             type="button"
@@ -343,12 +477,15 @@ function DetectorCard({
           </button>
           <button
             type="button"
-            className="btn sm"
-            aria-expanded={fieldsOpen}
-            aria-controls={fieldsId}
-            onClick={() => setFieldsOpen((v) => !v)}
+            className={`btn sm ghost thresholds-action-btn${exclusion ? ' has-exclusion' : ''}`}
+            onClick={onEditExclusion}
+            aria-label={
+              exclusion
+                ? `Изменить исключение для «${detector.title}»`
+                : `Задать исключение для «${detector.title}»`
+            }
           >
-            {fieldsOpen ? 'Свернуть' : 'Изменить'}
+            {exclusion ? 'Исключение задано' : 'Исключение'}
           </button>
         </div>
       </header>
@@ -384,6 +521,11 @@ function DetectorCard({
       {fieldsOpen ? (
         <div id={fieldsId} className="form-row thresholds-detector-fields">
           <p className="hint thresholds-impact-hint">{COPY.engineThresholdImpact}</p>
+          {impact ? (
+            <p className="hint thresholds-tone-hint" role="status">
+              {impact}
+            </p>
+          ) : null}
           {detector.fields.map((field) => (
             <ThresholdField
               key={field.key}
@@ -409,7 +551,7 @@ function ThresholdsPanel({
   exclusions,
   fanoutExclude,
   onChange,
-  onReset,
+  onRequestReset,
   onEditExclusion,
   onFanoutExcludeChange,
 }: {
@@ -420,7 +562,7 @@ function ThresholdsPanel({
   exclusions: Record<string, string>;
   fanoutExclude: string[];
   onChange: (next: Required<AnomalyThresholds>) => void;
-  onReset: () => void;
+  onRequestReset: () => void;
   onEditExclusion: (code: string) => void;
   onFanoutExcludeChange: (next: string[]) => void;
 }) {
@@ -451,21 +593,7 @@ function ThresholdsPanel({
             {COPY.installProfileHint}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn sm"
-          onClick={() => {
-            if (
-              !window.confirm(
-                'Вернуть только пороги чувствительности к профилю установки? Исключения и расписание не трогаем. Потребуется «Сохранить».',
-              )
-            ) {
-              return;
-            }
-            onReset();
-          }}
-          disabled={!defaults}
-        >
+        <button type="button" className="btn sm" onClick={onRequestReset} disabled={!defaults}>
           Вернуть пороги профиля
         </button>
       </div>
@@ -477,6 +605,7 @@ function ThresholdsPanel({
           return (
             <section
               key={group.id}
+              id={`engine-cat-${group.id}`}
               className={`thresholds-category${expanded ? ' is-open' : ''}`}
             >
               <header className="thresholds-category-head">
@@ -507,6 +636,7 @@ function ThresholdsPanel({
                       key={detector.id}
                       detector={detector}
                       thresholds={thresholds}
+                      defaults={defaults}
                       exclusion={exclusions[detector.code] ?? ''}
                       fanoutExclude={
                         detector.code === 'lateral_fanout' ? fanoutExclude : undefined
@@ -548,9 +678,11 @@ export default function AnomalyEnginePage() {
   const [exclusionCode, setExclusionCode] = useState<string | null>(null);
   const [exclusionDraftFlash, setExclusionDraftFlash] = useState(false);
   const [builderDirty, setBuilderDirty] = useState(false);
+  const [confirmKind, setConfirmKind] = useState<EngineConfirmKind | null>(null);
   const excludeTitleRef = useRef<HTMLHeadingElement | null>(null);
   const excludeSheetRef = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const saveBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const applyView = useCallback((data: AnomalyEngineSettingsView) => {
     setView(data);
@@ -637,7 +769,28 @@ export default function AnomalyEnginePage() {
     return JSON.stringify(cur) !== JSON.stringify(base);
   }, [baseline, settings, thresholds, thresholdCustomized]);
 
-  useDirtyNavigationGuard(dirty, COPY.engineDirtyLeave);
+  const dirtyParts = useMemo(() => {
+    if (!baseline) {
+      return { engine: false, schedule: false, thresholds: false, exclusions: false };
+    }
+    const thresholdsDirty =
+      thresholdCustomized !== baseline.thresholdCustomized ||
+      (thresholdCustomized &&
+        JSON.stringify(thresholdsForSave(thresholds)) !==
+          JSON.stringify(thresholdsForSave(baseline.thresholds)));
+    return engineDirtyParts(settings, baseline.settings, thresholdsDirty);
+  }, [baseline, settings, thresholds, thresholdCustomized]);
+
+  const dirtySummary = engineDirtySummaryRu(dirtyParts);
+  const exclusionsDraft = dirtyParts.exclusions;
+
+  const leaveGuard = useDirtyNavigationGuard(dirty, COPY.engineDirtyLeave, 'external');
+
+  useEffect(() => {
+    if (leaveGuard.blocked && confirmKind !== 'leave') {
+      setConfirmKind('leave');
+    }
+  }, [leaveGuard.blocked, confirmKind]);
 
   useEffect(() => {
     if (!exclusionCode) {
@@ -702,19 +855,17 @@ export default function AnomalyEnginePage() {
       if (typing) return;
       if (e.key === 'Escape' && dirty) {
         e.preventDefault();
-        if (window.confirm('Отменить несохранённые правки?')) onDiscard();
+        setConfirmKind('discard');
       }
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exclusionCode, loading, saving, dirty]);
 
   function requestCloseExclusion() {
     if (builderDirty) {
-      if (!window.confirm('В конструкторе есть неподтверждённые условия. Закрыть без «В черновик»?')) {
-        return;
-      }
+      setConfirmKind('close-exclusion');
+      return;
     }
     setExclusionCode(null);
   }
@@ -761,6 +912,7 @@ export default function AnomalyEnginePage() {
       toast('Настройки аномалий сохранены', 'success');
     } catch (err) {
       toast(anomalyOperatorError(err, 'Не удалось сохранить настройки'), 'error');
+      saveBtnRef.current?.focus();
     } finally {
       setSaving(false);
     }
@@ -768,9 +920,32 @@ export default function AnomalyEnginePage() {
 
   function onEnabledChange(next: boolean) {
     if (!next && settings.enabled) {
-      if (!window.confirm(COPY.engineDisableConfirm)) return;
+      setConfirmKind('disable');
+      return;
     }
     setSettings({ ...settings, enabled: next });
+  }
+
+  function onConfirmAction() {
+    const kind = confirmKind;
+    setConfirmKind(null);
+    if (kind === 'disable') {
+      setSettings((prev) => ({ ...prev, enabled: false }));
+    } else if (kind === 'discard') {
+      onDiscard();
+    } else if (kind === 'reset-thresholds') {
+      onResetThresholds();
+    } else if (kind === 'close-exclusion') {
+      setBuilderDirty(false);
+      setExclusionCode(null);
+    } else if (kind === 'leave') {
+      leaveGuard.proceed();
+    }
+  }
+
+  function onConfirmClose() {
+    if (confirmKind === 'leave') leaveGuard.reset();
+    setConfirmKind(null);
   }
 
   return (
@@ -803,13 +978,28 @@ export default function AnomalyEnginePage() {
             onSubmit={(e) => void onSave(e)}
           >
             <div className="anomaly-engine-sticky-actions">
-              <button type="submit" className="btn primary" disabled={saving || !dirty}>
+              <label className="anomaly-engine-enable anomaly-engine-enable-sticky">
+                <input
+                  type="checkbox"
+                  checked={settings.enabled}
+                  onChange={(e) => onEnabledChange(e.target.checked)}
+                />
+                Искать аномалии
+              </label>
+              <button
+                ref={saveBtnRef}
+                type="submit"
+                className={`btn${dirty ? ' primary' : ''}`}
+                disabled={saving || !dirty}
+              >
                 {saving ? 'Сохранение…' : 'Сохранить'}
               </button>
               <button
                 type="button"
                 className="btn"
-                onClick={onDiscard}
+                onClick={() => {
+                  if (dirty) setConfirmKind('discard');
+                }}
                 disabled={loading || saving || !dirty}
                 title="Отменить несохранённые правки"
               >
@@ -817,7 +1007,12 @@ export default function AnomalyEnginePage() {
               </button>
               {dirty ? (
                 <span className="anomaly-engine-dirty-hint" role="status">
-                  Есть несохранённые правки
+                  {dirtySummary}
+                </span>
+              ) : null}
+              {exclusionsDraft ? (
+                <span className="anomaly-engine-draft-chip" role="status">
+                  Черновик исключений — нажмите «Сохранить»
                 </span>
               ) : null}
               {saveSlow ? (
@@ -826,21 +1021,6 @@ export default function AnomalyEnginePage() {
                 </span>
               ) : null}
             </div>
-
-            <section className="card card-compact anomaly-engine-power">
-              <h3 className="card-title">Движок</h3>
-              <label className="anomaly-engine-enable">
-                <input
-                  type="checkbox"
-                  checked={settings.enabled}
-                  onChange={(e) => onEnabledChange(e.target.checked)}
-                />
-                Искать аномалии
-              </label>
-              <p className="hint">
-                Выключение останавливает новые сигналы в журнале и на карте до повторного включения.
-              </p>
-            </section>
 
             <section className="card card-compact anomaly-engine-schedule">
               <h3 className="card-title">Расписание</h3>
@@ -909,7 +1089,7 @@ export default function AnomalyEnginePage() {
               exclusions={settings.exclusions ?? {}}
               fanoutExclude={settings.fanout_exclude ?? []}
               onChange={onThresholdChange}
-              onReset={onResetThresholds}
+              onRequestReset={() => setConfirmKind('reset-thresholds')}
               onEditExclusion={setExclusionCode}
               onFanoutExcludeChange={(next) =>
                 setSettings((prev) => ({ ...prev, fanout_exclude: next }))
@@ -917,6 +1097,14 @@ export default function AnomalyEnginePage() {
             />
           </form>
         </>
+      ) : null}
+
+      {confirmKind ? (
+        <EngineConfirmModal
+          kind={confirmKind}
+          onClose={onConfirmClose}
+          onConfirm={onConfirmAction}
+        />
       ) : null}
 
       {exclusionCode ? (

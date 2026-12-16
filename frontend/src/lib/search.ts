@@ -58,13 +58,28 @@ export const SEARCH_FIELD_DEFS = {
 
 export type SearchField = keyof typeof SEARCH_FIELD_DEFS;
 
-export type SearchOp = 'contains' | 'eq' | 'ne';
+export type SearchOp = 'contains' | 'eq' | 'ne' | 'insubnet' | 'not_insubnet';
 
 export const SEARCH_OP_DEFS = {
   contains: { key: 'contains' as const, label: 'содержит' },
   eq: { key: 'eq' as const, label: '=' },
   ne: { key: 'ne' as const, label: '!=' },
+  insubnet: { key: 'insubnet' as const, label: 'insubnet' },
+  not_insubnet: { key: 'not_insubnet' as const, label: 'not insubnet' },
 } as const;
+
+const COMPOUND_FIELD_ALIASES: Record<string, SearchField> = {
+  'source address': 'src_ip',
+  'source addr': 'src_ip',
+  'source ip': 'src_ip',
+  'destination address': 'dst_ip',
+  'destination addr': 'dst_ip',
+  'destination ip': 'dst_ip',
+  'dest address': 'dst_ip',
+  'dest ip': 'dst_ip',
+};
+
+const IP_FIELDS = new Set<SearchField>(['ip', 'src_ip', 'dst_ip', 'src', 'dst']);
 
 export type SearchAst =
   | { type: 'TERM'; field: SearchField; op: SearchOp; value: string }
@@ -199,6 +214,33 @@ export function parseSearchQuery(raw: string): SearchAst | null {
     return token.value;
   }
 
+  function parseCIDRValue(): string {
+    if (peek()?.type === 'LPAREN') {
+      next();
+      const value = parseValueToken();
+      const closing = next();
+      if (!closing || closing.type !== 'RPAREN') throw new Error('Пропущена закрывающая скобка');
+      return value;
+    }
+    return parseValueToken();
+  }
+
+  function isFieldOpToken(token: Token | null): boolean {
+    if (!token) return false;
+    if (token.type === 'COLON' || token.type === 'EQ' || token.type === 'NE') return true;
+    if (token.type !== 'WORD') return false;
+    const w = normalizeText(token.value);
+    return (
+      w === 'contains' ||
+      w === 'insubnet' ||
+      w === 'in_subnet' ||
+      w === 'cidr' ||
+      w === 'notinsubnet' ||
+      w === 'not_insubnet' ||
+      w === 'notin_subnet'
+    );
+  }
+
   function parseFieldTerm(field: SearchField): SearchAst {
     const nextToken = peek();
     if (!nextToken) throw new Error('Ожидалось значение после поля поиска');
@@ -214,9 +256,20 @@ export function parseSearchQuery(raw: string): SearchAst | null {
       next();
       return { type: 'TERM', field, op: 'ne', value: parseValueToken() };
     }
-    if (nextToken.type === 'WORD' && normalizeText(nextToken.value) === 'contains') {
-      next();
-      return { type: 'TERM', field, op: 'contains', value: parseValueToken() };
+    if (nextToken.type === 'WORD') {
+      const w = normalizeText(nextToken.value);
+      if (w === 'contains') {
+        next();
+        return { type: 'TERM', field, op: 'contains', value: parseValueToken() };
+      }
+      if (w === 'insubnet' || w === 'in_subnet' || w === 'cidr') {
+        next();
+        return { type: 'TERM', field, op: 'insubnet', value: parseCIDRValue() };
+      }
+      if (w === 'notinsubnet' || w === 'not_insubnet' || w === 'notin_subnet') {
+        next();
+        return { type: 'TERM', field, op: 'not_insubnet', value: parseCIDRValue() };
+      }
     }
     throw new Error('Ожидался оператор сравнения после поля: ' + field);
   }
@@ -236,17 +289,18 @@ export function parseSearchQuery(raw: string): SearchAst | null {
     }
     const head = next()!;
     if (head.type === 'WORD') {
-      const field = canonicalSearchField(head.value);
-      if (field && field !== 'all' && peek()) {
-        const opToken = peek()!;
-        if (
-          opToken.type === 'COLON' ||
-          opToken.type === 'EQ' ||
-          opToken.type === 'NE' ||
-          (opToken.type === 'WORD' && normalizeText(opToken.value) === 'contains')
-        ) {
-          return parseFieldTerm(field);
+      const second = peek();
+      if (second?.type === 'WORD' && idx + 1 < tokens.length) {
+        const compound = `${normalizeText(head.value)} ${normalizeText(second.value)}`;
+        const compoundField = COMPOUND_FIELD_ALIASES[compound];
+        if (compoundField && isFieldOpToken(tokens[idx + 1] || null)) {
+          next();
+          return parseFieldTerm(compoundField);
         }
+      }
+      const field = canonicalSearchField(head.value);
+      if (field && field !== 'all' && isFieldOpToken(peek())) {
+        return parseFieldTerm(field);
       }
       if (field === null) throw new Error('Неизвестное поле: ' + head.value);
     }
@@ -294,6 +348,57 @@ export function parseSearchQuery(raw: string): SearchAst | null {
   return ast;
 }
 
+function ipv4ToInt(ip: string): number | null {
+  const parts = String(ip || '')
+    .trim()
+    .split('.');
+  if (parts.length !== 4) return null;
+  let n = 0;
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const octet = Number(p);
+    if (octet < 0 || octet > 255) return null;
+    n = ((n << 8) | octet) >>> 0;
+  }
+  return n;
+}
+
+/** Returns [network, maskBits] or null. Bare IPv4 → /32. */
+function parseIPv4CIDR(raw: string): { network: number; bits: number } | null {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (!s.includes('/')) {
+    const ip = ipv4ToInt(s);
+    if (ip == null) return null;
+    return { network: ip, bits: 32 };
+  }
+  const [addr, bitsRaw] = s.split('/');
+  const bits = Number(bitsRaw);
+  if (!Number.isInteger(bits) || bits < 0 || bits > 32) return null;
+  const ip = ipv4ToInt(addr);
+  if (ip == null) return null;
+  const mask = bits === 0 ? 0 : ((0xffffffff << (32 - bits)) >>> 0);
+  return { network: (ip & mask) >>> 0, bits };
+}
+
+function ipInCIDR(ip: string, cidr: string): boolean {
+  const parsed = parseIPv4CIDR(cidr);
+  const addr = ipv4ToInt(String(ip || '').trim());
+  if (!parsed || addr == null) return false;
+  const mask = parsed.bits === 0 ? 0 : ((0xffffffff << (32 - parsed.bits)) >>> 0);
+  return ((addr & mask) >>> 0) === parsed.network;
+}
+
+function termMatchesCIDR(
+  fields: unknown[],
+  cidr: string,
+  wantIn: boolean,
+): boolean {
+  if (!parseIPv4CIDR(cidr)) return false;
+  const hit = fields.some((value) => ipInCIDR(String(value ?? ''), cidr));
+  return wantIn ? hit : !hit;
+}
+
 export function evaluateSearchAst(
   ast: SearchAst | null,
   fieldValues: Record<string, unknown[]>,
@@ -303,6 +408,22 @@ export function evaluateSearchAst(
     const fields = fieldValues[ast.field] || [];
     const needle = normalizeText(ast.value);
     if (!needle) return true;
+    const rawNeedle = String(ast.value || '').trim();
+    if (ast.op === 'insubnet') {
+      return IP_FIELDS.has(ast.field) && termMatchesCIDR(fields, rawNeedle, true);
+    }
+    if (ast.op === 'not_insubnet') {
+      return IP_FIELDS.has(ast.field) && termMatchesCIDR(fields, rawNeedle, false);
+    }
+    if (IP_FIELDS.has(ast.field) && rawNeedle.includes('/') && parseIPv4CIDR(rawNeedle)) {
+      // CIDR written with = / != / : → subnet match (SIEM-style).
+      if (ast.op === 'eq' || ast.op === 'contains') {
+        return termMatchesCIDR(fields, rawNeedle, true);
+      }
+      if (ast.op === 'ne') {
+        return termMatchesCIDR(fields, rawNeedle, false);
+      }
+    }
     const normalized = fields.map((value) => normalizeText(value));
     if (ast.op === 'eq') {
       return normalized.some((value) => value === needle);
@@ -334,7 +455,7 @@ export function compileSearchQuery(raw: string): {
     const advanced =
       /[()"]/u.test(text) ||
       /!=|=/u.test(text) ||
-      /\b(AND|OR|NOT|contains)\b/i.test(text) ||
+      /\b(AND|OR|NOT|contains|insubnet|in_subnet|cidr|notinsubnet|not_insubnet)\b/i.test(text) ||
       /\b[\p{L}\p{N}_-]+\s*:/u.test(text);
     if (!advanced) {
       return {

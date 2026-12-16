@@ -41,7 +41,7 @@ interface AuthContextValue {
   /** Effective default map grouping from server prefs. */
   mapGroupBy: MapGroupBy;
   refresh: () => Promise<AuthUser | null>;
-  login: (username: string, password: string) => Promise<AuthUser>;
+  login: (username: string, password: string, init?: RequestInit) => Promise<AuthUser>;
   logout: () => Promise<void>;
   /** Завершить все сессии (все устройства) и перейти на /login. */
   logoutAll: (currentPassword: string) => Promise<void>;
@@ -161,8 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyUserTheme]);
 
   const login = useCallback(
-    async (username: string, password: string) => {
-      const u = await authApi.login(username, password);
+    async (username: string, password: string, init?: RequestInit) => {
+      const u = await authApi.login(username, password, init);
       setUser(u);
       applyUserTheme(u);
       return u;

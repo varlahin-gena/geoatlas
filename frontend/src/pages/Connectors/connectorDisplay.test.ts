@@ -4,10 +4,13 @@ import {
   CONNECTOR_ID_RE,
   CONNECTOR_LIVE_WINDOW_MS,
   CONNECTOR_OFFLINE,
+  CONNECTOR_RESTART_LABEL,
+  CONNECTOR_STAGE_TOAST,
   connectorApplyFailure,
   connectorApplyView,
   connectorCapMessage,
   connectorCountLabel,
+  connectorDisplayName,
   connectorErrorMessage,
   connectorErrorRu,
   connectorEventTitle,
@@ -18,6 +21,8 @@ import {
   connectorRevertPlan,
   connectorSummaryText,
   parseConnectorAppliedState,
+  suggestConnectorId,
+  suggestConnectorPort,
   type ConnectorDraft,
 } from './connectorDisplay';
 
@@ -40,6 +45,22 @@ describe('connectorDisplay', () => {
     expect(
       connectorLiveKind(true, new Date(now - CONNECTOR_LIVE_WINDOW_MS - 1).toISOString(), now),
     ).toBe('idle');
+  });
+
+  it('shows RU name for the English builtin Default syslog', () => {
+    expect(connectorDisplayName({ id: 'default', name: 'Default syslog', builtin: true })).toBe(
+      'Syslog по умолчанию',
+    );
+    expect(connectorDisplayName({ id: 'fw-a', name: 'МСЭ', builtin: false })).toBe('МСЭ');
+    expect(CONNECTOR_RESTART_LABEL).toMatch(/порт/i);
+    expect(CONNECTOR_STAGE_TOAST).not.toMatch(/документ/i);
+  });
+
+  it('suggests a free id and next free port', () => {
+    expect(suggestConnectorId('МСЭ офис', [])).toMatch(CONNECTOR_ID_RE);
+    expect(suggestConnectorId('fw-a', ['fw-a'])).toBe('fw-a-2');
+    expect(suggestConnectorPort([5514], 5514, 5516)).toBe('5515');
+    expect(suggestConnectorPort([5514, 5515, 5516], 5514, 5516)).toBe('');
   });
 
   it('labels health with a left-border class, not a solid status button', () => {

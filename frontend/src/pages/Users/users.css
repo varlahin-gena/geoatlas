@@ -41,6 +41,23 @@
   width: 8.5rem;
 }
 
+.users-fio-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.users-fio-cell .users-fio-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.users-fio-save {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .users-fio-input,
 .users-table select {
   width: 100%;
@@ -204,11 +221,35 @@
   min-height: 28px;
 }
 
-.users-off-label {
+.users-enable-label {
   font-size: 12px;
   line-height: 16px;
+  color: var(--text-dim);
+}
+
+.users-enable-label.is-off {
   font-weight: 500;
   color: var(--text);
+}
+
+.users-role-gloss summary {
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-dim);
+  list-style: none;
+}
+
+.users-role-gloss summary::-webkit-details-marker {
+  display: none;
+}
+
+.users-role-gloss[open] summary {
+  margin-bottom: 6px;
+}
+
+.users-role-gloss p {
+  margin: 0;
 }
 
 .users-switch {

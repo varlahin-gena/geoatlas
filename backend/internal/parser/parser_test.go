@@ -478,4 +478,15 @@ func TestCiscoShouldSkip(t *testing.T) {
 	if asa.ShouldSkip(`%ASA-6-999999: mystery event from 1.2.3.4 to 5.6.7.8`) {
 		t.Error("ShouldSkip(2 ips) = true, want false")
 	}
+
+	r := testRegistry()
+	res := r.ParseVerbose(`%ASA-5-111008: User 'admin' executed the 'enable' command`)
+	if !res.Skipped || !strings.Contains(res.Reason, "нет пары IPv4") {
+		t.Fatalf("verbose skip: skipped=%v reason=%q", res.Skipped, res.Reason)
+	}
+	res = r.ParseVerbose(`%ASA-4-106023: Deny tcp src outside:10.1.1.2/1234 dst inside:192.168.1.1/80`)
+	// one IPv4 in a non-matching pattern may still skip with the same reason
+	if res.Skipped && !strings.Contains(res.Reason, "нет пары IPv4") {
+		t.Fatalf("single-ip skip reason=%q", res.Reason)
+	}
 }

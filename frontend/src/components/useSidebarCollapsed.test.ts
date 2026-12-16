@@ -92,6 +92,18 @@ describe('useSidebarCollapsed', () => {
     });
     expect(result.current.collapsed).toBe(true);
   });
+
+  it('persists preference to the shared key', () => {
+    const { result } = renderHook(() => useSidebarCollapsed());
+    act(() => {
+      result.current.expand();
+    });
+    expect(localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe('0');
+    act(() => {
+      result.current.collapse();
+    });
+    expect(localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe('1');
+  });
 });
 
 describe('useAdminRailNarrow', () => {

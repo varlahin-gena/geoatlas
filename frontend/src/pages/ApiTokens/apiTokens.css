@@ -65,7 +65,10 @@
 }
 
 .api-tokens-date.is-never {
-  color: var(--orange);
+  color: var(--text);
+  font-weight: 500;
+  padding-left: 8px;
+  border-left: 3px solid var(--orange);
 }
 
 .api-tokens-table td.actions {
@@ -143,23 +146,76 @@
   overflow-x: auto;
 }
 
+.api-tokens-env {
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.api-tokens-env summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 14px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-dim);
+}
+
+.api-tokens-env summary::-webkit-details-marker {
+  display: none;
+}
+
+.api-tokens-env[open] summary {
+  color: var(--text);
+  font-weight: 500;
+}
+
 .api-tokens-env-hint {
   margin: 0;
-  padding: 12px 14px 14px;
+  padding: 0 14px 14px;
   font-size: 12px;
   color: var(--text-dim);
   line-height: 1.45;
   max-width: 42rem;
-  border-top: 1px solid var(--border);
 }
 
 .api-tokens-env-hint.is-warn {
   color: var(--text);
   background: var(--warn-bg-soft);
   border-left: 3px solid var(--orange);
+  padding: 10px 14px 12px;
+  margin: 0 14px 8px;
 }
 
 .api-tokens-env-hint code {
+  font-size: 12px;
+}
+
+.api-tokens-env-steps {
+  margin: 0 14px 14px;
+  padding-left: 1.25rem;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.api-tokens-env-steps li + li {
+  margin-top: 4px;
+}
+
+.api-tokens-secret-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.api-tokens-secret-row code {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.api-tokens-inline-code {
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -200,11 +256,15 @@
   color: var(--text-dim);
 }
 
+.api-tokens-risk-block {
+  margin: 0 0 12px;
+}
+
 .api-tokens-risk-ack {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 12px;
   line-height: 1.45;
   color: var(--text);
@@ -212,6 +272,27 @@
 
 .api-tokens-risk-ack span {
   flex: 1;
+}
+
+.api-tokens-risk-more {
+  margin: 6px 0 0 1.5rem;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.api-tokens-risk-more summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--text-dim);
+}
+
+.api-tokens-risk-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.api-tokens-risk-more p {
+  margin: 6px 0 0;
+  line-height: 1.45;
 }
 
 @media (max-width: 720px) {

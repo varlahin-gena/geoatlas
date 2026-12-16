@@ -35,6 +35,7 @@ var mutationPaths = []struct {
 	{"delete", "/api/geo-ranges"},
 	{"post", "/api/enterprise-nets"},
 	{"post", "/api/reputation/feeds"},
+	{"patch", "/api/reputation/feeds/{name}"},
 	{"put", "/api/reputation/settings"},
 	{"post", "/api/connectors"},
 	{"patch", "/api/connectors/{id}"},

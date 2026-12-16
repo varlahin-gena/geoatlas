@@ -20,6 +20,8 @@ export function AdminSidebar() {
   const badges = useNavBadges();
   const { collapsed, toggle } = useSidebarCollapsed();
   const narrow = useAdminRailNarrow();
+  // Narrow screens force an icon rail for space, but never hide the toggle or
+  // rewrite the stored preference — expanding still saves for the next wide visit.
   const railCollapsed = collapsed || narrow;
 
   useLayoutEffect(() => {
@@ -35,7 +37,14 @@ export function AdminSidebar() {
   });
 
   return (
-    <SidebarShell footer={narrow ? null : <SidebarCollapseButton onToggle={toggle} />}>
+    <SidebarShell
+      footer={
+        <SidebarCollapseButton
+          onToggle={toggle}
+          visualCollapsed={railCollapsed}
+        />
+      }
+    >
       <NavSections items={items} badges={badges} collapsed={railCollapsed} />
     </SidebarShell>
   );
@@ -93,6 +102,7 @@ export function UserMenu() {
   if (!user || user.authDisabled) return null;
 
   const fio = (user.full_name || '').trim();
+  // Prefer ФИО in the chrome; role stays in the tooltip only (avoid «Администратор» ×3).
   const displayName = fio || user.username;
   const roleRu = roleLabelRu(user.role);
 
@@ -121,10 +131,6 @@ export function UserMenu() {
       <div className="ga-user-menu-dropdown" role="menu">
         <div className="ga-user-menu-meta">
           <div className="ga-meta-name">{displayName}</div>
-          <div className="ga-meta-role">
-            {fio ? `@${user.username}, ` : ''}
-            {roleRu}
-          </div>
           {versionText ? (
             <div className="ga-meta-version" title={versionTitle}>
               {versionText}

@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetchRaw } from '@/api/client';
 import {
   addEnterpriseNet,
@@ -24,6 +24,13 @@ import './geoRanges.css';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const ENT_HIT_LIMIT = 100;
+
+/** Подписи из CSV/ручного ввода часто с `_` — для глаза показываем пробелы. */
+function displayLabel(raw: string | undefined | null): string {
+  return String(raw || '').replace(/_/g, ' ').trim();
+}
 
 function useDialogA11y<T extends HTMLElement>(open: boolean, onDismiss: () => void) {
   const ref = useRef<T | null>(null);
@@ -143,6 +150,21 @@ export default function GeoRangesPage() {
   const clearDialogRef = useDialogA11y<HTMLDivElement>(clearOpen, () => {
     if (!busy) setClearOpen(false);
   });
+  const deleteDialogRef = useDialogA11y<HTMLDivElement>(Boolean(deleteOpen && edit), () => {
+    if (!busy) setDeleteOpen(false);
+  });
+  const uploadDialogRef = useDialogA11y<HTMLDivElement>(
+    Boolean(uploadConfirmOpen && pendingUpload),
+    () => {
+      if (!busy) {
+        setUploadConfirmOpen(false);
+        setPendingUpload(null);
+      }
+    },
+  );
+  const unmarkDialogRef = useDialogA11y<HTMLDivElement>(Boolean(removeNet), () => {
+    if (!entBusy) setRemoveNet(null);
+  });
 
   const load = useCallback(async () => {
     const resolved = resolveGeoSearch(q, ipSearch);
@@ -151,6 +173,14 @@ export default function GeoRangesPage() {
         mode: 'miss',
         text: resolved.pendingMessage || 'Допишите IP или подсеть',
       });
+      setIpLookupActive(false);
+      setTextSearchActive(false);
+      setRows([]);
+      setShownCount(0);
+      setFilteredCount(0);
+      setTruncated(false);
+      setRangesError('');
+      setRangesLoading(false);
       return;
     }
     if (resolved.error) {
@@ -247,7 +277,14 @@ export default function GeoRangesPage() {
     const t = window.setTimeout(() => {
       void (async () => {
         const resolved = resolveGeoSearch(entSearch, entIP);
-        if (resolved.pending) return;
+        if (resolved.pending) {
+          setEntHits([]);
+          setEntShown(0);
+          setEntFiltered(0);
+          setEntTruncated(false);
+          setEntStatus(resolved.pendingMessage || 'Допишите IP или подсеть');
+          return;
+        }
         if (resolved.error) {
           setEntHits([]);
           setEntShown(0);
@@ -265,8 +302,14 @@ export default function GeoRangesPage() {
           return;
         }
         try {
-          // Same API as «База GeoIP»: ?ip= or ?q= (country/region/city/network).
-          const data = (await fetchGeoRanges(resolved.params)) as GeoRangesResponse & {
+          // Same API as «База GeoIP»: ?ip= or ?q=. Cap list size so marked nets stay reachable.
+          const params = {
+            ...resolved.params,
+            limit: resolved.params.ip
+              ? resolved.params.limit
+              : Math.min(resolved.params.limit ?? ENT_HIT_LIMIT, ENT_HIT_LIMIT),
+          };
+          const data = (await fetchGeoRanges(params)) as GeoRangesResponse & {
             shown?: number;
             filtered?: number;
             truncated?: boolean;
@@ -348,6 +391,61 @@ export default function GeoRangesPage() {
     } finally {
       setEntBusy(false);
     }
+  }
+
+  const unmarkedHits = useMemo(() => entHits.filter((r) => !isMarked(r)), [entHits, markedKeys]);
+
+  async function markVisibleHits() {
+    const batch = unmarkedHits.slice(0, ENT_HIT_LIMIT);
+    if (!batch.length) {
+      toast('Нечего отмечать на экране', 'info');
+      return;
+    }
+    setEntBusy(true);
+    let ok = 0;
+    let fail = 0;
+    try {
+      for (const r of batch) {
+        const network = (r.network || '').trim();
+        if (!network) {
+          fail += 1;
+          continue;
+        }
+        try {
+          await addEnterpriseNet({
+            network,
+            country: r.country,
+            region: r.region,
+            city: r.city,
+            label: [r.city, r.region, r.country].filter(Boolean).join(', '),
+          });
+          ok += 1;
+        } catch {
+          fail += 1;
+        }
+      }
+      if (ok) toast(`Отмечено: ${fmtNumber(ok)}`, 'success');
+      if (fail) toast(`Не удалось: ${fmtNumber(fail)}`, 'error');
+      await loadEnterprise();
+    } finally {
+      setEntBusy(false);
+    }
+  }
+
+  function clearBaseFilters() {
+    setQ('');
+    setIpSearch('');
+    setIpStatus({ mode: '', text: '' });
+  }
+
+  function clearEntFilters() {
+    setEntSearch('');
+    setEntIP('');
+    setEntHits([]);
+    setEntShown(0);
+    setEntFiltered(0);
+    setEntTruncated(false);
+    setEntStatus('');
   }
 
   async function unmarkNet(n: EnterpriseNet) {
@@ -537,8 +635,16 @@ export default function GeoRangesPage() {
   function onExportCsv() {
     if (exporting || busy) return;
     setExporting(true);
-    downloadGeoRangesCsv();
-    toast('Выгрузка началась. Файл появится в загрузках браузера.', 'info');
+    try {
+      downloadGeoRangesCsv();
+      toast(
+        'Выгрузка началась. Файл появится в загрузках; если нет — проверьте блокировщик загрузок.',
+        'info',
+      );
+    } catch (e) {
+      setExporting(false);
+      toast(e instanceof Error ? e.message : 'Не удалось начать выгрузку', 'error');
+    }
   }
 
   const sliceHint =
@@ -548,66 +654,65 @@ export default function GeoRangesPage() {
         ? `Показаны первые ${fmtNumber(shownCount)} из ${fmtNumber(filteredCount)} по запросу.`
         : null;
 
+  const overCapacity = totalInDb >= 400_000;
+
   return (
     <SettingsLayout title="База GeoIP" plainTitle>
       <div className="page-content-inner">
-        <p className="page-lead">
-          База координат по IP-диапазонам. Правка строки: «Изменить»; полная замена: очистка ниже,
-          затем загрузка CSV.
-        </p>
-        <div className="page-actions">
-          <input
-            ref={geoFileRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="visually-hidden"
-            aria-label="Файл CSV базы GeoIP"
-            tabIndex={-1}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void uploadCsv(f);
-              e.target.value = '';
-            }}
-          />
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => geoFileRef.current?.click()}
-          >
-            {busy ? 'Загрузка…' : 'Загрузить CSV'}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy || exporting}
-            onClick={onExportCsv}
-          >
-            {exporting ? 'Выгрузка…' : 'Выгрузить всю базу CSV'}
-          </button>
-        </div>
-        <nav className="geo-ranges-tabs" role="tablist" aria-label="Разделы базы GeoIP">
+        <input
+          ref={geoFileRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="visually-hidden"
+          aria-label="Файл CSV базы GeoIP"
+          tabIndex={-1}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void uploadCsv(f);
+            e.target.value = '';
+          }}
+        />
+        <nav
+          className="geo-ranges-tabs"
+          role="tablist"
+          aria-label="Разделы базы GeoIP"
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+            e.preventDefault();
+            setTab((t) => (t === 'base' ? 'enterprise' : 'base'));
+          }}
+        >
           <button
             type="button"
             role="tab"
+            id="geo-tab-base"
             className={`btn${tab === 'base' ? ' is-active' : ''}`}
             aria-selected={tab === 'base'}
+            aria-controls="geo-panel-base"
+            tabIndex={tab === 'base' ? 0 : -1}
             onClick={() => setTab('base')}
           >
-            База GeoIP
+            Диапазоны
           </button>
           <button
             type="button"
             role="tab"
+            id="geo-tab-enterprise"
             className={`btn${tab === 'enterprise' ? ' is-active' : ''}`}
             aria-selected={tab === 'enterprise'}
+            aria-controls="geo-panel-enterprise"
+            tabIndex={tab === 'enterprise' ? 0 : -1}
             onClick={() => setTab('enterprise')}
           >
             Сети предприятия{enterprise.length ? ` (${enterprise.length})` : ''}
           </button>
         </nav>
         {tab === 'enterprise' ? (
-          <>
+          <div
+            id="geo-panel-enterprise"
+            role="tabpanel"
+            aria-labelledby="geo-tab-enterprise"
+          >
             <p className="geo-ranges-hint-block">
               Отметьте сети организации. Без них детектор аномалий не запускается; с отметками алерты
               учитывают только трафик с/на эти подсети. Пометки сохраняются при загрузке GeoIP CSV.
@@ -622,7 +727,7 @@ export default function GeoRangesPage() {
                 <b>
                   {entSearch.trim() || entIP.trim()
                     ? fmtNumber(entShown || entHits.length)
-                    : 'н/д'}
+                    : '—'}
                 </b>
               </div>
               {entFiltered > entShown && (entSearch.trim() || entIP.trim()) ? (
@@ -634,10 +739,10 @@ export default function GeoRangesPage() {
             </div>
             <div className="geo-ranges-toolbar">
               <div className="field geo-ranges-search-text">
-                <label htmlFor="geo-ent-text">Текст</label>
+                <label htmlFor="geo-ent-text">Страна / регион / город</label>
                 <input
                   id="geo-ent-text"
-                  placeholder="Страна, регион, город…"
+                  placeholder="Например Москва или RU…"
                   value={entSearch}
                   onChange={(e) => setEntSearch(e.target.value)}
                 />
@@ -658,27 +763,80 @@ export default function GeoRangesPage() {
                 />
               </div>
               {entStatus ? <span className="hint">{entStatus}</span> : null}
-              {entTruncated && (entSearch.trim() || entIP.trim()) ? (
-                <span className="hint">
-                  первые {fmtNumber(entShown)} из {fmtNumber(entFiltered)}
-                </span>
+              {entSearch.trim() || entIP.trim() ? (
+                <button type="button" className="btn ghost" onClick={clearEntFilters}>
+                  Сбросить
+                </button>
               ) : null}
               <button
                 type="button"
                 className="btn"
+                aria-label="Повторить поиск"
                 onClick={() => setEntSearchTick((n) => n + 1)}
               >
-                Обновить
+                Искать
               </button>
             </div>
-            {(entSearch.trim() || entIP.trim()) ? (
-              <div className="card table-wrap geo-ranges-hits">
-                <table className="geo-ranges-table is-hits">
+            <section className="geo-ranges-marked-block" aria-labelledby="geo-marked-title">
+              <h2 id="geo-marked-title" className="geo-ranges-section-title">
+                Отмеченные сети
+              </h2>
+              <div className="geo-ranges-toolbar">
+                <div className="field geo-ranges-search-text">
+                  <label htmlFor="geo-marked-filter">Поиск в отмеченных</label>
+                  <input
+                    id="geo-marked-filter"
+                    placeholder="Подпись, город, сеть…"
+                    value={markedFilter}
+                    onChange={(e) => setMarkedFilter(e.target.value)}
+                  />
+                </div>
+                {markedFilter.trim() ? (
+                  <span className="hint">
+                    показано {fmtNumber(filteredMarked.length)} из {fmtNumber(enterprise.length)}
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn"
+                  aria-expanded={showManualAdd}
+                  onClick={() => setShowManualAdd((v) => !v)}
+                >
+                  {showManualAdd ? 'Скрыть добавление' : 'Добавить вручную'}
+                </button>
+              </div>
+              {showManualAdd ? (
+                <form className="geo-ranges-toolbar" onSubmit={addManual}>
+                  <div className="field geo-ranges-search-text">
+                    <label htmlFor="geo-manual-net">CIDR или IP</label>
+                    <input
+                      id="geo-manual-net"
+                      placeholder="Например 10.20.0.0/16"
+                      value={manualNet}
+                      onChange={(e) => setManualNet(e.target.value)}
+                    />
+                  </div>
+                  <div className="field geo-ranges-search-ip">
+                    <label htmlFor="geo-manual-label">Подпись</label>
+                    <input
+                      id="geo-manual-label"
+                      placeholder="Офис, ЦОД…"
+                      value={manualLabel}
+                      onChange={(e) => setManualLabel(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn primary" disabled={entBusy}>
+                    Отметить
+                  </button>
+                </form>
+              ) : null}
+              <div className="card table-wrap">
+                <table className="geo-ranges-table is-marked">
                   <thead>
                     <tr>
                       <th scope="col">Сеть</th>
+                      <th scope="col">Подпись</th>
                       <th scope="col">Страна</th>
-                      <th scope="col">Регион</th>
                       <th scope="col">Город</th>
                       <th scope="col">
                         <span className="visually-hidden">Действия</span>
@@ -686,52 +844,57 @@ export default function GeoRangesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {!entHits.length ? (
+                    {enterpriseLoading || enterpriseError ? (
+                      <TableLoadRows
+                        cols={5}
+                        rows={3}
+                        loading={enterpriseLoading}
+                        error={enterpriseError || undefined}
+                        onRetry={() => void loadEnterprise()}
+                      />
+                    ) : !enterprise.length ? (
                       <tr>
                         <td colSpan={5} className="empty">
                           <EmptyState
                             compact
-                            title={
-                              entIP.trim()
-                                ? 'Нет совпадений по IP/подсети'
-                                : 'Нет диапазонов по запросу'
-                            }
-                            description={
-                              entIP.trim()
-                                ? 'IP/подсеть не входит ни в один диапазон базы GeoIP.'
-                                : 'Измените текстовый запрос или очистите фильтр.'
-                            }
+                            title="Ничего не отмечено"
+                            description="Найдите диапазон в поиске ниже или добавьте CIDR вручную."
                           />
                         </td>
                       </tr>
+                    ) : !filteredMarked.length ? (
+                      <tr>
+                        <td colSpan={5} className="empty">
+                          <EmptyState compact title="Нет отмеченных сетей по запросу" />
+                        </td>
+                      </tr>
                     ) : (
-                      entHits.map((r) => (
-                        <tr key={`${r.network}-${r.start_ip}-${r.end_ip}`}>
-                          <td className="mono geo-cell" title={r.network}>
-                            {r.network}
+                      filteredMarked.map((n) => (
+                        <tr key={`${n.start_ip}-${n.end_ip}`}>
+                          <td className="mono geo-cell" title={n.network}>
+                            {n.network}
                           </td>
-                          <td className="geo-cell" title={r.country || undefined}>
-                            {r.country}
+                          <td
+                          className="geo-cell"
+                          title={n.label || undefined}
+                        >
+                          {displayLabel(n.label)}
+                        </td>
+                          <td className="geo-cell" title={n.country || undefined}>
+                            {n.country}
                           </td>
-                          <td className="geo-cell" title={r.region || undefined}>
-                            {r.region}
-                          </td>
-                          <td className="geo-cell" title={r.city || undefined}>
-                            {r.city}
+                          <td className="geo-cell" title={n.city || undefined}>
+                            {n.city}
                           </td>
                           <td className="actions">
-                            {isMarked(r) ? (
-                              <span className="hint">уже отмечен</span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="btn sm"
-                                disabled={entBusy}
-                                onClick={() => void markRange(r)}
-                              >
-                                Отметить
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              className="btn sm danger ghost"
+                              disabled={entBusy}
+                              onClick={() => setRemoveNet(n)}
+                            >
+                              Снять
+                            </button>
                           </td>
                         </tr>
                       ))
@@ -739,135 +902,161 @@ export default function GeoRangesPage() {
                   </tbody>
                 </table>
               </div>
+            </section>
+            {(entSearch.trim() || entIP.trim()) ? (
+              <section className="geo-ranges-hits-block" aria-labelledby="geo-hits-title">
+                <div className="geo-ranges-hits-head">
+                  <h2 id="geo-hits-title" className="geo-ranges-section-title">
+                    Результаты поиска
+                    {entTruncated || (entFiltered > entShown && entShown > 0) ? (
+                      <span className="hint geo-ranges-section-meta">
+                        {' '}
+                        первые {fmtNumber(entShown || entHits.length)} из{' '}
+                        {fmtNumber(entFiltered)}
+                      </span>
+                    ) : entHits.length ? (
+                      <span className="hint geo-ranges-section-meta">
+                        {' '}
+                        {fmtNumber(entHits.length)}
+                      </span>
+                    ) : null}
+                  </h2>
+                  {unmarkedHits.length ? (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      disabled={entBusy}
+                      onClick={() => void markVisibleHits()}
+                    >
+                      Отметить все на экране ({fmtNumber(unmarkedHits.length)})
+                    </button>
+                  ) : null}
+                </div>
+                <div className="card table-wrap geo-ranges-hits">
+                  <table className="geo-ranges-table is-hits">
+                    <thead>
+                      <tr>
+                        <th scope="col">Сеть</th>
+                        <th scope="col">Страна</th>
+                        <th scope="col">Регион</th>
+                        <th scope="col">Город</th>
+                        <th scope="col">
+                          <span className="visually-hidden">Действия</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {!entHits.length ? (
+                        <tr>
+                          <td colSpan={5} className="empty">
+                            <EmptyState
+                              compact
+                              title={
+                                entIP.trim()
+                                  ? 'Нет совпадений по IP/подсети'
+                                  : 'Нет диапазонов по запросу'
+                              }
+                              description={
+                                entIP.trim()
+                                  ? 'IP/подсеть не входит ни в один диапазон базы GeoIP.'
+                                  : 'Измените текстовый запрос или очистите фильтр.'
+                              }
+                              action={
+                                <button type="button" className="btn sm" onClick={clearEntFilters}>
+                                  Сбросить поиск
+                                </button>
+                              }
+                            />
+                          </td>
+                        </tr>
+                      ) : (
+                        entHits.map((r) => (
+                          <tr key={`${r.network}-${r.start_ip}-${r.end_ip}`}>
+                            <td className="mono geo-cell" title={r.network}>
+                              {r.network}
+                            </td>
+                            <td className="geo-cell" title={r.country || undefined}>
+                              {r.country}
+                            </td>
+                            <td className="geo-cell" title={r.region || undefined}>
+                              {r.region}
+                            </td>
+                            <td className="geo-cell" title={r.city || undefined}>
+                              {r.city}
+                            </td>
+                            <td className="actions">
+                              {isMarked(r) ? (
+                                <span className="hint">уже отмечен</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn sm"
+                                  disabled={entBusy}
+                                  onClick={() => void markRange(r)}
+                                >
+                                  Отметить
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             ) : null}
-            <h2 className="geo-ranges-section-title">Отмеченные сети</h2>
-            <div className="geo-ranges-toolbar">
-              <div className="field geo-ranges-search-text">
-                <label htmlFor="geo-marked-filter">Поиск в отмеченных</label>
-                <input
-                  id="geo-marked-filter"
-                  placeholder="Подпись, город, сеть…"
-                  value={markedFilter}
-                  onChange={(e) => setMarkedFilter(e.target.value)}
-                />
-              </div>
-              {markedFilter.trim() ? (
-                <span className="hint">
-                  показано {fmtNumber(filteredMarked.length)} из {fmtNumber(enterprise.length)}
-                </span>
+          </div>
+        ) : (
+          <div id="geo-panel-base" role="tabpanel" aria-labelledby="geo-tab-base">
+            <p className="page-lead">
+              База координат по IP-диапазонам. Правка строки: «Изменить».
+              {overCapacity
+                ? ' Полная замена: очистите базу в предупреждении ниже, затем загрузите CSV.'
+                : ' Полная замена: загрузите новый CSV (при большой базе сначала очистка).'}
+            </p>
+            <div className="page-actions">
+              {!overCapacity ? (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => geoFileRef.current?.click()}
+                >
+                  {busy ? 'Загрузка…' : 'Загрузить CSV'}
+                </button>
               ) : null}
               <button
                 type="button"
                 className="btn"
-                aria-expanded={showManualAdd}
-                onClick={() => setShowManualAdd((v) => !v)}
+                disabled={busy || exporting}
+                onClick={onExportCsv}
               >
-                {showManualAdd ? 'Скрыть добавление' : 'Добавить вручную'}
+                {exporting ? 'Выгрузка…' : 'Выгрузить всю базу CSV'}
               </button>
-            </div>
-            {showManualAdd ? (
-              <form className="geo-ranges-toolbar" onSubmit={addManual}>
-                <div className="field geo-ranges-search-text">
-                  <label htmlFor="geo-manual-net">CIDR или IP</label>
-                  <input
-                    id="geo-manual-net"
-                    placeholder="Например 10.20.0.0/16"
-                    value={manualNet}
-                    onChange={(e) => setManualNet(e.target.value)}
-                  />
-                </div>
-                <div className="field geo-ranges-search-ip">
-                  <label htmlFor="geo-manual-label">Подпись</label>
-                  <input
-                    id="geo-manual-label"
-                    placeholder="Офис, ЦОД…"
-                    value={manualLabel}
-                    onChange={(e) => setManualLabel(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="btn primary" disabled={entBusy}>
-                  Отметить
+              {!overCapacity && totalInDb > 0 ? (
+                <button
+                  type="button"
+                  className="btn danger ghost"
+                  disabled={busy}
+                  onClick={() => setClearOpen(true)}
+                >
+                  Очистить базу
                 </button>
-              </form>
-            ) : null}
-            <div className="card table-wrap">
-              <table className="geo-ranges-table is-marked">
-                <thead>
-                  <tr>
-                    <th scope="col">Сеть</th>
-                    <th scope="col">Подпись</th>
-                    <th scope="col">Страна</th>
-                    <th scope="col">Город</th>
-                    <th scope="col">
-                      <span className="visually-hidden">Действия</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {enterpriseLoading || enterpriseError ? (
-                    <TableLoadRows
-                      cols={5}
-                      rows={3}
-                      loading={enterpriseLoading}
-                      error={enterpriseError || undefined}
-                      onRetry={() => void loadEnterprise()}
-                    />
-                  ) : !enterprise.length ? (
-                    <tr>
-                      <td colSpan={5} className="empty">
-                        <EmptyState
-                          compact
-                          title="Ничего не отмечено"
-                          description="Найдите диапазон выше или добавьте CIDR вручную."
-                        />
-                      </td>
-                    </tr>
-                  ) : !filteredMarked.length ? (
-                    <tr>
-                      <td colSpan={5} className="empty">
-                        <EmptyState compact title="Нет отмеченных сетей по запросу" />
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredMarked.map((n) => (
-                      <tr key={`${n.start_ip}-${n.end_ip}`}>
-                        <td className="mono geo-cell" title={n.network}>
-                          {n.network}
-                        </td>
-                        <td className="geo-cell" title={n.label || undefined}>
-                          {n.label}
-                        </td>
-                        <td className="geo-cell" title={n.country || undefined}>
-                          {n.country}
-                        </td>
-                        <td className="geo-cell" title={n.city || undefined}>
-                          {n.city}
-                        </td>
-                        <td className="actions">
-                          <button
-                            type="button"
-                            className="btn sm danger ghost"
-                            disabled={entBusy}
-                            onClick={() => setRemoveNet(n)}
-                          >
-                            Снять
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+              ) : null}
             </div>
-          </>
-        ) : (
-          <>
-            {totalInDb >= 400_000 ? (
+            <p className="hint geo-ranges-csv-help">
+              Как обновить базу: выгрузите CSV при необходимости → очистите → загрузите новый файл.
+              Точки без координат — в{' '}
+              <Link to="/geo-missing">Без координат</Link>.
+            </p>
+            {overCapacity ? (
               <div className="geo-ranges-capacity" role="status">
                 <p>
                   В базе уже {fmtNumber(totalInDb)} диапазонов
                   {uploadMaxRanges > 0 ? ` (лимит загрузки ≈ ${fmtNumber(uploadMaxRanges)})` : ''}.
-                  Повторная загрузка без очистки, скорее всего, не пройдёт.
+                  Сначала очистите базу, затем загрузите CSV — иначе загрузка, скорее всего, не
+                  пройдёт.
                   {uploadMaxBytes > 0
                     ? ` Лимит размера файла: ${(uploadMaxBytes / (1024 * 1024)).toFixed(0)} МиБ.`
                     : ''}
@@ -887,7 +1076,7 @@ export default function GeoRangesPage() {
                     disabled={busy}
                     onClick={() => geoFileRef.current?.click()}
                   >
-                    Загрузить CSV
+                    {busy ? 'Загрузка…' : 'Загрузить CSV'}
                   </button>
                 </div>
               </div>
@@ -909,12 +1098,15 @@ export default function GeoRangesPage() {
               ) : null}
             </div>
             {sliceHint ? <p className="geo-ranges-slice">{sliceHint}</p> : null}
+            <p className="hint geo-ranges-offmap-legend">
+              Координаты «—» (оранжевые строки) — 0, 0: на карте не появятся.
+            </p>
             <div className="geo-ranges-toolbar">
               <div className="field geo-ranges-search-text">
-                <label htmlFor="geo-base-text">Текст</label>
+                <label htmlFor="geo-base-text">Страна / регион / город</label>
                 <input
                   id="geo-base-text"
-                  placeholder="Страна, регион, город…"
+                  placeholder="Например Москва или RU…"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                 />
@@ -939,8 +1131,18 @@ export default function GeoRangesPage() {
                   {ipStatus.text}
                 </span>
               ) : null}
-              <button type="button" className="btn" onClick={() => void load()}>
-                Обновить
+              {q.trim() || ipSearch.trim() ? (
+                <button type="button" className="btn ghost" onClick={clearBaseFilters}>
+                  Сбросить
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn"
+                aria-label="Повторить поиск"
+                onClick={() => void load()}
+              >
+                Искать
               </button>
             </div>
             <div className="card table-wrap">
@@ -984,7 +1186,18 @@ export default function GeoRangesPage() {
                               ? 'IP/подсеть не входит ни в один диапазон базы GeoIP.'
                               : textSearchActive
                                 ? 'Измените текстовый запрос или очистите фильтр.'
-                                : 'Загрузите CSV или добавьте диапазоны со страницы IP без координат.'
+                                : 'Загрузите CSV или добавьте диапазоны со страницы «Без координат».'
+                          }
+                          action={
+                            ipLookupActive || textSearchActive ? (
+                              <button type="button" className="btn sm" onClick={clearBaseFilters}>
+                                Сбросить фильтры
+                              </button>
+                            ) : (
+                              <Link className="btn sm" to="/geo-missing">
+                                Без координат
+                              </Link>
+                            )
                           }
                         />
                       </td>
@@ -1017,14 +1230,16 @@ export default function GeoRangesPage() {
                         <td
                           className={`mono geo-cell${offMap ? ' is-off-map-coord' : ''}`}
                           title={offMap ? 'На карте не появится: 0, 0' : undefined}
+                          aria-label={offMap ? 'не на карте' : undefined}
                         >
-                          {offMap ? '0*' : r.lat}
+                          {offMap ? '—' : r.lat}
                         </td>
                         <td
                           className={`mono geo-cell${offMap ? ' is-off-map-coord' : ''}`}
                           title={offMap ? 'На карте не появится: 0, 0' : undefined}
+                          aria-label={offMap ? 'не на карте' : undefined}
                         >
-                          {offMap ? '0*' : r.lon}
+                          {offMap ? '—' : r.lon}
                         </td>
                         <td className="actions">
                           <button
@@ -1042,22 +1257,7 @@ export default function GeoRangesPage() {
                 </tbody>
               </table>
             </div>
-            <section className="card card-compact geo-danger-zone" aria-label="Опасная зона">
-              <h3 className="card-title">Опасная зона</h3>
-              <p className="hint">
-                Очистите базу перед загрузкой большого CSV, иначе файл может не приняться. После
-                очистки карта останется без координат, пока вы не загрузите базу снова.
-              </p>
-              <button
-                type="button"
-                className="btn danger"
-                disabled={busy}
-                onClick={() => setClearOpen(true)}
-              >
-                Очистить базу
-              </button>
-            </section>
-          </>
+          </div>
         )}
       </div>
       {edit ? (
@@ -1070,7 +1270,7 @@ export default function GeoRangesPage() {
         >
           <form
             ref={editDialogRef}
-            className="modal"
+            className="modal geo-ranges-edit-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="geo-edit-title"
@@ -1116,9 +1316,9 @@ export default function GeoRangesPage() {
                 disabled={busy}
                 onClick={() => setDeleteOpen(true)}
               >
-                Удалить диапазон
+                Удалить
               </button>
-              <span className="geo-ranges-edit-actions-spacer" />
+              <span className="geo-ranges-edit-actions-spacer" aria-hidden="true" />
               <button type="button" className="btn" disabled={busy} onClick={() => setEdit(null)}>
                 Отмена
               </button>
@@ -1138,10 +1338,12 @@ export default function GeoRangesPage() {
           }}
         >
           <div
+            ref={deleteDialogRef}
             className="modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby={deleteTitleId}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id={deleteTitleId}>Удалить диапазон?</h3>
@@ -1225,7 +1427,15 @@ export default function GeoRangesPage() {
             }
           }}
         >
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="geo-upload-title">
+          <div
+            ref={uploadDialogRef}
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="geo-upload-title"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 id="geo-upload-title">Загрузить CSV поверх большой базы?</h3>
             <p className="hint" style={{ marginBottom: 16 }}>
               В базе уже {fmtNumber(totalInDb)} диапазонов. Полный CSV без очистки часто не
@@ -1275,7 +1485,15 @@ export default function GeoRangesPage() {
             if (e.target === e.currentTarget && !entBusy) setRemoveNet(null);
           }}
         >
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="geo-unmark-title">
+          <div
+            ref={unmarkDialogRef}
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="geo-unmark-title"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 id="geo-unmark-title">Снять отметку?</h3>
             <p className="hint" style={{ marginBottom: 16 }}>
               Сеть {removeNet.network || 'н/д'}

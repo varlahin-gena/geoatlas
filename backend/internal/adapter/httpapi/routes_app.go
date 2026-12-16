@@ -125,6 +125,9 @@ func (w *routeWiring) registerMapRoutes() {
 	w.handle("POST", "/api/reputation/feeds",
 		chain(http.HandlerFunc(w.rep.AddFeed), w.opsMW, w.csrf, maxBytesMW(maxJSONBodySize)),
 	)
+	w.handle("PATCH", "/api/reputation/feeds/{name}",
+		chain(http.HandlerFunc(w.rep.UpdateFeed), w.opsMW, w.csrf, maxBytesMW(maxJSONBodySize)),
+	)
 	w.handle("DELETE", "/api/reputation/feeds/{name}",
 		chain(http.HandlerFunc(w.rep.RemoveFeed), w.opsMW, w.csrf),
 	)

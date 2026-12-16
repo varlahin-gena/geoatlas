@@ -65,9 +65,13 @@ const NotFoundPage = lazyRetry(() => import('@/pages/NotFound/NotFoundPage'), { 
 
 function Lazy({ children, label }: { children: React.ReactNode; label?: string }) {
   const loadingLabel = label ? `Загрузка: ${label}` : 'Загрузка…';
+  // Map chunk is large; 5s stuck alarm fires before decode finishes on cold VPS.
+  const stuckAfterMs = label === 'карта' ? 20_000 : undefined;
   return (
     <ErrorBoundary label={label}>
-      <Suspense fallback={<PageLoading label={loadingLabel} />}>{children}</Suspense>
+      <Suspense fallback={<PageLoading label={loadingLabel} stuckAfterMs={stuckAfterMs} />}>
+        {children}
+      </Suspense>
     </ErrorBoundary>
   );
 }

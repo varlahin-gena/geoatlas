@@ -1,17 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AnomalyEvent } from '@/api/anomalies';
 import {
+  anomalyActionLabel,
+  anomalyActionTone,
   anomalyCodeLabel,
   anomalyEndpointLabel,
   anomalyEventsHours,
   anomalyEventsQuery,
   anomalyMapHref,
   anomalyPeersHours,
+  anomalyPeersPeriodLabel,
   anomalyPeersPeriodQuery,
   anomalyPeersScopeLabel,
   compareAnomalies,
+  episodeLeadLabel,
+  formatAlertCountRu,
   formatAnomalyDescription,
   formatAnomalyWindow,
+  formatPeersPeriod,
   investigateHref,
   investigationTemplateName,
   matchesAnomalySearch,
@@ -39,6 +45,8 @@ describe('anomalyDisplay', () => {
   it('filters rows by search text', () => {
     expect(matchesAnomalySearch(item, '203.0.113')).toBe(true);
     expect(matchesAnomalySearch(item, 'missing')).toBe(false);
+    expect(matchesAnomalySearch({ ...item, assigned_to: 'ivan' }, 'ivan')).toBe(true);
+    expect(matchesAnomalySearch({ ...item, ack_by: 'olga' }, 'olga')).toBe(true);
   });
 
   it('maps detector codes to Russian labels', () => {
@@ -118,8 +126,102 @@ describe('anomalyDisplay', () => {
     ).toEqual({
       subject: 'с 203.0.113.5',
     });
+    expect(
+      formatAnomalyDescription({
+        ...item,
+        code_label: 'Сканирование портов',
+        title: 'Сканирование портов · с 203.0.113.5',
+      }),
+    ).toEqual({
+      subject: 'с 203.0.113.5',
+    });
     expect(formatAnomalyDescription(item)).toEqual({
       subject: 'Scan from 203.0.113.5',
+    });
+  });
+
+  it('leads geo alerts with address and keeps the event count off the subject', () => {
+    expect(
+      formatAnomalyDescription({
+        code: 'new_country_dst',
+        code_label: 'Новая страна',
+        title: 'Новая страна · 203.0.113.5 · US · 12 событий за час',
+        src_ip: '203.0.113.5',
+        dst_country: 'US',
+        event_count: 12,
+      } as AnomalyEvent),
+    ).toEqual({
+      subject: '203.0.113.5 → US',
+      delta: '12 событий за час',
+    });
+    expect(
+      formatAnomalyDescription({
+        code: 'new_country_dst',
+        code_label: 'Новая страна',
+        title: 'Новая страна · 203.0.113.5 · Германия · 4 событий за час',
+      } as AnomalyEvent),
+    ).toEqual({
+      subject: '203.0.113.5 → Германия',
+      delta: '4 событий за час',
+    });
+    expect(
+      formatAnomalyDescription({
+        code: 'unknown_geo',
+        src_ip: '10.0.0.8',
+        dst_ip: '198.51.100.9',
+        dst_city: 'Берлин',
+        dst_country: 'Германия',
+        event_count: 3,
+      } as AnomalyEvent),
+    ).toEqual({
+      subject: '10.0.0.8 → Берлин, Германия',
+      detail: '198.51.100.9',
+    });
+    expect(
+      formatAnomalyDescription({
+        code: 'new_country_dst',
+        title: 'Новая страна · 10.1.1.1 · US · 9 событий',
+        src_ip: '10.1.1.1',
+        dst_country: 'US',
+        event_count: 9,
+      } as AnomalyEvent),
+    ).toEqual({ subject: '10.1.1.1 → US' });
+  });
+
+  it('labels firewall actions and alert plurals', () => {
+    expect(anomalyActionLabel('allow')).toBe('Разрешено');
+    expect(anomalyActionLabel('allowed')).toBe('Разрешено');
+    expect(anomalyActionLabel('accept')).toBe('Разрешено');
+    expect(anomalyActionLabel('permit')).toBe('Разрешено');
+    expect(anomalyActionLabel('pass')).toBe('Разрешено');
+    expect(anomalyActionLabel('drop')).toBe('Заблокировано');
+    expect(anomalyActionLabel('deny')).toBe('Заблокировано');
+    expect(anomalyActionLabel('block')).toBe('Заблокировано');
+    expect(anomalyActionLabel('blocked')).toBe('Заблокировано');
+    expect(anomalyActionLabel('')).toBe('н/д');
+    expect(anomalyActionLabel('custom')).toBe('custom');
+    expect(anomalyActionTone('permit')).toBe('allow');
+    expect(anomalyActionTone('deny')).toBe('block');
+    expect(anomalyActionTone('custom')).toBe('');
+    expect(formatAlertCountRu(1)).toBe('1 алерт');
+    expect(formatAlertCountRu(2)).toBe('2 алерта');
+    expect(formatAlertCountRu(5)).toBe('5 алертов');
+    expect(formatAlertCountRu(11)).toBe('11 алертов');
+    expect(formatAlertCountRu(21)).toBe('21 алерт');
+  });
+
+  it('names an episode by anchor, place, or a short fingerprint', () => {
+    expect(episodeLeadLabel({ anchor_ip: '10.0.0.1', episode_id: 'abc' })).toEqual({
+      label: '10.0.0.1',
+      title: 'abc',
+    });
+    expect(episodeLeadLabel({ episode_id: 'deadbeef', fingerprints: ['fp-long-1'] }, 'Берлин')).toEqual({
+      label: 'Берлин',
+      title: 'deadbeef',
+    });
+    expect(episodeLeadLabel({ fingerprints: ['0123456789abcdef'] })).toEqual({
+      label: '01234567',
+      title: '0123456789abcdef',
     });
   });
 
@@ -163,6 +265,14 @@ describe('anomalyDisplay', () => {
     const win = formatAnomalyWindow('2026-11-11T03:22:26.000Z', '2026-11-11T03:37:26.000Z');
     expect(win.title).toContain('→');
     expect(win.label).toMatch(/^\d{2}:\d{2}–\d{2}:\d{2}$/);
+    const withDay = formatAnomalyWindow(
+      '2026-11-11T03:22:26.000Z',
+      '2026-11-11T03:37:26.000Z',
+      { withDay: true },
+    );
+    expect(withDay.label).toMatch(/^\d{2}\.\d{2} \d{2}:\d{2}–\d{2}:\d{2}$/);
+    const span = formatAnomalyWindow('2026-11-11T12:00:00.000Z', '2026-11-13T12:00:00.000Z');
+    expect(span.label).toMatch(/^\d{2}\.\d{2} \d{2}:\d{2}–\d{2}\.\d{2} \d{2}:\d{2}$/);
   });
 
   it('builds human peers scope labels', () => {
@@ -184,7 +294,7 @@ describe('anomalyDisplay', () => {
         } as AnomalyEvent,
         24,
       ),
-    ).toBe('Связи за 24 ч, источник 1.0.1.50');
+    ).toBe('Связи за 24 часа, источник 1.0.1.50');
   });
 
   it('widens peers period like the map jump (default ≥1d + alert age)', () => {
@@ -198,7 +308,13 @@ describe('anomalyDisplay', () => {
     } as AnomalyEvent;
     expect(anomalyPeersPeriodQuery(old)).toBe('days=1');
     expect(anomalyPeersHours(old)).toBe(24);
+    expect(anomalyPeersPeriodLabel(old)).toBe('1 сутки');
     expect(anomalyPeersPeriodQuery(item)).toBe('days=1');
+    expect(formatPeersPeriod('hours=24', 24)).toBe('24 часа');
+    expect(formatPeersPeriod('hours=3', 3)).toBe('3 ч');
+    expect(formatPeersPeriod('days=3', 72)).toBe('3 суток');
+    expect(formatPeersPeriod('days=7', 168)).toBe('7 суток');
+    expect(formatPeersPeriod('days=21', 504)).toBe('21 сутки');
     vi.useRealTimers();
   });
 });

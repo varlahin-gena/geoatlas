@@ -17,21 +17,24 @@ import { ContentSkeleton, EmptyState } from '@/components/Skeleton';
 import { useToast } from '@/components/Toast';
 import { auditActionLabel, formatAuditRow } from '@/lib/auditFormat';
 import { fmtDate, fmtNumber } from '@/lib/format';
+import { useDirtyNavigationGuard } from '@/hooks/useDirtyNavigationGuard';
 import { usePolling } from '@/lib/usePolling';
 import { linkErrorMessage } from './systemFormat';
 import {
   ACCESS_CARD_TITLE,
   CSRF_HELP,
+  CURRENT_SESSION_BADGE,
+  JOURNAL_EVENT_OPTIONS,
   JOURNAL_HINT,
   JOURNAL_TITLE,
   LOCKOUTS_EMPTY,
   SESSION_TTL_LEAD,
-  THREAT_DEFS,
   THREATS_EMPTY,
   activeThreats,
   asOfStamp,
   auditDetailsForCell,
   groupSessionsByUser,
+  isCurrentSession,
   lockoutUntilLabel,
   policyApiError,
   policyFieldErrors,
@@ -116,6 +119,10 @@ export function SystemSecurityTab() {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   dirtyRef.current = !samePolicy(policy, savedPolicy);
+  useDirtyNavigationGuard(
+    !samePolicy(policy, savedPolicy),
+    'Политика блокировки не сохранена. Уйти со страницы?',
+  );
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const quiet = dataRef.current != null;
@@ -267,13 +274,24 @@ export function SystemSecurityTab() {
 
   const confirmCopy = (() => {
     if (!confirm) return null;
-    if (confirm.kind === 'one') return revokeSessionCopy(confirm.session, sameUser(confirm.session.username, user?.username));
+    if (confirm.kind === 'one') {
+      const current = isCurrentSession(confirm.session.id, data?.current_session_id);
+      return revokeSessionCopy(
+        confirm.session,
+        sameUser(confirm.session.username, user?.username),
+        current,
+      );
+    }
     if (confirm.kind === 'all') {
       return revokeUserCopy(confirm.username, confirm.count, sameUser(confirm.username, user?.username));
     }
     return {
-      title: 'Сохранить жёсткую блокировку?',
-      message: `${policySentence(policy)}. Так блокировка заметно жёстче обычных 10 ошибок за 1 минуту.`,
+      title: policyIsExtreme(policy)
+        ? 'Сохранить жёсткую блокировку?'
+        : 'Сохранить политику блокировки?',
+      message: policyIsExtreme(policy)
+        ? `${policySentence(policy)}. Так блокировка заметно жёстче обычных 10 ошибок за 1 минуту.`
+        : `${policySentence(policy)}.`,
     };
   })();
 
@@ -326,6 +344,12 @@ export function SystemSecurityTab() {
           {refreshing ? 'Обновление…' : 'Обновить'}
         </button>
       </div>
+
+      <section className={`card https-posture${posture?.tls?.configured ? '' : ' https-posture--warn'}`}>
+        <h3 className="card-title">Шифрование HTTPS</h3>
+        <p className="hint">{tlsValue}</p>
+        <Link to="/tls">Открыть сертификаты</Link>
+      </section>
 
       <section className="card">
         <div className="card-head">
@@ -388,15 +412,26 @@ export function SystemSecurityTab() {
                               setConfirm({ kind: 'all', username: group.username, count: group.sessions.length })
                             }
                           >
-                            Завершить все входы {group.username}
+                            Все входы
                           </button>
                         </td>
                       </tr>
                       {group.sessions.map((s) => {
                         const expiry = sessionExpiryParts(s, now);
+                        const current = isCurrentSession(s.id, data?.current_session_id);
                         return (
-                          <tr key={s.id} className="session-row">
-                            <td>{securityRoleLabel(s.role)}</td>
+                          <tr
+                            key={s.id}
+                            className={`session-row${current ? ' is-current' : ''}`}
+                          >
+                            <td>
+                              {securityRoleLabel(s.role)}
+                              {current ? (
+                                <span className="you-badge session-current-badge">
+                                  {CURRENT_SESSION_BADGE}
+                                </span>
+                              ) : null}
+                            </td>
                             <td className="mono">{s.ip || 'н/д'}</td>
                             <td className="ua" title={s.user_agent || ''}>
                               {shortUserAgent(s.user_agent)}
@@ -411,15 +446,21 @@ export function SystemSecurityTab() {
                             </td>
                             <td className="actions">
                               <div className="row-actions">
-                                <button
-                                  type="button"
-                                  className="btn"
-                                  disabled={busyId === s.id}
-                                  aria-label={revokeButtonLabel(s.username, s.ip)}
-                                  onClick={() => setConfirm({ kind: 'one', session: s })}
-                                >
-                                  Завершить
-                                </button>
+                                {current ? (
+                                  <span className="session-current-hint" title="Этот браузер">
+                                    Этот браузер
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn"
+                                    disabled={busyId === s.id}
+                                    aria-label={revokeButtonLabel(s.username, s.ip)}
+                                    onClick={() => setConfirm({ kind: 'one', session: s })}
+                                  >
+                                    Завершить
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -435,7 +476,10 @@ export function SystemSecurityTab() {
       </section>
 
       {!locked.length ? (
-        <p className="security-quiet">{LOCKOUTS_EMPTY}</p>
+        <p className="security-quiet">
+          {LOCKOUTS_EMPTY}
+          {loadedAt ? ` Срез ${asOfStamp(loadedAt)}.` : ''}
+        </p>
       ) : (
         <section className="card">
           <h3 className="card-title is-alert">
@@ -545,16 +589,23 @@ export function SystemSecurityTab() {
               </p>
             ) : null}
           </div>
+          {policyDirty ? (
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={savingPolicy}
+              onClick={() => {
+                setPolicy(savedPolicy);
+                setApiErrors({});
+              }}
+            >
+              Отменить
+            </button>
+          ) : null}
           <button type="submit" className="btn primary" disabled={!policyDirty || policyInvalid || savingPolicy}>
             {savingPolicy ? 'Сохранение…' : 'Сохранить'}
           </button>
         </form>
-      </section>
-
-      <section className={`card https-posture${posture?.tls?.configured ? '' : ' https-posture--warn'}`}>
-        <h3 className="card-title">Шифрование HTTPS</h3>
-        <p className="hint">{tlsValue}</p>
-        <Link to="/tls">Открыть сертификаты</Link>
       </section>
 
       <section className="card">
@@ -588,10 +639,11 @@ export function SystemSecurityTab() {
 
       <section className="card">
         <h3 className="card-title">Отклонённые запросы</h3>
-        <p className="hint">{CSRF_HELP}</p>
         {!threats.length ? (
           <p className="security-quiet">{THREATS_EMPTY}</p>
         ) : (
+          <>
+        <p className="hint">{CSRF_HELP}</p>
           <div className="table-wrap">
             <table className="auth-fails-table perimeter-table">
               <thead>
@@ -628,6 +680,7 @@ export function SystemSecurityTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
@@ -660,7 +713,7 @@ export function SystemSecurityTab() {
             <span>Событие</span>
             <select className="input" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)}>
               <option value="">Все события</option>
-              {THREAT_DEFS.map((row) => (
+              {JOURNAL_EVENT_OPTIONS.map((row) => (
                 <option key={row.action} value={row.action}>
                   {row.label}
                 </option>
@@ -680,7 +733,9 @@ export function SystemSecurityTab() {
         {!recent.length ? (
           <EmptyState compact title="Пока пусто" description="Здесь будут удачные и неудачные попытки входа." />
         ) : !recentFiltered.length ? (
-          <p className="hint">Нет записей по этому фильтру.</p>
+          <p className="hint">
+            Нет записей по этому фильтру. Сбросьте фильтр или выберите другое событие.
+          </p>
         ) : (
           <div className="table-wrap">
             <table className="auth-fails-table">

@@ -6,6 +6,8 @@
 
 web
 
+**Viewport / devices:** desktop-only product. Mobile and phone layouts are **out of scope** for design, critique fixes, and QA priority — the system is not intended for use on mobile devices. Do not spend critique polish or feature work on ≤640px / touch targets unless the user explicitly reopens that scope.
+
 ## Users
 
 Primary user: оператор SOC у карты — разбирает географию и характер потоков МСЭ, аномалии и алерты в одном рабочем месте.

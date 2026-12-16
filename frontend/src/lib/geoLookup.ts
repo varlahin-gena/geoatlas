@@ -46,19 +46,32 @@ function parseIPOrSubnet(
   if (cidr) {
     const ip = cidr[1];
     const bits = Number(cidr[2]);
-    if (isIPv4(ip) && bits >= 0 && bits <= 32) {
-      const range = cidrToRangeLabel(ip, bits);
-      if (range) return { mode: 'network', q: range, label: v };
+    if (!isIPv4(ip)) {
+      return { mode: 'invalid', message: 'Октет IP должен быть 0–255' };
     }
+    if (bits < 0 || bits > 32) {
+      return { mode: 'invalid', message: 'Префикс CIDR должен быть 0–32' };
+    }
+    const range = cidrToRangeLabel(ip, bits);
+    if (range) return { mode: 'network', q: range, label: v };
   }
 
   const range = v.match(
     /^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\s*-\s*(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/,
   );
-  if (range && isIPv4(range[1]) && isIPv4(range[2])) {
+  if (range) {
+    if (!isIPv4(range[1]) || !isIPv4(range[2])) {
+      return { mode: 'invalid', message: 'Октет IP должен быть 0–255' };
+    }
     return { mode: 'network', q: `${range[1]}-${range[2]}`, label: v };
   }
 
+  // Complete IPv4 shape with a bad octet (e.g. 999.1.1.1) — error, not "keep typing".
+  if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v)) {
+    return { mode: 'invalid', message: 'Октет IP должен быть 0–255' };
+  }
+
+  // Incomplete digit-ish input (1.2., 10.0.0.0/, …) — wait for more.
   if (/^[\d./\s-]+$/.test(v)) return { mode: 'pending' };
 
   return {

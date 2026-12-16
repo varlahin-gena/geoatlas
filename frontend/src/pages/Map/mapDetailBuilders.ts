@@ -5,6 +5,7 @@ import { reputationDetailRows } from './mapReputation';
 import { hasCoords } from './mapLayers';
 import type {
   DetailAction,
+  DetailEndpoint,
   DetailSection,
   DetailState,
   MapLine,
@@ -22,34 +23,31 @@ const colorByStatus: Record<string, string> = {
 
 const statusLabelRu: Record<string, string> = {
   allowed: 'Разрешено',
+  allow: 'Разрешено',
   blocked: 'Заблокировано',
+  block: 'Заблокировано',
+  deny: 'Заблокировано',
+  drop: 'Заблокировано',
+  reject: 'Заблокировано',
   unknown: 'Неизвестно',
 };
 
-function lineEndpointKeyLabel(groupBy: string): string {
-  switch (groupBy) {
-    case 'ip':
-      return 'IP';
-    case 'subnet':
-      return 'Подсеть';
-    case 'city':
-      return 'Город';
-    case 'country':
-      return 'Страна';
-    case 'continent':
-      return 'Континент';
-    case 'city_country':
-      return 'Город / страна';
-    default:
-      return 'Узел';
-  }
+/** Vendor last_action → RU; unknown values stay as-is for the chip. */
+function firewallActionLabelRu(action: string | undefined | null): string {
+  const key = (action || '').trim().toLowerCase();
+  if (!key) return '';
+  return statusLabelRu[key] || action || '';
 }
 
-function lineDetailSampleKey(label: string, coarse: boolean): string {
-  return coarse ? label : label;
+export interface LineDetailOpts {
+  points?: Record<string, MapPoint>;
+  srcActions?: DetailAction[];
+  dstActions?: DetailAction[];
+  onOpenSrc?: () => void;
+  onOpenDst?: () => void;
 }
 
-function lineEndpointRows(
+function lineEndpointView(
   side: {
     key: string;
     label?: string;
@@ -60,35 +58,25 @@ function lineEndpointRows(
   },
   groupBy: string,
   coarse: boolean,
-) {
+): { primary: string; meta: string } {
   const showLabel = !!(side.label && side.label !== side.key);
-  const showCountry = groupBy !== 'country' && groupBy !== 'continent';
-  const rows: { key: string; value: string }[] = [];
-  // Coarse grouping: human label first; hide raw composite keys like city:country:RU.
-  if (coarse && showLabel) {
-    rows.push({ key: lineEndpointKeyLabel(groupBy), value: side.label || '' });
-  } else {
-    rows.push({ key: lineEndpointKeyLabel(groupBy), value: side.key });
-    if (showLabel) rows.push({ key: 'Метка', value: side.label || '' });
+  const primary = coarse && showLabel ? side.label || side.key : side.key;
+  const bits: string[] = [];
+  if (!coarse && showLabel) bits.push(side.label || '');
+  if (side.port) bits.push(`порт ${side.port}`);
+  if (side.zone) bits.push(side.zone);
+  if (side.city && groupBy !== 'city' && groupBy !== 'city_country') bits.push(side.city);
+  if (groupBy !== 'country' && groupBy !== 'continent') {
+    const country = mapRuCountry(side.country);
+    if (country && country !== 'Неизвестно') bits.push(country);
   }
-  rows.push(
-    { key: lineDetailSampleKey('Порт', coarse), value: side.port ? String(side.port) : '' },
-    { key: lineDetailSampleKey('Зона', coarse), value: side.zone || '' },
-  );
-  if (side.city) {
-    rows.push({ key: 'Город', value: side.city });
-  }
-  if (showCountry) {
-    rows.push({ key: 'Страна', value: mapRuCountry(side.country) });
-  }
-  return rows;
+  return { primary, meta: bits.filter(Boolean).join(' · ') };
 }
 
 export function buildLineDetail(
   line: MapLine,
   groupBy: string,
-  actions: DetailAction[],
-  points?: Record<string, MapPoint>,
+  opts: LineDetailOpts = {},
 ): DetailState {
   const coarse =
     groupBy === 'subnet' ||
@@ -96,84 +84,103 @@ export function buildLineDetail(
     groupBy === 'country' ||
     groupBy === 'continent' ||
     groupBy === 'city_country';
+  const points = opts.points;
   const srcPoint = points?.[line.src];
   const dstPoint = points?.[line.dst];
   const status = line.status || '';
   const statusColor = colorByStatus[status] || '';
   const statusLabel = statusLabelRu[status] || status || 'н/д';
-  const repRows = [
-    ...reputationDetailRows('Источник', line.src, line.src_reputation),
-    ...reputationDetailRows('Назначение', line.dst, line.dst_reputation),
+  const lastActionLabel = firewallActionLabelRu(line.last_action);
+
+  const srcView = lineEndpointView(
+    {
+      key: line.src,
+      label: line.src_label,
+      port: line.src_port,
+      zone: line.src_zone,
+      country: line.src_country || srcPoint?.country,
+      city: srcPoint?.city,
+    },
+    groupBy,
+    coarse,
+  );
+  const dstView = lineEndpointView(
+    {
+      key: line.dst,
+      label: line.dst_label,
+      port: line.dst_port,
+      zone: line.dst_zone,
+      country: line.dst_country || dstPoint?.country,
+      city: dstPoint?.city,
+    },
+    groupBy,
+    coarse,
+  );
+
+  const endpoints: DetailEndpoint[] = [
+    {
+      side: 'src',
+      label: 'Источник',
+      primary: srcView.primary,
+      meta: srcView.meta || undefined,
+      actions: opts.srcActions,
+      onOpen: opts.onOpenSrc,
+      reputation: reputationDetailRows('', line.src, line.src_reputation),
+    },
+    {
+      side: 'dst',
+      label: 'Назначение',
+      primary: dstView.primary,
+      meta: dstView.meta || undefined,
+      actions: opts.dstActions,
+      onOpen: opts.onOpenDst,
+      reputation: reputationDetailRows('', line.dst, line.dst_reputation),
+    },
   ];
-  const sections: DetailSection[] = [
-    {
-      title: 'Связь',
-      rows: [
-        { key: 'Событий', value: fmtNumber(line.count) },
-        { key: 'Разрешено', value: fmtNumber(line.allowed_count), color: 'green' },
-        { key: 'Заблокировано', value: fmtNumber(line.blocked_count), color: 'red' },
-        { key: 'Исходящие байты', value: fmtBytes(line.bytes_sent) },
-        { key: 'Входящие байты', value: fmtBytes(line.bytes_recv) },
-      ],
-    },
-    {
-      title: 'Источник',
-      rows: lineEndpointRows(
-        {
-          key: line.src,
-          label: line.src_label,
-          port: line.src_port,
-          zone: line.src_zone,
-          country: line.src_country || srcPoint?.country,
-          city: srcPoint?.city,
-        },
-        groupBy,
-        coarse,
-      ),
-    },
-    {
-      title: 'Назначение',
-      rows: lineEndpointRows(
-        {
-          key: line.dst,
-          label: line.dst_label,
-          port: line.dst_port,
-          zone: line.dst_zone,
-          country: line.dst_country || dstPoint?.country,
-          city: dstPoint?.city,
-        },
-        groupBy,
-        coarse,
-      ),
-    },
-  ];
-  if (repRows.length) {
-    sections.push({ title: 'Репутация', rows: repRows });
+
+  const chips = [line.proto, line.rule, line.device].filter((v): v is string => !!v);
+  if (lastActionLabel && lastActionLabel !== statusLabel) {
+    chips.push(`Последнее: ${lastActionLabel}`);
   }
-  sections.push({
-    title: 'Параметры',
-    rows: [
-      { key: lineDetailSampleKey('Протокол', coarse), value: line.proto || '' },
-      { key: lineDetailSampleKey('Правило', coarse), value: line.rule || '' },
-      { key: lineDetailSampleKey('Устройство', coarse), value: line.device || '' },
-      { key: 'Последнее действие', value: line.last_action || '' },
-    ],
-  });
 
   return {
     kind: 'line',
     title: `${line.src_label || line.src} → ${line.dst_label || line.dst}`,
-    actions,
+    actions: [],
+    edgeSrc: line.src,
+    edgeDst: line.dst,
     hero: {
       statusLabel,
       statusColor,
       metrics: [
-        { label: 'События', value: fmtNumber(line.count) },
-        { label: 'Исх. байты', value: fmtBytes(line.bytes_sent) },
-        { label: 'Вх. байты', value: fmtBytes(line.bytes_recv) },
+        {
+          label: 'Разрешено',
+          value: fmtNumber(line.allowed_count),
+          color: 'green',
+          hint: 'События с разрешающим действием',
+        },
+        {
+          label: 'Заблокировано',
+          value: fmtNumber(line.blocked_count),
+          color: 'red',
+          hint: 'События с блокирующим действием',
+        },
+        { label: 'События', value: fmtNumber(line.count), hint: 'Всего событий по связи за период' },
+        {
+          label: 'Исх. байты',
+          value: fmtBytes(line.bytes_sent),
+          hint: 'Исходящие байты (источник → назначение)',
+        },
+        {
+          label: 'Вх. байты',
+          value: fmtBytes(line.bytes_recv),
+          hint: 'Входящие байты (назначение → источник)',
+        },
       ],
     },
-    sections,
+    endpoints,
+    chips: chips.length ? chips : undefined,
+    sections: [],
   };
 }
 

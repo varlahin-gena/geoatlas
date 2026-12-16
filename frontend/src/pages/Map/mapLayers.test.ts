@@ -16,6 +16,7 @@ import {
   flowRankAlpha,
   greatCircleOffScreenOnMercator,
   hasCoords,
+  partitionArcLinesForHighlight,
   statusRGB,
   topByCount,
   shouldUseGreatCircleArcOnMap,
@@ -43,11 +44,14 @@ describe('mapLayers helpers', () => {
     expect(flowRankAlpha(4, 5)).toBe(22);
   });
 
-  it('arcEndpointAlpha: block sharp, allow muted, target fades, dim siblings', () => {
+  it('arcEndpointAlpha: volume-first; block slight nudge; target fades; dim siblings', () => {
     const allowSrc = arcEndpointAlpha(100, 'allowed', 'source', 'normal', false);
     const allowTgt = arcEndpointAlpha(100, 'allowed', 'target', 'normal', false);
     const blockSrc = arcEndpointAlpha(100, 'blocked', 'source', 'normal', false);
+    // Allow stays near rank alpha (was crushed at 0.55); block only a light lift.
+    expect(allowSrc).toBeGreaterThanOrEqual(90);
     expect(blockSrc).toBeGreaterThan(allowSrc);
+    expect(blockSrc / allowSrc).toBeLessThan(1.2);
     expect(allowTgt).toBeLessThan(allowSrc);
     expect(arcEndpointAlpha(100, 'allowed', 'source', 'dim', false)).toBeLessThan(
       Math.round(allowSrc * 0.5),
@@ -57,13 +61,25 @@ describe('mapLayers helpers', () => {
     );
   });
 
-  it('arcPixelWidth stays thin; blocked thicker; highlight lifts', () => {
+  it('arcPixelWidth stays thin; count owns weight; highlight lifts', () => {
     const allow = arcPixelWidth(16, 'allowed', 'normal', false);
     const block = arcPixelWidth(16, 'blocked', 'normal', false);
     expect(allow).toBeLessThanOrEqual(3);
-    expect(block).toBeGreaterThan(allow);
-    expect(arcPixelWidth(16, 'allowed', 'highlight', false)).toBeGreaterThan(allow);
+    expect(block).toBe(allow);
+    expect(arcPixelWidth(16, 'allowed', 'highlight', false)).toBeGreaterThan(allow + 2);
     expect(arcPixelWidth(16, 'allowed', 'dim', false)).toBeLessThan(allow);
+  });
+
+  it('partitionArcLinesForHighlight puts open edges in the top layer set', () => {
+    const lines: MapLine[] = [
+      { src: 'a', dst: 'b', count: 3 },
+      { src: 'c', dst: 'd', count: 9 },
+      { src: 'e', dst: 'f', count: 1 },
+    ];
+    const { rest, highlighted } = partitionArcLinesForHighlight(lines, ['c\0d']);
+    expect(highlighted.map((l) => l.src)).toEqual(['c']);
+    expect(rest.map((l) => l.src)).toEqual(['a', 'e']);
+    expect(partitionArcLinesForHighlight(lines, undefined).highlighted).toEqual([]);
   });
 
   it('hasCoords rejects missing or zero endpoints', () => {

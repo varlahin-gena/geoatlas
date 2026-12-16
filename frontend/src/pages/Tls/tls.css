@@ -1,6 +1,27 @@
 /* Hallmark · built: the project · redesign: polish · scope: app · v2.0.0 */
 .tls-card.card {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  position: relative;
+}
+
+.tls-card.is-refreshing::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  pointer-events: none;
+  animation: tls-refresh-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes tls-refresh-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 .tls-card .card-title,
@@ -13,7 +34,7 @@
 }
 
 .tls-health {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -67,8 +88,8 @@
 .tls-files-row {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 0 0 14px;
+  gap: 8px;
+  margin: 0 0 16px;
 }
 
 .tls-files {
@@ -96,13 +117,20 @@
   color: var(--text);
 }
 
+.tls-file-chip.is-missing {
+  border-left: 3px solid var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 35%, var(--border));
+  background: var(--warn-bg-soft);
+  color: var(--text);
+}
+
 .tls-file-chip.is-bak {
   border-color: var(--warn-border);
   color: var(--text);
 }
 
 .tls-details {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   font-size: 12px;
 }
 
@@ -117,7 +145,7 @@
 }
 
 .tls-status-note {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   font-size: 12px;
   line-height: 1.45;
   color: var(--text-dim);
@@ -127,7 +155,7 @@
 .tls-cert-summary {
   display: grid;
   gap: 10px;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -152,6 +180,20 @@
   font-weight: 600;
   line-height: 1.35;
   word-break: break-word;
+}
+
+.tls-fp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.tls-fp-row .tls-fingerprint {
+  flex: 1 1 12rem;
+  margin-top: 0;
+  min-width: 0;
 }
 
 .tls-fingerprint {
@@ -181,7 +223,7 @@
 }
 
 .tls-upload-lead {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   font-size: 12px;
   line-height: 1.45;
   color: var(--text-dim);
@@ -219,7 +261,7 @@
 }
 
 .tls-clear-picks {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
 }
 
 .tls-upload-form .tls-card-actions {
@@ -227,7 +269,7 @@
 }
 
 .tls-banner {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--warn-border);
@@ -260,7 +302,7 @@
 }
 
 .tls-end-state {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--border);

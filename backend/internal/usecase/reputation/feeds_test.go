@@ -63,6 +63,9 @@ type stubRefresher struct {
 func (s *stubRefresher) RefreshAll(ctx context.Context, force bool) (usecasereputation.RefreshResult, error) {
 	return usecasereputation.RefreshResult{}, nil
 }
+func (s *stubRefresher) RefreshOne(ctx context.Context, name string, force bool) (usecasereputation.RefreshResult, error) {
+	return usecasereputation.RefreshResult{Updated: []string{name}}, nil
+}
 func (s *stubRefresher) SetFeeds(feeds []usecasereputation.Feed) { s.feeds = feeds }
 
 func TestAddRemoveFeed(t *testing.T) {
@@ -115,5 +118,64 @@ func TestAddRemoveFeed(t *testing.T) {
 	}
 	if len(ref.feeds) != 0 {
 		t.Fatalf("refresher should be empty: %+v", ref.feeds)
+	}
+}
+
+func TestUpdateFeedEnableDisableAndEdit(t *testing.T) {
+	orig := safeurl.LookupIPv4
+	t.Cleanup(func() { safeurl.LookupIPv4 = orig })
+	safeurl.LookupIPv4 = func(host string) ([]net.IP, error) {
+		return []net.IP{net.ParseIP("93.184.216.34")}, nil
+	}
+
+	path := filepath.Join(t.TempDir(), "feeds.json")
+	store := reputationfeedsfile.New(path)
+	if err := store.Save(nil); err != nil {
+		t.Fatal(err)
+	}
+	mem := &memStore{lists: map[string][]model.ReputationRange{
+		"dshield": {{ListName: "dshield", StartIP: 1, EndIP: 2}},
+	}}
+	ref := &stubRefresher{}
+	svc := usecasereputation.New(mem, memIndex{}, reputationcodec.New(), ref, store)
+
+	if err := svc.AddFeed(context.Background(), usecasereputation.Feed{
+		Name: "dshield", URL: "https://example.com/dshield.netset", Category: "attacks", Format: "netset",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	off := false
+	got, err := svc.UpdateFeed(context.Background(), "dshield", usecasereputation.FeedUpdate{Enabled: &off})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.IsEnabled() {
+		t.Fatal("expected disabled")
+	}
+	if _, ok := mem.lists["dshield"]; ok {
+		t.Fatal("disable should remove list data")
+	}
+
+	newURL := "https://example.com/dshield2.netset"
+	cat := "block"
+	format := "plain"
+	on := true
+	got, err = svc.UpdateFeed(context.Background(), "dshield", usecasereputation.FeedUpdate{
+		URL: &newURL, Category: &cat, Format: &format, Enabled: &on,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.URL != newURL || got.Category != cat || !got.IsEnabled() {
+		t.Fatalf("edit: %+v", got)
+	}
+	// plain normalizes to netset
+	if got.Format != "netset" {
+		t.Fatalf("format want netset got %q", got.Format)
+	}
+
+	if _, err := svc.UpdateFeed(context.Background(), "missing", usecasereputation.FeedUpdate{Enabled: &on}); err == nil {
+		t.Fatal("expected not found")
 	}
 }

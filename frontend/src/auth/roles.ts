@@ -5,12 +5,12 @@ export const USER_ROLES: readonly UserRole[] = [ROLE_OPERATOR, ROLE_DASHBOARD, R
 
 /** One line under the role select and above the directory. */
 export const ROLE_GLOSS_RU =
-  'Оператор — карта и разбор, обычная сессия. Видеостена — те же экраны, сессия не истекает. Администратор — настройка appliance.';
+  'Оператор — карта и разбор, обычная сессия. Видеостена — те же экраны, сессия не истекает. Администратор — настройка системы.';
 
 export const USER_ROLE_OPTIONS: ReadonlyArray<{ value: UserRole; label: string; hint: string }> = [
   { value: ROLE_OPERATOR, label: 'Оператор', hint: 'карта и разбор, обычная сессия' },
   { value: ROLE_DASHBOARD, label: 'Видеостена', hint: 'те же экраны, сессия не истекает' },
-  { value: ROLE_ADMIN, label: 'Администратор', hint: 'настройка appliance' },
+  { value: ROLE_ADMIN, label: 'Администратор', hint: 'настройка системы' },
 ];
 
 /** True only for an authenticated admin (or auth-disabled appliance mode). */

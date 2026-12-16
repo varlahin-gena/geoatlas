@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   actionHintForKind,
   geoCoordsValid,
+  geoMissingEmptyDescription,
+  geoMissingEmptyTitle,
   geoMissingKindLabel,
   geoMissingLogPlace,
+  geoMissingSearchHit,
   isNullIsland,
 } from './geoMissingDisplay';
 
@@ -30,5 +33,18 @@ describe('geoMissingDisplay', () => {
     expect(geoCoordsValid('0', '0').ok).toBe(false);
     expect(geoCoordsValid('55.7', '37.6')).toEqual({ ok: true, lat: 55.7, lon: 37.6 });
     expect(actionHintForKind('public_unknown')).toMatch(/базу|диапазон/i);
+  });
+
+  it('matches full IPv4 exactly and writes empty copy', () => {
+    expect(geoMissingSearchHit('1.0.0.21', '1.0.0.21', '')).toBe(true);
+    expect(geoMissingSearchHit('1.0.0.21', '1.0.0.217', '')).toBe(false);
+    expect(geoMissingSearchHit('1.0.0', '1.0.0.217', '')).toBe(true);
+    expect(
+      geoMissingEmptyTitle({ filterOn: false, kind: 'all', search: '', period: '12h' }),
+    ).toMatch(/пусто/i);
+    expect(
+      geoMissingEmptyTitle({ filterOn: true, kind: 'private', search: '', period: '7d' }),
+    ).toMatch(/Приватн/);
+    expect(geoMissingEmptyDescription({ filterOn: false, period: '12h' })).toMatch(/7 дней/);
   });
 });

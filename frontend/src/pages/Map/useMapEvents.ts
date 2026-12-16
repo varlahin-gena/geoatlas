@@ -30,6 +30,7 @@ export function useMapEvents(
     periodFrom: string;
     periodTo: string;
     groupBy: string;
+    subnetMask?: number;
     filter: MapActionFilter;
     maxArcs: number;
     focusedCountry: string | null;
@@ -45,6 +46,7 @@ export function useMapEvents(
     periodFrom,
     periodTo,
     groupBy,
+    subnetMask = 24,
     filter,
     maxArcs,
     focusedCountry,
@@ -125,6 +127,7 @@ export function useMapEvents(
       const { country, q } = mapServerScope(search, focusedCountry);
       const data = await fetchMapEvents({
         groupBy,
+        subnetMask: groupBy === 'subnet' ? subnetMask : undefined,
         limit: effectiveLimit,
         filter,
         country,
@@ -172,6 +175,7 @@ export function useMapEvents(
     }
   }, [
     groupBy,
+    subnetMask,
     periodQuery,
     dataSource,
     toast,

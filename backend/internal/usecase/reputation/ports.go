@@ -31,6 +31,7 @@ type Index interface {
 // FeedRefresher — фоновый/ручной fetch URL-фидов.
 type FeedRefresher interface {
 	RefreshAll(ctx context.Context, force bool) (RefreshResult, error)
+	RefreshOne(ctx context.Context, name string, force bool) (RefreshResult, error)
 	SetFeeds(feeds []Feed)
 }
 

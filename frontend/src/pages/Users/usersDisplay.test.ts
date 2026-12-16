@@ -4,10 +4,13 @@ import {
   FIRST_LOGIN_LABEL,
   LOGIN_HINT,
   NEXT_LOGIN_LABEL,
+  SELF_ROW_HINT,
   disableConfirmTitle,
   enableBlockHint,
   fmtUserCreated,
   passwordResetToast,
+  roleChangeNeedsConfirm,
+  roleConfirmTitle,
   userApiErrorField,
   userApiErrorRu,
   isUsersRowTarget,
@@ -33,6 +36,15 @@ describe('user API errors', () => {
     expect(userApiErrorRu('something else')).toBe('something else');
     expect(userFacingError(new Error('user not found'))).toBe('Учётка не найдена');
   });
+
+  it('maps network failures to Russian offline copy', () => {
+    expect(userFacingError(new TypeError('Failed to fetch'))).toBe(
+      'Нет связи с сервером. Повторите запрос.',
+    );
+    expect(userFacingError(new Error('NetworkError when attempting to fetch resource.'))).toMatch(
+      /Нет связи/,
+    );
+  });
 });
 
 describe('users copy', () => {
@@ -41,13 +53,24 @@ describe('users copy', () => {
     expect(passwordResetToast('admin')).toBe('Пароль admin сброшен');
     expect(disableConfirmTitle('wall')).toBe('wall не сможет войти');
     expect(EMPTY_USERS_COPY).toBe('Создайте учётку оператору или на видеостену.');
-    expect(NEXT_LOGIN_LABEL).toMatch(/следующем входе/);
-    expect(FIRST_LOGIN_LABEL).toMatch(/первом входе/);
+    expect(NEXT_LOGIN_LABEL).toMatch(/смену при следующем входе/);
+    expect(FIRST_LOGIN_LABEL).toMatch(/Смена пароля при первом входе/);
     expect(LOGIN_HINT).toMatch(/2–64/);
+    expect(SELF_ROW_HINT).toMatch(/роль и включение/);
   });
 
-  it('explains why enable is blocked', () => {
-    expect(enableBlockHint(true, false)).toMatch(/Свою учётку/);
+  it('asks before elevating or demoting an administrator', () => {
+    expect(roleChangeNeedsConfirm('operator', 'administrator')).toBe(true);
+    expect(roleChangeNeedsConfirm('administrator', 'dashboard')).toBe(true);
+    expect(roleChangeNeedsConfirm('operator', 'dashboard')).toBe(false);
+    expect(roleConfirmTitle('alice', 'operator', 'administrator')).toBe(
+      'Сделать alice администратором?',
+    );
+    expect(roleConfirmTitle('bob', 'administrator', 'operator')).toBe('Снять админку с bob?');
+  });
+
+  it('explains why enable is blocked for last admin only (self uses SELF_ROW_HINT)', () => {
+    expect(enableBlockHint(true, false)).toBeNull();
     expect(enableBlockHint(false, true)).toMatch(/администратор/);
     expect(enableBlockHint(false, false)).toBeNull();
   });

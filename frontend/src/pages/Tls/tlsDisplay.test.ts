@@ -19,7 +19,7 @@ describe('tlsDisplay', () => {
 
   it('labels HTTPS mode without raw config leak', () => {
     expect(httpsModeLabel('1')).toBe('вкл');
-    expect(httpsModeLabel('auto')).toMatch(/auto/i);
+    expect(httpsModeLabel('auto')).toMatch(/авто/i);
   });
 
   it('warns when HTTPS on but cert missing', () => {
@@ -56,6 +56,16 @@ describe('tlsDisplay', () => {
       healthHeadline({
         configured: true,
         https_enabled: '1',
+        http_redirect: '1',
+        cert_present: false,
+        key_present: false,
+      }).tone,
+    ).toBe('bad');
+    expect(
+      healthHeadline({
+        configured: true,
+        https_enabled: '1',
+        http_redirect: '0',
         cert_present: false,
         key_present: false,
       }).tone,

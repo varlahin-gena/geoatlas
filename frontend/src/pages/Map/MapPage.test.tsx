@@ -157,6 +157,11 @@ vi.mock('@deck.gl/layers', () => ({
   TextLayer: class TextLayer {},
 }));
 
+// Drawer pulls InvestigateMapPreview → @deck.gl/mapbox → wgsl_reflect (broken in vitest).
+vi.mock('./AnomalyInvestigateDrawer', () => ({
+  AnomalyInvestigateDrawer: () => null,
+}));
+
 import MapPage from './MapPage';
 
 function wrap(ui: ReactNode) {

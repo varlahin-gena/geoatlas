@@ -34,7 +34,8 @@ describe('profile copy', () => {
   it('states the session warning, the map default, and empty values', () => {
     expect(SESSION_END_WARN).toMatch(/Этот браузер останется/);
     expect(SESSION_END_WARN).toMatch(/видеостена/);
-    expect(GROUP_DEFAULT_HINT).toBe('По умолчанию при открытии карты');
+    expect(GROUP_DEFAULT_HINT).toMatch(/следующем открытии/);
+    expect(GROUP_DEFAULT_HINT).toMatch(/group/);
     expect(PROFILE_EMPTY).toBe('не указано');
     expect(PASSWORD_LEAVE_WARN).toMatch(/не сохранён/);
   });

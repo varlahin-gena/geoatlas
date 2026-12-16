@@ -8,9 +8,17 @@ import {
   fmtPercent,
   fmtUptime,
   num,
+  OBSERVE_KPI_HINT,
 } from './systemFormat';
 import type { ConnectorPipelineRow } from '@/api/systemTypes';
 import type { Retention } from './systemTypes';
+
+const RETENTION_FIELDS = [
+  ['traffic_logs_days', 'Логи трафика (дни)', 'retTrafficLogs'],
+  ['edges_days', 'Сводки для карты (дни)', 'retEdges'],
+  ['parse_errors_days', 'Ошибки разбора (дни)', 'retParseErrors'],
+  ['system_metrics_days', 'Метрики системы (дни)', 'retSystemMetrics'],
+] as const;
 
 export function SystemPipelineTab({
   syslogEps,
@@ -41,6 +49,8 @@ export function SystemPipelineTab({
   chStatus,
   chContainer,
   statsReady,
+  flowQuiet = false,
+  lagScrapeOk = true,
 }: {
   syslogEps: number;
   syslogStageStatus: 'ok' | 'warn' | 'bad' | '';
@@ -70,7 +80,12 @@ export function SystemPipelineTab({
   chStatus: 'ok' | 'warn' | 'bad' | '';
   chContainer: 'up' | 'down' | 'unknown';
   statsReady: boolean;
+  flowQuiet?: boolean;
+  lagScrapeOk?: boolean;
 }) {
+  const ingestEps = num(rate.events_per_sec || rate.input_events_per_sec);
+  /** CH write rate (same /с metaphor as Syslog/Приём). Prefer live sampler, else CH scrape. */
+  const chWriteEps = num(rate.db_events_per_sec || ingest.events_per_sec_db);
   const syslogCap = syslogngFifo * 2;
   const syslogQueuePct = syslogCap > 0 ? num(syslogng.queued) / syslogCap : 0;
   const syslogProcessed = num(syslogng.udp_processed) + num(syslogng.tcp_processed);
@@ -84,11 +99,66 @@ export function SystemPipelineTab({
     chContainer === 'up' ? 'контейнер работает' : chContainer === 'down' ? 'контейнер остановлен' : 'контейнер не измерен';
   const chProcessLabel =
     chStatus === 'ok' ? 'процесс отвечает' : chStatus === 'bad' ? 'процесс недоступен' : 'процесс не измерен';
+  const chMetaParts = [
+    statsReady && chRows != null ? `${fmtNumber(chRows)} строк` : null,
+    chProcessLabel,
+    chContainerLabel,
+  ].filter(Boolean);
+
+  const retentionDirty = RETENTION_FIELDS.some(
+    ([key]) => Number(retention[key] ?? 0) !== Number(savedRetention[key] ?? 0),
+  );
+  const retentionSummary = RETENTION_FIELDS.map(
+    ([key, label]) => `${label.replace(/ \(дни\)$/, '')}: ${Number(savedRetention[key] ?? 0)} дн.`,
+  ).join(' · ');
+
+  const ingestCritical = (
+    [
+      ['Лаг', fmtLag(ingest.lag_sec, { flowQuiet, eps: ingestEps, scrapeOk: lagScrapeOk })],
+      [
+        'Очередь',
+        `${fmtNumber(qDepth)} / ${fmtNumber(qCap)}${qCap > 0 ? ` (${fmtPercent(queuePct)})` : ''}`,
+      ],
+      ['Буфер', fmtNumber(buffered)],
+      ['Потери', `${fmtNumber(ingest.dropped_total)} (${fmtNumber(dropsPerSec)}/с)`],
+      ['Запись в БД', num(ingest.circuit_open) >= 1 ? 'на паузе' : 'активна'],
+    ] as const
+  );
+
+  const ingestDetails = (
+    [
+      [
+        'Очередь, байты',
+        qBytesCap > 0 ? `${fmtBytes(qBytes)} / ${fmtBytes(qBytesCap)}` : fmtBytes(qBytes),
+      ],
+      [
+        'Потери буфера',
+        `${fmtNumber(ingest.buffer_drops_total)} (${fmtNumber(bufferDropsPerSec)}/с)`,
+      ],
+      ['Последняя потеря', fmtDropAt(lastDropAt)],
+      ['Принято', fmtNumber(ingest.received_total)],
+      ['Записано', fmtNumber(ingest.inserted_total)],
+      ['Пропущено', fmtNumber(ingest.skipped_total)],
+      ['Ошибки разбора', fmtNumber(ingest.parse_errors_total)],
+      ['Ошибки разбора (1 ч)', fmtNumber(parseErr1h)],
+      ['Соединения', fmtNumber(ingest.connections)],
+      ['Аптайм', fmtUptime(uptimeSec)],
+      ['Очередь syslog', fmtNumber(syslogng.queued)],
+      [
+        'Потери syslog',
+        `${fmtNumber(syslogng.dropped_total)} (${fmtNumber(syslogngDropsPerSec)}/с)`,
+      ],
+    ] as const
+  );
 
   return (
     <>
-      <section className="card card-compact">
-        <h3 className="card-title">Конвейер</h3>
+      <div className="pipeline-dense">
+      <section className="overview-block">
+        <h3 className="card-title" title={OBSERVE_KPI_HINT.pipeline}>
+          Конвейер
+        </h3>
+        <p className="hint pipeline-gloss">{OBSERVE_KPI_HINT.pipeline}</p>
         <div className="pipeline">
           <div className={`pipeline-stage${syslogStageStatus ? ` ${syslogStageStatus}` : ''}`}>
             <div className="stage-name">Syslog</div>
@@ -112,6 +182,13 @@ export function SystemPipelineTab({
               {num(syslogng.dropped_total) > 0
                 ? `, потери: ${fmtNumber(syslogng.dropped_total)} (${fmtNumber(syslogngDropsPerSec)}/с)`
                 : ''}
+              {statsReady && flowQuiet && !syslogEmpty ? (
+                <span className="pipeline-quiet-hint">
+                  {' · '}
+                  поток тихий — проверьте <Link to="/connectors">Коннекторы</Link> /{' '}
+                  <a href="/dozzle/">Dozzle</a>
+                </span>
+              ) : null}
             </div>
           </div>
           <div className="pipeline-arrow">→</div>
@@ -125,16 +202,16 @@ export function SystemPipelineTab({
                 'загрузка…'
               ) : (
                 <>
-              соединения: {fmtNumber(ingest.connections)}, буфер: {fmtNumber(buffered)}, очередь:{' '}
-              {fmtNumber(qDepth)}/{fmtNumber(qCap)}
-              {qCap > 0 ? ` (${fmtPercent(queuePct)})` : ''}
-              {num(ingest.dropped_total) > 0
-                ? `, потери: ${fmtNumber(ingest.dropped_total)} (${fmtNumber(dropsPerSec)}/с)`
-                : ''}
-              {num(ingest.buffer_drops_total) > 0
-                ? `, потери буфера: ${fmtNumber(ingest.buffer_drops_total)} (${fmtNumber(bufferDropsPerSec)}/с)`
-                : ''}
-              {num(ingest.circuit_open) >= 1 ? ', запись на паузе' : ''}
+                  соединения: {fmtNumber(ingest.connections)}, буфер: {fmtNumber(buffered)}, очередь:{' '}
+                  {fmtNumber(qDepth)}/{fmtNumber(qCap)}
+                  {qCap > 0 ? ` (${fmtPercent(queuePct)})` : ''}
+                  {num(ingest.dropped_total) > 0
+                    ? `, потери: ${fmtNumber(ingest.dropped_total)} (${fmtNumber(dropsPerSec)}/с)`
+                    : ''}
+                  {num(ingest.buffer_drops_total) > 0
+                    ? `, потери буфера: ${fmtNumber(ingest.buffer_drops_total)} (${fmtNumber(bufferDropsPerSec)}/с)`
+                    : ''}
+                  {num(ingest.circuit_open) >= 1 ? ', запись на паузе' : ''}
                 </>
               )}
             </div>
@@ -142,113 +219,103 @@ export function SystemPipelineTab({
           <div className="pipeline-arrow">→</div>
           <div className={`pipeline-stage${chStatus ? ` ${chStatus}` : ''}`}>
             <div className="stage-name">ClickHouse</div>
-            <div className="stage-value">{statsReady && chRows != null ? fmtNumber(chRows) : 'н/д'}</div>
-            <div className="stage-meta">
-              {chProcessLabel}; {chContainerLabel}
-              {statsReady && chRows != null ? ` · ${fmtNumber(chRows)} строк` : ''}
-            </div>
+            <div className="stage-value">{statsReady ? `${fmtNumber(chWriteEps)} /с` : 'н/д'}</div>
+            <div className="stage-meta">{chMetaParts.join(' · ')}</div>
           </div>
         </div>
       </section>
 
       {connectors.length > 0 ? (
-        <section className="card card-compact">
+        <section className="overview-block">
           <h3 className="card-title">По коннекторам</h3>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Принято syslog (UDP / TCP)</th>
-                  <th>Очередь / потери syslog</th>
-                  <th>Скорость приёма, EPS</th>
-                  <th>Принято всего</th>
-                  <th>Отброшено / отказ входа</th>
-                  <th>Последнее событие</th>
-                </tr>
-              </thead>
-              <tbody>
-                {connectors.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <code>{c.id}</code>
-                    </td>
-                    <td className="num">
-                      {fmtNumber(c.syslog_udp_processed)} / {fmtNumber(c.syslog_tcp_processed)}
-                    </td>
-                    <td className="num">
-                      {fmtNumber(c.syslog_queued)} / {fmtNumber(c.syslog_dropped)}
-                    </td>
-                    <td className="num">{fmtNumber(c.received_per_sec)}</td>
-                    <td className="num">{fmtNumber(c.received_total)}</td>
-                    <td className="num">
-                      {fmtNumber(c.dropped_total)} / {fmtNumber(c.auth_rejected_total)}
-                    </td>
-                    <td>{c.last_event_at ? fmtDate(c.last_event_at) : 'н/д'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="connector-observe-list">
+            {connectors.map((c) => {
+              const drops = num(c.dropped_total);
+              const authReject = num(c.auth_rejected_total);
+              const hasLoss = drops > 0 || authReject > 0;
+              const detailRows: Array<[string, string]> = [
+                ['Принято', fmtNumber(c.received_total)],
+                ['Отброшено', fmtNumber(c.dropped_total)],
+                ['Отказ в приёме', fmtNumber(c.auth_rejected_total)],
+              ];
+              if (
+                c.syslog_udp_processed != null ||
+                c.syslog_tcp_processed != null ||
+                c.syslog_queued != null ||
+                c.syslog_dropped != null
+              ) {
+                detailRows.push(
+                  ['Syslog UDP', fmtNumber(c.syslog_udp_processed)],
+                  ['Syslog TCP', fmtNumber(c.syslog_tcp_processed)],
+                  ['Очередь syslog', fmtNumber(c.syslog_queued)],
+                  ['Потери syslog', fmtNumber(c.syslog_dropped)],
+                );
+              }
+              return (
+                <li
+                  key={c.id}
+                  className={`connector-observe-item${hasLoss ? ' has-loss' : ''}`}
+                >
+                  <div className="connector-observe-primary">
+                    <code className="connector-observe-id">{c.id}</code>
+                    <span className="connector-observe-eps">
+                      {fmtNumber(c.received_per_sec)} EPS
+                    </span>
+                    <span className="connector-observe-last">
+                      {c.last_event_at ? fmtDate(c.last_event_at) : 'событий ещё не было'}
+                    </span>
+                    {hasLoss ? (
+                      <span className="connector-observe-loss">
+                        потери {fmtNumber(drops)} / отказ {fmtNumber(authReject)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <details className="details-toggle" open={hasLoss}>
+                    <summary>Подробности</summary>
+                    <div className="kv-grid cols-2">
+                      {detailRows.map(([k, v]) => (
+                        <div className="kv-row" key={k}>
+                          <span className="k">{k}</span>
+                          <span className="v">{v}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
           <p className="hint">
-            Порты настраиваются в <Link to="/connectors">Коннекторы</Link>. Syslog: счётчики до приёма;
-            скорость: события в секунду по коннектору; очередь и потери: буфер syslog.
+            Порты — в <Link to="/connectors">Коннекторы</Link>. Syslog UDP/TCP и очередь — в Dozzle /
+            ступени Syslog выше.
           </p>
         </section>
       ) : null}
 
-      <section className="row cols-2">
-        <div className="card card-compact">
+      <section className="row cols-2 pipeline-observe-row">
+        <div className="overview-block">
           <h3 className="card-title">Приём логов</h3>
           <div className="kv-grid cols-2">
-            {(
-              [
-                ['Лаг', fmtLag(ingest.lag_sec)],
-                [
-                  'Очередь',
-                  `${fmtNumber(qDepth)} / ${fmtNumber(qCap)}${
-                    qCap > 0 ? ` (${fmtPercent(queuePct)})` : ''
-                  }`,
-                ],
-                [
-                  'Очередь, байты',
-                  qBytesCap > 0
-                    ? `${fmtBytes(qBytes)} / ${fmtBytes(qBytesCap)}`
-                    : fmtBytes(qBytes),
-                ],
-                ['Буфер', fmtNumber(buffered)],
-                [
-                  'Потери',
-                  `${fmtNumber(ingest.dropped_total)} (${fmtNumber(dropsPerSec)}/с)`,
-                ],
-                [
-                  'Потери буфера',
-                  `${fmtNumber(ingest.buffer_drops_total)} (${fmtNumber(bufferDropsPerSec)}/с)`,
-                ],
-                ['Последняя потеря', fmtDropAt(lastDropAt)],
-                ['Принято', fmtNumber(ingest.received_total)],
-                ['Записано', fmtNumber(ingest.inserted_total)],
-                ['Пропущено', fmtNumber(ingest.skipped_total)],
-                ['Ошибки разбора', fmtNumber(ingest.parse_errors_total)],
-                ['Соединения', fmtNumber(ingest.connections)],
-                ['Ошибки разбора (1 ч)', fmtNumber(parseErr1h)],
-                ['Запись в БД', num(ingest.circuit_open) >= 1 ? 'на паузе' : 'активна'],
-                ['Аптайм', fmtUptime(uptimeSec)],
-                ['Очередь syslog', fmtNumber(syslogng.queued)],
-                [
-                  'Потери syslog',
-                  `${fmtNumber(syslogng.dropped_total)} (${fmtNumber(syslogngDropsPerSec)}/с)`,
-                ],
-              ] as const
-            ).map(([k, v]) => (
+            {ingestCritical.map(([k, v]) => (
               <div className="kv-row" key={k}>
                 <span className="k">{k}</span>
                 <span className="v">{v}</span>
               </div>
             ))}
           </div>
+          <details className="details-toggle">
+            <summary>Подробности</summary>
+            <div className="kv-grid cols-2">
+              {ingestDetails.map(([k, v]) => (
+                <div className="kv-row" key={k}>
+                  <span className="k">{k}</span>
+                  <span className="v">{v}</span>
+                </div>
+              ))}
+            </div>
+          </details>
         </div>
-        <div className="card card-compact">
+        <div className="overview-block">
           <h3 className="card-title">Хранилище</h3>
           <div className="kv-grid cols-2">
             <div className="kv-row">
@@ -259,7 +326,9 @@ export function SystemPipelineTab({
               </span>
             </div>
             <div className="kv-row">
-              <span className="k">Активные части</span>
+              <span className="k" title={OBSERVE_KPI_HINT.activeParts}>
+                Активные части
+              </span>
               <span className="v">{fmtNumber(storage.clickhouse?.active_parts)}</span>
             </div>
             <div className="kv-row">
@@ -271,18 +340,18 @@ export function SystemPipelineTab({
           </div>
         </div>
       </section>
+      </div>
 
-      <section className="card card-compact">
-        <h3 className="card-title">Срок хранения</h3>
+      <details
+        className="card card-compact section-details"
+        {...(retentionDirty ? { open: true } : {})}
+      >
+        <summary className="card-title">
+          Срок хранения
+          <span className="retention-summary-inline">{retentionSummary}</span>
+        </summary>
         <form className="form-row" onSubmit={saveRetention}>
-          {(
-            [
-              ['traffic_logs_days', 'Логи трафика (дни)', 'retTrafficLogs'],
-              ['edges_days', 'Сводки для карты (дни)', 'retEdges'],
-              ['parse_errors_days', 'Ошибки разбора (дни)', 'retParseErrors'],
-              ['system_metrics_days', 'Метрики системы (дни)', 'retSystemMetrics'],
-            ] as const
-          ).map(([key, label, id]) => (
+          {RETENTION_FIELDS.map(([key, label, id]) => (
             <div className="field" key={key}>
               <label htmlFor={id}>{label}</label>
               <input
@@ -292,9 +361,7 @@ export function SystemPipelineTab({
                 min={1}
                 max={730}
                 value={Number(retention[key] ?? 1)}
-                onChange={(e) =>
-                  setRetention({ ...retention, [key]: Number(e.target.value) })
-                }
+                onChange={(e) => setRetention({ ...retention, [key]: Number(e.target.value) })}
               />
               {Number(retention[key] ?? 0) !== Number(savedRetention[key] ?? 0) ? (
                 <span className="field-hint">сейчас: {Number(savedRetention[key] ?? 0)} дн.</span>
@@ -309,7 +376,7 @@ export function SystemPipelineTab({
           При уменьшении срока старые данные удалятся при следующей очистке в ClickHouse.
           {retention.updated_at ? ` Обновлено: ${fmtDate(retention.updated_at)}` : ''}
         </p>
-      </section>
+      </details>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   createGeoRange,
   downloadGeoRangesCsv,
@@ -19,15 +19,23 @@ import { buildPeriodQuery } from '@/pages/Map/mapConstants';
 import {
   actionHintForKind,
   geoCoordsValid,
+  geoMissingEmptyDescription,
+  geoMissingEmptyTitle,
   geoMissingKindLabel,
   geoMissingLogPlace,
+  geoMissingSearchHit,
   isNullIsland,
 } from './geoMissingDisplay';
 import './geoMissing.css';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const TABLE_COLS = 7;
+const TABLE_COLS = 8;
+const BANNER_KEY = 'nm.geoMissing.bannerOpen';
+const EXPORT_CONFIRM =
+  'Выгрузить всю базу GeoIP в CSV? Это полный дамп диапазонов, не только IP с этой страницы.';
+const NON_PUBLIC_CONFIRM =
+  'Этот адрес обычно не ставят на карту. Всё равно открыть форму добавления в базу GeoIP?';
 
 function ipv4ToUint(ip: string): number | null {
   const parts = String(ip || '').trim().split('.');
@@ -155,11 +163,13 @@ type FormState = {
 };
 
 type DialogMode = 'create' | 'edit';
+type FieldErrors = Partial<Record<'network' | 'country' | 'lat' | 'lon', string>>;
 
 export default function GeoMissingPage() {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const titleId = useId();
-  const [period, setPeriod] = useState('12h');
+  const [period, setPeriod] = useState('7d');
   const [limit, setLimit] = useState('500');
   const [kind, setKind] = useState('all');
   const [search, setSearch] = useState('');
@@ -169,10 +179,19 @@ export default function GeoMissingPage() {
   const [loadError, setLoadError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialogIp, setDialogIp] = useState<string | null>(null);
   const [dialogMode, setDialogMode] = useState<DialogMode>('create');
   const [nullIslandCover, setNullIslandCover] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [bannerOpen, setBannerOpen] = useState(() => {
+    try {
+      return sessionStorage.getItem(BANNER_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [form, setForm] = useState<FormState>({
     original_network: '',
     network: '',
@@ -193,6 +212,7 @@ export default function GeoMissingPage() {
       const data = await fetchGeoMissing(`${periodQs}&limit=${encodeURIComponent(limit)}`);
       setRows(data.items || []);
       setSummary(data.summary || {});
+      setSelected(new Set());
       setLoadError('');
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Не удалось загрузить IP без координат';
@@ -209,18 +229,9 @@ export default function GeoMissingPage() {
   }, [load]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return rows.filter((r) => {
       if (kind !== 'all' && r.kind !== kind) return false;
-      if (!q) return true;
-      return (
-        String(r.ip || '')
-          .toLowerCase()
-          .includes(q) ||
-        String(r.sample_peer || '')
-          .toLowerCase()
-          .includes(q)
-      );
+      return geoMissingSearchHit(search, r.ip, r.sample_peer);
     });
   }, [rows, kind, search]);
 
@@ -232,9 +243,41 @@ export default function GeoMissingPage() {
   const publicFocus = displaySummary.public_focus || displaySummary.by_kind?.public_unknown || 0;
   const showPublicBanner = publicFocus > 0;
   const listCapped = !loading && rows.length > 0 && rows.length >= Number(limit);
+  const filterOn = kind !== 'all' || Boolean(search.trim());
+  const filtersDirty = filterOn || period !== '7d' || limit !== '500';
+  const publicFiltered = useMemo(
+    () => filtered.filter((r) => r.kind === 'public_unknown'),
+    [filtered],
+  );
+  const selectedPublic = useMemo(
+    () => publicFiltered.filter((r) => selected.has(r.ip)),
+    [publicFiltered, selected],
+  );
+  const allPublicSelected =
+    publicFiltered.length > 0 && selectedPublic.length === publicFiltered.length;
+
+  function resetFilters() {
+    setSearch('');
+    setKind('all');
+    setPeriod('7d');
+    setLimit('500');
+  }
+
+  function toggleBanner() {
+    setBannerOpen((prev) => {
+      const next = !prev;
+      try {
+        sessionStorage.setItem(BANNER_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
 
   function exportFullDb() {
     if (exporting) return;
+    if (!window.confirm(EXPORT_CONFIRM)) return;
     setExporting(true);
     downloadGeoRangesCsv();
     toast('Выгрузка всей базы GeoIP началась. Файл появится в загрузках.', 'info');
@@ -242,22 +285,41 @@ export default function GeoMissingPage() {
   }
 
   async function copyPublic() {
-    const ips = filtered.filter((r) => r.kind === 'public_unknown').map((r) => r.ip);
+    const ips = publicFiltered.map((r) => r.ip);
     if (!ips.length) {
       toast('Нет публичных IP в текущем фильтре', 'error');
       return;
     }
+    const text = ips.join('\n');
     try {
-      await navigator.clipboard.writeText(ips.join('\n'));
+      await navigator.clipboard.writeText(text);
       toast(`Скопировано IP: ${fmtNumber(ips.length)}`, 'success');
     } catch {
-      toast('Не удалось скопировать', 'error');
+      try {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.left = '-9999px';
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(area);
+        if (ok) {
+          toast(`Скопировано IP: ${fmtNumber(ips.length)}`, 'success');
+          return;
+        }
+      } catch {
+        /* fall through */
+      }
+      toast('Не удалось скопировать. Выделите список вручную или выгрузите CSV из базы.', 'error');
     }
   }
 
   function openCreate(row: MissingRow) {
     setDialogMode('create');
     setNullIslandCover(false);
+    setFieldErrors({});
     setDialogIp(row.ip);
     setForm({
       original_network: '',
@@ -274,6 +336,7 @@ export default function GeoMissingPage() {
     const nullIsland = isNullIsland(cover.lat, cover.lon);
     setDialogMode('edit');
     setNullIslandCover(nullIsland);
+    setFieldErrors({});
     setDialogIp(ip);
     setForm({
       original_network: cover.network || '',
@@ -288,6 +351,7 @@ export default function GeoMissingPage() {
 
   async function openForRow(row: MissingRow) {
     if (rowBusy) return;
+    if (row.kind !== 'public_unknown' && !window.confirm(NON_PUBLIC_CONFIRM)) return;
     setRowBusy(row.ip);
     try {
       const data = await fetchGeoRanges({ ip: row.ip });
@@ -305,6 +369,12 @@ export default function GeoMissingPage() {
     }
   }
 
+  function openSelectedBulk() {
+    const first = selectedPublic[0];
+    if (!first) return;
+    void openForRow(first);
+  }
+
   function removeCoveredFromList(network: string) {
     const bounds = parseNetworkBounds(network);
     if (!bounds) return 0;
@@ -317,6 +387,13 @@ export default function GeoMissingPage() {
     const removed = before - next.length;
     setRows(next);
     setSummary(summarizeLocal(next));
+    setSelected((prev) => {
+      const n = new Set(prev);
+      for (const r of rows) {
+        if (!next.some((x) => x.ip === r.ip)) n.delete(r.ip);
+      }
+      return n;
+    });
     return removed;
   }
 
@@ -325,19 +402,20 @@ export default function GeoMissingPage() {
     if (saving) return;
     const network = form.network.trim();
     const country = form.country.trim();
-    if (!network) {
-      toast('Укажите сеть', 'error');
-      return;
-    }
-    if (!country) {
-      toast('Укажите страну', 'error');
-      return;
-    }
+    const errors: FieldErrors = {};
+    if (!network) errors.network = 'Укажите сеть';
+    if (!country) errors.country = 'Укажите страну';
     const coords = geoCoordsValid(form.lat, form.lon);
     if (!coords.ok) {
-      toast(coords.message, 'error');
+      errors.lat = coords.message;
+      errors.lon = coords.message;
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      toast(Object.values(errors)[0] || 'Проверьте поля', 'error');
       return;
     }
+    if (!coords.ok) return;
     const body = {
       network,
       country,
@@ -348,25 +426,40 @@ export default function GeoMissingPage() {
     };
     setSaving(true);
     try {
+      let savedNet = network;
       if (dialogMode === 'edit') {
         await updateGeoRange({
           original_network: form.original_network.trim() || network,
           ...body,
         });
         const removed = removeCoveredFromList(network);
+        const editIp = dialogIp || network;
         toast(
           `Диапазон обновлён: ${network}${removed ? `; убрано из списка: ${fmtNumber(removed)}` : ''}`,
           'success',
+          {
+            action: {
+              label: 'В базе',
+              onClick: () => navigate(`/geo-ranges?ip=${encodeURIComponent(editIp)}`),
+            },
+          },
         );
       } else {
         const data = await createGeoRange(body);
-        const net = data.entry?.network || data.added || network;
-        const removed = removeCoveredFromList(net);
+        savedNet = data.entry?.network || data.added || network;
+        const removed = removeCoveredFromList(savedNet);
+        const createdIp = dialogIp || savedNet;
         toast(
-          `Добавлено: ${net}${data.ranges != null ? ` (всего: ${fmtNumber(data.ranges)})` : ''}${
+          `Добавлено: ${savedNet}${data.ranges != null ? ` (всего: ${fmtNumber(data.ranges)})` : ''}${
             removed ? `; убрано из списка: ${fmtNumber(removed)}` : ''
           }`,
           'success',
+          {
+            action: {
+              label: 'В базе',
+              onClick: () => navigate(`/geo-ranges?ip=${encodeURIComponent(createdIp)}`),
+            },
+          },
         );
       }
       setDialogIp(null);
@@ -379,20 +472,28 @@ export default function GeoMissingPage() {
   }
 
   const by = displaySummary.by_kind || {};
+  const emptyTitle = geoMissingEmptyTitle({ filterOn, kind, search, period });
+  const emptyDesc = geoMissingEmptyDescription({ filterOn, period });
 
   return (
     <SettingsLayout title="Без координат" plainTitle>
       <div className="page-content-inner">
         <p className="page-lead">
-          Уникальные IP без координат на карте. Публичные — в базу GeoIP (исправить диапазон или
-          добавить); приватные на карте обычно не нужны.
+          Уникальные IP без координат на карте. Публичные — в базу GeoIP; приватные на карте обычно
+          не нужны.
         </p>
         <div className="page-actions">
-          <button type="button" className="btn" onClick={() => void copyPublic()}>
-            Копировать публичные IP
+          <button type="button" className="btn ghost" onClick={() => void copyPublic()}>
+            Копировать публичные{publicFiltered.length ? ` (${fmtNumber(publicFiltered.length)})` : ''}
           </button>
-          <button type="button" className="btn" disabled={exporting} onClick={exportFullDb}>
-            {exporting ? 'Выгрузка…' : 'Выгрузить всю базу CSV'}
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={exporting}
+            onClick={exportFullDb}
+            title="Полный дамп базы GeoIP, не только строки этой страницы"
+          >
+            {exporting ? 'Выгрузка…' : 'Выгрузить всю базу CSV…'}
           </button>
         </div>
 
@@ -405,7 +506,7 @@ export default function GeoMissingPage() {
             <div className="hint">Событий</div>
             <b>{fmtNumber(displaySummary.events)}</b>
           </div>
-          <div className="geo-missing-stat is-focus">
+          <div className={`geo-missing-stat${publicFocus > 0 ? ' is-focus' : ''}`}>
             <div className="hint">Публичных без geo</div>
             <b>{fmtNumber(publicFocus)}</b>
           </div>
@@ -423,11 +524,20 @@ export default function GeoMissingPage() {
         ) : null}
 
         {showPublicBanner ? (
-          <p className="geo-missing-banner" role="status">
-            Публичные IP без точки на карте: в строке «Исправить» / «В базу». Если диапазон уже есть
-            с координатами 0, 0 — карта его пропускает; правим существующую запись. Страна в логе —
-            подсказка, не замена базы.
-          </p>
+          <div className="geo-missing-banner" role="status">
+            <p className="geo-missing-banner-line">
+              Публичные без точки на карте — в строке «Исправить». Диапазон с 0, 0 карта пропускает.
+            </p>
+            <button type="button" className="geo-missing-banner-toggle" onClick={toggleBanner}>
+              {bannerOpen ? 'Свернуть' : 'Подробнее'}
+            </button>
+            {bannerOpen ? (
+              <p className="geo-missing-banner-more">
+                Если диапазон уже есть с координатами 0, 0 — правим существующую запись. Страна в логе —
+                подсказка, не замена базы.
+              </p>
+            ) : null}
+          </div>
         ) : null}
 
         <div className="geo-missing-toolbar">
@@ -486,22 +596,57 @@ export default function GeoMissingPage() {
           <button type="button" className="btn" disabled={loading} onClick={() => void load()}>
             {loading ? 'Обновление…' : 'Обновить'}
           </button>
+          {filtersDirty ? (
+            <button type="button" className="btn ghost" onClick={resetFilters}>
+              Сбросить фильтры
+            </button>
+          ) : null}
         </div>
+
+        {selectedPublic.length > 0 ? (
+          <div className="geo-missing-bulk">
+            <button type="button" className="btn sm primary" onClick={openSelectedBulk}>
+              Исправить выбранные ({fmtNumber(selectedPublic.length)})
+            </button>
+            <span className="hint">Откроется первый IP; один диапазон может закрыть несколько строк.</span>
+          </div>
+        ) : null}
 
         <div className="card table-wrap">
           <table className="geo-missing-table">
             <thead>
               <tr>
+                <th scope="col">
+                  {publicFiltered.length ? (
+                    <label className="geo-missing-check">
+                      <input
+                        type="checkbox"
+                        checked={allPublicSelected}
+                        aria-label="Выбрать все публичные"
+                        onChange={(e) => {
+                          setSelected(
+                            e.target.checked
+                              ? new Set(publicFiltered.map((r) => r.ip))
+                              : new Set(),
+                          );
+                        }}
+                      />
+                    </label>
+                  ) : (
+                    <span className="visually-hidden">Выбор</span>
+                  )}
+                </th>
                 <th scope="col">IP</th>
                 <th scope="col">Тип</th>
                 <th scope="col" className="num">
                   Событий
                 </th>
-                <th scope="col" className="num">
-                  Источник / назначение
+                <th scope="col" className="num" title="Источник / назначение">
+                  Ист. / назн.
                 </th>
-                <th scope="col" title={TERM.peerHint}>
+                <th scope="col" className="geo-missing-peer" title={TERM.peerHint}>
                   {TERM.peer}
+                  <span className="geo-missing-peer-hint">{TERM.peerHint}</span>
                 </th>
                 <th scope="col">В логе</th>
                 <th scope="col">
@@ -523,12 +668,29 @@ export default function GeoMissingPage() {
                   <td colSpan={TABLE_COLS} className="empty">
                     <EmptyState
                       compact
-                      title="Нет IP без координат"
-                      description="Смените период или тип, либо откройте базу GeoIP."
+                      title={emptyTitle}
+                      description={emptyDesc}
                       action={
-                        <Link className="btn" to="/geo-ranges">
-                          База GeoIP
-                        </Link>
+                        filterOn ? (
+                          <button type="button" className="btn primary" onClick={resetFilters}>
+                            Сбросить фильтры
+                          </button>
+                        ) : (
+                          <>
+                            {period !== '7d' ? (
+                              <button
+                                type="button"
+                                className="btn primary"
+                                onClick={() => setPeriod('7d')}
+                              >
+                                Период 7 дней
+                              </button>
+                            ) : null}{' '}
+                            <Link className="btn" to="/geo-ranges">
+                              База GeoIP
+                            </Link>
+                          </>
+                        )
                       }
                     />
                   </td>
@@ -540,6 +702,25 @@ export default function GeoMissingPage() {
                   const busy = rowBusy === r.ip;
                   return (
                     <tr key={r.ip}>
+                      <td>
+                        {publicRow ? (
+                          <label className="geo-missing-check">
+                            <input
+                              type="checkbox"
+                              checked={selected.has(r.ip)}
+                              aria-label={`Выбрать ${r.ip}`}
+                              onChange={(e) => {
+                                setSelected((prev) => {
+                                  const n = new Set(prev);
+                                  if (e.target.checked) n.add(r.ip);
+                                  else n.delete(r.ip);
+                                  return n;
+                                });
+                              }}
+                            />
+                          </label>
+                        ) : null}
+                      </td>
                       <td>
                         <span className="geo-missing-ip mono" title={r.ip}>
                           {r.ip}
@@ -560,14 +741,17 @@ export default function GeoMissingPage() {
                       </td>
                       <td className="actions">
                         {!publicRow ? (
-                          <span className="hint geo-missing-row-hint" title={actionHintForKind(r.kind)}>
+                          <span
+                            className="hint geo-missing-row-hint"
+                            title={actionHintForKind(r.kind)}
+                          >
                             Не для карты
                           </span>
                         ) : null}
                         <button
                           type="button"
                           className="btn sm"
-                          disabled={busy || Boolean(rowBusy)}
+                          disabled={busy}
                           title={actionHintForKind(r.kind)}
                           onClick={() => void openForRow(r)}
                         >
@@ -616,8 +800,8 @@ export default function GeoMissingPage() {
               </p>
             ) : (
               <p className="hint geo-missing-form-hint">
-                Широта и долгота ставят точку на карте. Регион и город необязательны. Пример сети:{' '}
-                <span className="mono">1.0.0.0/24</span>.
+                Широта и долгота ставят точку на карту. Регион и город необязательны. Сеть: CIDR или
+                диапазон.
               </p>
             )}
             {(
@@ -638,18 +822,42 @@ export default function GeoMissingPage() {
                 <input
                   id={`geo-add-${k}`}
                   required={req}
+                  aria-invalid={Boolean(fieldErrors[k as keyof FieldErrors]) || undefined}
                   placeholder={
                     k === 'network'
-                      ? '1.0.0.0/24'
+                      ? 'напр. 1.0.0.0/24'
                       : k === 'lat'
-                        ? '−33.87'
+                        ? 'напр. −33.87'
                         : k === 'lon'
-                          ? '151.21'
+                          ? 'напр. 151.21'
                           : undefined
                   }
                   value={form[k]}
-                  onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, [k]: e.target.value });
+                    if (fieldErrors[k as keyof FieldErrors]) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next[k as keyof FieldErrors];
+                        return next;
+                      });
+                    }
+                  }}
                 />
+                {k === 'network' ? (
+                  <span className="geo-missing-field-hint">
+                    Допустимо CIDR (<span className="mono">1.0.0.0/24</span>) или диапазон (
+                    <span className="mono">1.0.0.0-1.0.0.255</span>).
+                  </span>
+                ) : null}
+                {(k === 'lat' || k === 'lon') && !fieldErrors[k] ? (
+                  <span className="geo-missing-field-hint">Пример координаты, не текущее значение.</span>
+                ) : null}
+                {fieldErrors[k as keyof FieldErrors] ? (
+                  <span className="geo-missing-field-error" role="alert">
+                    {fieldErrors[k as keyof FieldErrors]}
+                  </span>
+                ) : null}
               </div>
             ))}
             <div className="modal-actions">

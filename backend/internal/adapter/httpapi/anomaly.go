@@ -121,7 +121,12 @@ func (h *AnomalyHandler) Episodes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "episodes": []usecaseanomaly.EpisodeSummary{}})
 		return
 	}
-	q := usecaseanomaly.ListQuery{IncludeAcked: r.URL.Query().Get("include_acked") == "1", Limit: 200}
+	q := usecaseanomaly.ListQuery{
+		IncludeAcked: r.URL.Query().Get("include_acked") == "1" || r.URL.Query().Get("include_acked") == "true",
+		Severity:     strings.TrimSpace(r.URL.Query().Get("severity")),
+		Code:         strings.TrimSpace(r.URL.Query().Get("code")),
+		Limit:        200,
+	}
 	if v := strings.TrimSpace(r.URL.Query().Get("since")); v != "" {
 		t, err := parseTimeParam(v)
 		if err != nil {

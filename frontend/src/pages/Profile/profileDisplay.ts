@@ -12,7 +12,8 @@ export const SESSION_END_WARN =
  * A live override exists only as the map URL `group` param, not in
  * session or local storage, so the page does not claim the open map.
  */
-export const GROUP_DEFAULT_HINT = 'По умолчанию при открытии карты';
+export const GROUP_DEFAULT_HINT =
+  'По умолчанию при следующем открытии карты. Уже открытая карта может отличаться (параметр group в URL).';
 
 export const PASSWORD_LEAVE_WARN = 'Пароль не сохранён. Уйти со страницы?';
 
@@ -27,7 +28,7 @@ const PASSWORD_API: Record<string, { text: string; field: PasswordErrorField }> 
     field: 'new',
   },
   unauthorized: { text: 'Сессия истекла. Войдите снова', field: 'form' },
-  'auth not configured': { text: 'Вход на appliance не настроен', field: 'form' },
+  'auth not configured': { text: 'Вход на систему не настроен', field: 'form' },
   'internal error': { text: 'Не удалось сменить пароль. Повторите позже', field: 'form' },
 };
 
@@ -47,6 +48,7 @@ export function prefsSaveError(err: unknown, fallback: string): string {
   if (key === 'invalid preferences') return 'Некорректная настройка';
   if (key === 'unauthorized') return 'Сессия истекла. Войдите снова';
   if (key === 'internal error') return fallback;
+  if (/не удалось сохранить вовремя/i.test(raw)) return fallback;
   return raw;
 }
 

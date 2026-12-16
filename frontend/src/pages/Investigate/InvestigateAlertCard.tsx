@@ -21,6 +21,8 @@ import {
   anomalyMapHref,
   anomalyNetworkFallback,
   anomalyPeersHours,
+  anomalyPeersPeriodLabel,
+  anomalyPeersPeriodQuery,
   downloadTextFile,
   eventCodeLabel,
   formatAnomalyDescription,
@@ -36,8 +38,11 @@ import { rememberMapAlert } from '@/pages/Map/AnomalyActiveBanner';
 import { mapViewToHuntState } from '@/pages/Hunts/huntMapState';
 import type { HuntMapState } from '@/api/hunts';
 import { SaveHuntModal } from '@/pages/Hunts/SaveHuntModal';
+import { InvestigateMapPreview } from './InvestigateMapPreview';
 import '@/pages/Anomalies/anomalies.css';
 import './investigate.css';
+
+const FIND_MS = 14_000;
 
 function operatorError(e: unknown, fallback: string): string {
   if (!(e instanceof Error) || !e.message.trim()) return fallback;
@@ -67,25 +72,63 @@ function operatorError(e: unknown, fallback: string): string {
   return msg;
 }
 
+function dstMetaLabel(item: AnomalyEvent): string {
+  if ((item.dst_ip || '').trim()) return 'Цель';
+  if ((item.dst_city || '').trim()) return 'Куда';
+  return 'Страна';
+}
+
+function shutMore(node: HTMLElement) {
+  const root = node.closest('details');
+  if (root) root.open = false;
+}
+
 async function findAnomalyByFingerprint(
   fingerprint: string,
   signal?: AbortSignal,
 ): Promise<{ item: AnomalyEvent | null; related: AnomalyEvent[] }> {
-  const data = await fetchAnomalies(
-    {
-      since: sinceIsoHoursAgo(168),
-      include_acked: '1',
-      limit: 200,
-    },
-    { signal, cache: 'no-store' },
-  );
-  const items = data.items || [];
-  const item = items.find((row) => row.fingerprint === fingerprint) || null;
-  const related =
-    item?.episode_id != null && item.episode_id !== ''
-      ? items.filter((row) => row.episode_id === item.episode_id && row.fingerprint !== item.fingerprint)
-      : [];
-  return { item, related };
+  const ac = new AbortController();
+  const onParent = () => ac.abort();
+  if (signal?.aborted) ac.abort();
+  else signal?.addEventListener('abort', onParent);
+  const timer = window.setTimeout(() => ac.abort(), FIND_MS);
+  try {
+    const data = await fetchAnomalies(
+      {
+        since: sinceIsoHoursAgo(168),
+        include_acked: '1',
+        limit: 200,
+      },
+      { signal: ac.signal, cache: 'no-store' },
+    );
+    if (signal?.aborted) {
+      const abort = new Error('aborted');
+      abort.name = 'AbortError';
+      throw abort;
+    }
+    const items = data.items || [];
+    const item = items.find((row) => row.fingerprint === fingerprint) || null;
+    const related =
+      item?.episode_id != null && item.episode_id !== ''
+        ? items.filter((row) => row.episode_id === item.episode_id && row.fingerprint !== item.fingerprint)
+        : [];
+    return { item, related };
+  } catch (e) {
+    if (signal?.aborted) {
+      const abort = new Error('aborted');
+      abort.name = 'AbortError';
+      throw abort;
+    }
+    if (ac.signal.aborted) {
+      const timeout = new Error('timeout');
+      timeout.name = 'TimeoutError';
+      throw timeout;
+    }
+    throw e;
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener('abort', onParent);
+  }
 }
 
 type Props = {
@@ -105,19 +148,23 @@ export function InvestigateAlertCard({
   const { toast } = useToast();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const statusRef = useRef<HTMLParagraphElement>(null);
   const moreRef = useRef<HTMLDetailsElement>(null);
   const [item, setItem] = useState<AnomalyEvent | null>(null);
   const [related, setRelated] = useState<AnomalyEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [loadMessage, setLoadMessage] = useState('');
   const [directory, setDirectory] = useState<UserDirectoryEntry[]>([]);
   const [acking, setAcking] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closeLeft, setCloseLeft] = useState(5);
   const [assigning, setAssigning] = useState(false);
+  const [assignDraft, setAssignDraft] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
   const [savingTpl, setSavingTpl] = useState(false);
   const [peerLines, setPeerLines] = useState<MapLine[]>([]);
+  const [peersSettled, setPeersSettled] = useState(false);
   const [huntDraft, setHuntDraft] = useState<HuntMapState | null>(null);
   const [statusNote, setStatusNote] = useState('');
 
@@ -126,6 +173,14 @@ export function InvestigateAlertCard({
       setLoading(true);
       setMissing(false);
       setLoadError(false);
+      setLoadMessage('');
+      setItem(null);
+      setRelated([]);
+      setPeerLines([]);
+      setPeersSettled(false);
+      setConfirmClose(false);
+      setAssignDraft(null);
+      setActionError('');
       setStatusNote('Загрузка алерта…');
       try {
         const found = await findAnomalyByFingerprint(fp, signal);
@@ -133,15 +188,19 @@ export function InvestigateAlertCard({
         setItem(found.item);
         setRelated(found.related);
         setMissing(!found.item);
-        setPeerLines([]);
         setStatusNote(found.item ? '' : 'Алерт не найден');
       } catch (e) {
-        if (signal?.aborted) return;
+        if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) return;
+        const timedOut = e instanceof Error && e.name === 'TimeoutError';
+        const message = timedOut
+          ? 'Загрузка заняла слишком много времени.'
+          : 'Не удалось загрузить алерт.';
         setItem(null);
         setMissing(false);
         setLoadError(true);
-        setStatusNote('Ошибка загрузки');
-        toast(operatorError(e, 'Не удалось загрузить алерт'), 'error');
+        setLoadMessage(message);
+        setStatusNote(timedOut ? 'Загрузка заняла слишком много времени' : 'Ошибка загрузки');
+        toast(timedOut ? message : operatorError(e, 'Не удалось загрузить алерт'), 'error');
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -170,13 +229,9 @@ export function InvestigateAlertCard({
   }, []);
 
   useEffect(() => {
-    if (loading) return;
-    if (missing || loadError) {
-      statusRef.current?.focus();
-      return;
-    }
-    if (item) titleRef.current?.focus();
-  }, [loading, missing, loadError, item?.fingerprint]);
+    if (loading || !item || anomalyEventsQuery(item)) return;
+    setPeersSettled(true);
+  }, [loading, item]);
 
   useEffect(() => {
     if (variant !== 'page' || !item) return;
@@ -185,6 +240,19 @@ export function InvestigateAlertCard({
       ? `ГеоАтлас: Разбор алерта — ${code}`
       : 'ГеоАтлас: Разбор алерта';
   }, [variant, item]);
+
+  useEffect(() => {
+    if (!confirmClose) return;
+    setCloseLeft(5);
+    const tick = window.setInterval(() => {
+      setCloseLeft((n) => Math.max(0, n - 1));
+    }, 1000);
+    const stop = window.setTimeout(() => setConfirmClose(false), 5000);
+    return () => {
+      window.clearInterval(tick);
+      window.clearTimeout(stop);
+    };
+  }, [confirmClose]);
 
   const fioByUsername = useMemo(() => {
     const map = new Map<string, string>();
@@ -231,6 +299,7 @@ export function InvestigateAlertCard({
   const closeAlert = useCallback(async () => {
     if (!item?.fingerprint || acking || item.acknowledged) return;
     setAcking(true);
+    setActionError('');
     try {
       const res = await ackAnomaly(item.fingerprint);
       const closer = res.ack_by || user?.username || '';
@@ -241,6 +310,7 @@ export function InvestigateAlertCard({
         assigned_to: item.assigned_to || closer,
       };
       setItem(next);
+      setConfirmClose(false);
       onAcked?.(next);
       setStatusNote('Алерт закрыт');
       toast(
@@ -250,30 +320,22 @@ export function InvestigateAlertCard({
         'success',
       );
     } catch (e) {
-      toast(operatorError(e, 'Не удалось закрыть алерт'), 'error');
+      const msg = operatorError(e, 'Не удалось закрыть алерт');
+      setActionError(msg);
+      toast(msg, 'error');
     } finally {
       setAcking(false);
     }
   }, [acking, item, onAcked, personLabel, toast, user?.username]);
 
-  async function onAssign(assignedTo: string) {
+  async function commitAssign(assignedTo: string) {
     if (!item?.fingerprint || assigning) return;
-    const prev = (item.assigned_to || '').trim();
-    if (prev === assignedTo) return;
-    if (prev && prev !== assignedTo) {
-      const ok = window.confirm(
-        assignedTo
-          ? `Сменить ответственного с «${personLabel(prev) || prev}» на «${personLabel(assignedTo) || assignedTo}»?`
-          : `Снять назначение с «${personLabel(prev) || prev}»?`,
-      );
-      if (!ok) return;
-    }
     setAssigning(true);
+    setActionError('');
     try {
       await assignAnomaly(item.fingerprint, assignedTo);
-      setItem((cur) =>
-        cur ? { ...cur, assigned_to: assignedTo || undefined } : cur,
-      );
+      setItem((cur) => (cur ? { ...cur, assigned_to: assignedTo || undefined } : cur));
+      setAssignDraft(null);
       toast(
         assignedTo
           ? `Назначено на ${personLabel(assignedTo) || assignedTo}`
@@ -281,10 +343,26 @@ export function InvestigateAlertCard({
         'success',
       );
     } catch (e) {
-      toast(operatorError(e, 'Не удалось назначить исполнителя'), 'error');
+      const msg = operatorError(e, 'Не удалось назначить исполнителя');
+      setActionError(msg);
+      toast(msg, 'error');
     } finally {
       setAssigning(false);
     }
+  }
+
+  function onAssignPick(next: string) {
+    if (!item || assigning) return;
+    const prev = (item.assigned_to || '').trim();
+    if (next === prev) {
+      setAssignDraft(null);
+      return;
+    }
+    if (!prev) {
+      void commitAssign(next);
+      return;
+    }
+    setAssignDraft(next);
   }
 
   function onDownloadCsv() {
@@ -301,7 +379,7 @@ export function InvestigateAlertCard({
     if (!item) return;
     const query = anomalyEventsQuery(item);
     if (!query) {
-      toast('Нет query для шаблона', 'error');
+      toast('Нет запроса для шаблона', 'error');
       return;
     }
     setSavingTpl(true);
@@ -327,6 +405,16 @@ export function InvestigateAlertCard({
         tag === 'SELECT' ||
         (e.target as HTMLElement)?.isContentEditable;
       if (e.key === 'Escape') {
+        if (assignDraft !== null) {
+          setAssignDraft(null);
+          e.preventDefault();
+          return;
+        }
+        if (confirmClose) {
+          setConfirmClose(false);
+          e.preventDefault();
+          return;
+        }
         if (moreRef.current?.open) {
           moreRef.current.open = false;
           e.preventDefault();
@@ -335,9 +423,12 @@ export function InvestigateAlertCard({
       }
       if (typing || !item) return;
       if (e.key === 'c' || e.key === 'C') {
-        if (!item.acknowledged) {
-          e.preventDefault();
-          void closeAlert();
+        if (item.acknowledged || acking) return;
+        e.preventDefault();
+        if (confirmClose) void closeAlert();
+        else {
+          setActionError('');
+          setConfirmClose(true);
         }
         return;
       }
@@ -353,17 +444,19 @@ export function InvestigateAlertCard({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [closeAlert, fingerprint, item, navigate, variant]);
+  }, [acking, assignDraft, closeAlert, confirmClose, fingerprint, item, navigate, variant]);
 
   const acked = Boolean(item?.acknowledged);
   const mapHref = item ? anomalyMapHref(item) : '/';
   const fullHref = investigateHref(fingerprint);
   const shareHref = variant === 'dock' ? mapHref : fullHref;
   const desc = item ? formatAnomalyDescription(item) : null;
-  const windowLabel = item
-    ? formatAnomalyWindow(item.window_start, item.window_end)
-    : { label: 'н/д', title: '' };
   const peersHours = item ? anomalyPeersHours(item) : 0;
+  const periodLabel = item ? anomalyPeersPeriodLabel(item) : '';
+  const periodQuery = item ? anomalyPeersPeriodQuery(item) : '';
+  const windowLabel = item
+    ? formatAnomalyWindow(item.window_start, item.window_end, { withDay: peersHours > 24 })
+    : { label: 'н/д', title: '' };
   const networkFallback = item ? anomalyNetworkFallback(item) : '';
   const srcLabel = item
     ? anomalyEndpointLabel(item.src_ip, item.src_city, item.src_country, networkFallback)
@@ -371,14 +464,25 @@ export function InvestigateAlertCard({
   const dstLabel = item
     ? anomalyEndpointLabel(item.dst_ip, item.dst_city, item.dst_country)
     : '';
+  const templateQuery = item ? anomalyEventsQuery(item) : '';
+  const statusChip = !item
+    ? ''
+    : acked
+      ? item.ack_by
+        ? `Закрыт (${personLabel(item.ack_by) || item.ack_by})`
+        : 'Закрыт'
+      : 'Открыт';
 
   const peersBlock =
-    item && anomalyEventsQuery(item) ? (
+    item && templateQuery ? (
       <section className="investigate-peers-surface" aria-label={COPY.peersHead}>
         <AnomalyPeersPanel
           item={item}
           initialVisible={12}
-          onLinesLoaded={setPeerLines}
+          onLinesLoaded={(lines) => {
+            setPeerLines(lines);
+            setPeersSettled(true);
+          }}
           toolbar={
             <button
               type="button"
@@ -394,6 +498,10 @@ export function InvestigateAlertCard({
       </section>
     ) : null;
 
+  const openMap = () => {
+    if (item) rememberMapAlert(item);
+  };
+
   return (
     <>
       <p className="visually-hidden" role="status" aria-live="polite">
@@ -402,6 +510,7 @@ export function InvestigateAlertCard({
 
       {loading ? (
         <div className="investigate-skeleton" aria-hidden="true">
+          <p className="hint investigate-loading">Загрузка алерта…</p>
           <div className="investigate-skeleton-line w40" />
           <div className="investigate-skeleton-line w80" />
           <div className="investigate-skeleton-line w60" />
@@ -410,8 +519,8 @@ export function InvestigateAlertCard({
       ) : null}
 
       {!loading && loadError ? (
-        <p className="hint warn-banner" ref={statusRef} tabIndex={-1}>
-          Не удалось загрузить алерт.{' '}
+        <p className="hint warn-banner">
+          {loadMessage || 'Не удалось загрузить алерт.'}{' '}
           <button type="button" className="btn sm" onClick={() => void load(fingerprint)}>
             Повторить
           </button>
@@ -419,7 +528,7 @@ export function InvestigateAlertCard({
       ) : null}
 
       {!loading && missing ? (
-        <p className="hint warn-banner" ref={statusRef} tabIndex={-1}>
+        <p className="hint warn-banner">
           Алерт не найден за последние 7 суток (или уже недоступен в журнале).
           {variant === 'page' ? (
             <>
@@ -433,6 +542,13 @@ export function InvestigateAlertCard({
 
       {item && desc ? (
         <>
+          {variant === 'page' ? (
+            <p className="investigate-back">
+              <Link to={mapHref} title={`${COPY.mapHint} (G)`} onClick={openMap}>
+                ← На карту
+              </Link>
+            </p>
+          ) : null}
           <section
             className={`investigate-card${variant === 'dock' ? ' is-dock' : ''}${acked ? ' is-acked' : ''}`}
           >
@@ -441,20 +557,16 @@ export function InvestigateAlertCard({
                 {severityLabel(item.severity)}
               </span>
               <span className="investigate-code">{eventCodeLabel(item)}</span>
-              {acked ? (
-                <span className="anomaly-status-chip is-closed">Закрыт</span>
-              ) : (
-                <span className="anomaly-status-chip is-open">Открыт</span>
-              )}
+              <span className={`anomaly-status-chip${acked ? ' is-closed' : ' is-open'}`}>
+                {statusChip}
+              </span>
               <span className="hint" title={item.detected_at ? fmtDate(item.detected_at) : undefined}>
                 {item.detected_at ? fmtDate(item.detected_at) : 'н/д'}
               </span>
             </div>
 
             <div className="investigate-headline">
-              <h2 className="investigate-title" ref={titleRef} tabIndex={-1}>
-                {desc.subject}
-              </h2>
+              <h2 className="investigate-title">{desc.subject}</h2>
               {desc.detail ? <p className="investigate-detail mono">{desc.detail}</p> : null}
               {desc.delta ? <p className="investigate-delta">{desc.delta}</p> : null}
             </div>
@@ -479,7 +591,7 @@ export function InvestigateAlertCard({
                 ) : null}
                 {dstLabel ? (
                   <div>
-                    <dt>Цель</dt>
+                    <dt>{dstMetaLabel(item)}</dt>
                     <dd className={item.dst_ip ? 'mono' : undefined}>{dstLabel}</dd>
                   </div>
                 ) : null}
@@ -489,98 +601,132 @@ export function InvestigateAlertCard({
                 </div>
                 <div>
                   <dt>Окно срабатывания</dt>
-                  <dd title={windowLabel.title || undefined}>{windowLabel.label}</dd>
+                  <dd>
+                    <span title={windowLabel.title || undefined}>Окно {windowLabel.label}</span>
+                    {' · связи и карта — '}
+                    <span title={periodQuery || undefined}>{periodLabel}</span>
+                  </dd>
                 </div>
               </dl>
               <dl className="investigate-meta" aria-label="Кто">
-                <div>
-                  <dt>Статус</dt>
-                  <dd>
-                    <span className={`anomaly-status-chip${acked ? ' is-closed' : ' is-open'}`}>
-                      {acked
-                        ? item.ack_by
-                          ? `Закрыт (${personLabel(item.ack_by) || item.ack_by})`
-                          : 'Закрыт'
-                        : 'Открыт'}
-                    </span>
-                  </dd>
-                </div>
+                {networkFallback && networkFallback !== srcLabel ? (
+                  <div>
+                    <dt>Устройство</dt>
+                    <dd className="mono">{networkFallback}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Исполнитель</dt>
                   <dd>
                     {acked ? (
                       personLabel(item.assigned_to || item.ack_by) || 'н/д'
                     ) : (
-                      <select
-                        className="anomaly-assignee-select"
-                        aria-label="ФИО исполнителя"
-                        value={item.assigned_to || ''}
-                        disabled={assigning}
-                        onChange={(e) => void onAssign(e.target.value)}
-                      >
-                        <option value="">Не назначен</option>
-                        {assigneeOptions.map((opt) => (
-                          <option key={opt.username} value={opt.username} title={opt.username}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                      <>
+                        <select
+                          className="anomaly-assignee-select"
+                          aria-label="ФИО исполнителя"
+                          value={assignDraft ?? (item.assigned_to || '')}
+                          disabled={assigning}
+                          onChange={(e) => onAssignPick(e.target.value)}
+                        >
+                          <option value="">Не назначен</option>
+                          {assigneeOptions.map((opt) => (
+                            <option key={opt.username} value={opt.username} title={opt.username}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        {assignDraft !== null ? (
+                          <div className="investigate-assign-confirm">
+                            <button
+                              type="button"
+                              className="btn sm"
+                              disabled={assigning}
+                              onClick={() => void commitAssign(assignDraft)}
+                            >
+                              Подтвердить
+                            </button>
+                            <button
+                              type="button"
+                              className="btn sm ghost"
+                              disabled={assigning}
+                              onClick={() => setAssignDraft(null)}
+                            >
+                              Отмена
+                            </button>
+                          </div>
+                        ) : null}
+                      </>
                     )}
                   </dd>
                 </div>
                 <div>
                   <dt>Период связей / карты</dt>
-                  <dd title="Совпадает с переходом «На карте»">
-                    ≈{peersHours || 24} ч
-                  </dd>
+                  <dd title={periodQuery || undefined}>{periodLabel}</dd>
                 </div>
               </dl>
             </div>
 
-            <p className="hint investigate-period-note">
-              Связи и переход на карту используют общий период (обычно сутки), а не узкое окно
-              срабатывания.
-            </p>
+            {variant === 'page' ? (
+              <InvestigateMapPreview
+                lines={peerLines}
+                settled={peersSettled}
+                mapHref={mapHref}
+                onOpenMap={openMap}
+              />
+            ) : null}
 
             <div className="investigate-actions">
               {variant === 'page' ? (
-                <Link
-                  to={mapHref}
-                  className="btn primary"
-                  title={`${COPY.mapHint} (G)`}
-                  onClick={() => rememberMapAlert(item)}
-                >
+                <Link to={mapHref} className="btn primary" title={`${COPY.mapHint} (G)`} onClick={openMap}>
                   На карте
                 </Link>
               ) : (
-                <Link
-                  to={fullHref}
-                  className="btn sm"
-                  title="Открыть разбор на отдельной странице (G)"
-                >
+                <Link to={fullHref} className="btn sm" title="Открыть разбор на отдельной странице (G)">
                   На всю страницу
                 </Link>
               )}
-              {!acked ? (
+              {!acked && confirmClose ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn anomaly-confirm-close"
+                    disabled={acking}
+                    title={COPY.closeConfirmHint}
+                    onClick={() => void closeAlert()}
+                  >
+                    Подтвердить
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => setConfirmClose(false)}
+                  >
+                    Отмена
+                  </button>
+                  <span className="hint anomaly-confirm-timer">{closeLeft} с</span>
+                </>
+              ) : null}
+              {!acked && !confirmClose ? (
                 <button
                   type="button"
                   className="btn"
                   disabled={acking}
                   title={`${COPY.closeConfirmHint} (C)`}
-                  onClick={() => void closeAlert()}
+                  onClick={() => setConfirmClose(true)}
                 >
                   Закрыть
                 </button>
               ) : null}
               <details ref={moreRef} className="anomaly-more investigate-more">
                 <summary className="btn ghost">Ещё</summary>
-                <div className="anomaly-more-menu">
+                <div className="anomaly-more-menu" role="menu">
                   <button
                     type="button"
                     className="anomaly-more-item"
+                    role="menuitem"
                     onClick={(e) => {
-                      const root = e.currentTarget.closest('details') as HTMLDetailsElement | null;
-                      if (root) root.open = false;
+                      shutMore(e.currentTarget);
                       void copyText(
                         'Ссылка на разбор',
                         absoluteAppHref(shareHref.startsWith('/') ? shareHref : `/${shareHref}`),
@@ -593,9 +739,9 @@ export function InvestigateAlertCard({
                     <button
                       type="button"
                       className="anomaly-more-item"
+                      role="menuitem"
                       onClick={(e) => {
-                        const root = e.currentTarget.closest('details') as HTMLDetailsElement | null;
-                        if (root) root.open = false;
+                        shutMore(e.currentTarget);
                         void copyText('Ссылка на карту', absoluteAppHref(mapHref));
                       }}
                     >
@@ -606,10 +752,11 @@ export function InvestigateAlertCard({
                   <button
                     type="button"
                     className="anomaly-more-item"
-                    disabled={savingTpl || !anomalyEventsQuery(item)}
+                    role="menuitem"
+                    disabled={savingTpl || !templateQuery}
+                    title={templateQuery ? undefined : 'Нет запроса для шаблона'}
                     onClick={(e) => {
-                      const root = e.currentTarget.closest('details') as HTMLDetailsElement | null;
-                      if (root) root.open = false;
+                      shutMore(e.currentTarget);
                       void onSaveTemplate();
                     }}
                   >
@@ -618,9 +765,9 @@ export function InvestigateAlertCard({
                   <button
                     type="button"
                     className="anomaly-more-item"
+                    role="menuitem"
                     onClick={(e) => {
-                      const root = e.currentTarget.closest('details') as HTMLDetailsElement | null;
-                      if (root) root.open = false;
+                      shutMore(e.currentTarget);
                       const m = item.map;
                       setHuntDraft(
                         mapViewToHuntState({
@@ -629,7 +776,7 @@ export function InvestigateAlertCard({
                           periodTo: '',
                           groupBy: m?.group || 'city',
                           filter: (m?.filter as 'all' | 'allowed' | 'blocked') || 'all',
-                          search: m?.q || anomalyEventsQuery(item) || '',
+                          search: m?.q || templateQuery || '',
                           focusedCountry: m?.country || null,
                         }),
                       );
@@ -641,33 +788,40 @@ export function InvestigateAlertCard({
               </details>
             </div>
 
-            <p className="hint investigate-shortcuts">
-              Клавиши: <kbd>C</kbd> закрыть · <kbd>G</kbd>{' '}
-              {variant === 'page' ? 'на карту' : 'на всю страницу'} · <kbd>Esc</kbd> свернуть «Ещё»
-            </p>
+            {actionError ? (
+              <p className="hint investigate-action-error" role="alert">
+                {actionError}
+              </p>
+            ) : null}
 
             {related.length ? (
               <section className="investigate-related">
                 <h3 className="card-title">Связанные алерты эпизода</h3>
                 <ul className="investigate-related-list">
-                  {related.map((r) => (
-                    <li key={r.fingerprint || r.code} className="investigate-related-row">
-                      {r.fingerprint ? (
-                        <Link to={relatedTo(r)} onClick={() => rememberMapAlert(r)}>
-                          {eventCodeLabel(r)}
-                        </Link>
-                      ) : (
-                        <span>{eventCodeLabel(r)}</span>
-                      )}
-                      <span className={`anomaly-sev-badge sev-${r.severity || 'warn'}`}>
-                        {severityLabel(r.severity)}
-                      </span>
-                      <span className="hint">{relTime(r.detected_at)}</span>
-                      <span className={`anomaly-status-chip${r.acknowledged ? ' is-closed' : ' is-open'}`}>
-                        {r.acknowledged ? 'Закрыт' : 'Открыт'}
-                      </span>
-                    </li>
-                  ))}
+                  {related.map((r) => {
+                    const subject = formatAnomalyDescription(r).subject;
+                    const code = eventCodeLabel(r);
+                    const place = subject && subject !== 'н/д' ? subject : code;
+                    return (
+                      <li key={r.fingerprint || r.code} className="investigate-related-row">
+                        {r.fingerprint ? (
+                          <Link to={relatedTo(r)} onClick={() => rememberMapAlert(r)}>
+                            {place}
+                          </Link>
+                        ) : (
+                          <span>{place}</span>
+                        )}
+                        {place !== code ? <span className="investigate-code">{code}</span> : null}
+                        <span className={`anomaly-sev-badge sev-${r.severity || 'warn'}`}>
+                          {severityLabel(r.severity)}
+                        </span>
+                        <span className="hint">{relTime(r.detected_at)}</span>
+                        <span className={`anomaly-status-chip${r.acknowledged ? ' is-closed' : ' is-open'}`}>
+                          {r.acknowledged ? 'Закрыт' : 'Открыт'}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ) : null}

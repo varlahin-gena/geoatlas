@@ -69,8 +69,9 @@ export function assessMapQueryCost(opts: {
     else if (ipGroup) add('группировка по IP на часовом периоде', false, true);
     else if (hours >= 6) add('период от 6 часов без daily geo-agg', false, true);
   } else if (spanDays != null) {
+    // 3–6d IP without filter is routine SOC desk use — medium (quiet cap), not a banner scare.
     if (ipGroup && spanDays >= 7) add('группировка по IP на периоде 7+ дней', true, false);
-    else if (ipGroup && spanDays >= 3 && !filtered) add('группировка по IP без фильтра на периоде 3+ дней', true, false);
+    else if (ipGroup && spanDays >= 3 && !filtered) add('группировка по IP на периоде 3+ дней', false, true);
     else if (ipGroup) add('группировка по IP', false, true);
     else if (spanDays >= 14 && !filtered) add('длинный период без фильтра', false, true);
     else if (spanDays >= 7 && !filtered) add('период 7+ дней без фильтра', false, true);
@@ -122,7 +123,9 @@ function heavyQueryAdvice(opts: {
   return tips.length ? tips.join(', ') : null;
 }
 
-/** Сообщение для баннера на карте; null: не показывать. */
+/** Сообщение для баннера на карте; null: не показывать.
+ * Speculative «тяжёлый запрос» FPs on normal IP+3d desk use — only speak when
+ * the limit was actually cut, or the query is extreme (heavy + 7d / minutes). */
 export function mapQueryWarning(opts: {
   cost: MapQueryCost;
   requestedLimit: number;
@@ -134,16 +137,23 @@ export function mapQueryWarning(opts: {
   focusedCountry?: string | null;
 }): string | null {
   const parts: string[] = [];
-  const liveSource = isLiveTrafficLogsSource(opts.source);
+  const extreme =
+    opts.cost.tier === 'heavy' &&
+    opts.cost.reasons.some(
+      (r) =>
+        r.includes('7+ дней') ||
+        r.includes('минут') ||
+        r.includes('до 12 часов') ||
+        r.includes('репутации'),
+    );
 
-  if (opts.cost.tier === 'heavy') {
-    parts.push('Тяжёлый запрос к ClickHouse');
-    const why = opts.cost.reasons[0];
-    if (why) parts.push(why);
-    if (opts.limitCapped) {
-      parts.push(
-        `лимит снижен с ${opts.requestedLimit.toLocaleString('ru-RU')} до ${opts.effectiveLimit.toLocaleString('ru-RU')}`,
-      );
+  if (opts.limitCapped) {
+    parts.push(
+      `Лимит дуг снижен с ${opts.requestedLimit.toLocaleString('ru-RU')} до ${opts.effectiveLimit.toLocaleString('ru-RU')}`,
+    );
+    if (opts.cost.tier === 'heavy') {
+      const why = opts.cost.reasons[0];
+      if (why) parts.push(why);
     }
     const advice = heavyQueryAdvice({
       groupBy: opts.groupBy,
@@ -151,27 +161,17 @@ export function mapQueryWarning(opts: {
       focusedCountry: opts.focusedCountry,
     });
     if (advice) parts.push(advice);
-    if (liveSource) {
-      parts.push('источник: traffic_logs');
-    }
-  } else if (opts.cost.tier === 'medium') {
-    if (opts.limitCapped) {
-      parts.push(
-        `Лимит дуг снижен до ${opts.effectiveLimit.toLocaleString('ru-RU')} для ускорения запроса`,
-      );
-    } else if (opts.requestedLimit >= 10000) {
-      parts.push(
-        'Сложный запрос при высоком лимите дуг: сузьте период или снизьте лимит в «Данные»',
-      );
-    } else if (liveSource) {
-      parts.push('Запрос читает сырые логи: возможна задержка');
-    }
+  } else if (extreme) {
+    parts.push('Тяжёлый запрос к ClickHouse');
+    const why = opts.cost.reasons[0];
+    if (why) parts.push(why);
+    const advice = heavyQueryAdvice({
+      groupBy: opts.groupBy,
+      search: opts.search,
+      focusedCountry: opts.focusedCountry,
+    });
+    if (advice) parts.push(advice);
   }
 
   return parts.length ? parts.join('. ') + '.' : null;
-}
-
-function isLiveTrafficLogsSource(source: string | undefined): boolean {
-  const s = (source || '').toLowerCase();
-  return s.includes('ip_live') || s.includes('traffic_logs');
 }

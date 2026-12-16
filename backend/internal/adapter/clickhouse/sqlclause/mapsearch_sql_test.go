@@ -111,6 +111,27 @@ func TestMapSearchSQLActionField(t *testing.T) {
 	}
 }
 
+func TestMapSearchSQLInSubnet(t *testing.T) {
+	c := mapsearch.Compile("src_ip insubnet (10.0.0.0/8)")
+	clause, args := MapSearchSQL(c, LogsMapSearchColumns)
+	if !strings.Contains(clause, "isIPAddressInRange(src_ip, ?)") {
+		t.Fatalf("clause=%s", clause)
+	}
+	if len(args) != 1 || args[0] != "10.0.0.0/8" {
+		t.Fatalf("args=%v", args)
+	}
+	c2 := mapsearch.Compile("source address insubnet 10.0.0.0/8")
+	clause2, _ := MapSearchSQL(c2, LogsMapSearchColumns)
+	if !strings.Contains(clause2, "isIPAddressInRange(src_ip, ?)") {
+		t.Fatalf("clause2=%s", clause2)
+	}
+	c3 := mapsearch.Compile("ip not_insubnet 10.0.0.0/8")
+	clause3, _ := MapSearchSQL(c3, LogsMapSearchColumns)
+	if !strings.Contains(clause3, "NOT isIPAddressInRange") || !strings.Contains(clause3, " AND ") {
+		t.Fatalf("clause3=%s", clause3)
+	}
+}
+
 func TestMapSearchSQLNeJoinsWithAnd(t *testing.T) {
 	c := mapsearch.Compile("ip!=10.0.0.1")
 	clause, _ := MapSearchSQL(c, LogsMapSearchColumns)

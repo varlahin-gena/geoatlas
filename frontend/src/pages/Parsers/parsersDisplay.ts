@@ -83,8 +83,8 @@ const BUILTIN_NOTES: Record<string, BuiltinNote> = {
     recognize:
       'Узнаёт строки syslog с меткой %ASA-. Служебные сообщения без двух IPv4 пропускаются и не считаются ошибкой разбора.',
     maps: [
-      'Соединения TCP, UDP, GRE и ICMP (коды 302013–302021): IP, порты, протокол, действие allow',
-      'Отказы и разрешения ACL (106023, 106100, 106001, 106015 и соседние): действие allow или deny и имя списка, если оно есть в строке',
+      'Соединения TCP, UDP, GRE и ICMP (коды 302013–302021): IP, порты, протокол, действие разрешено (allow)',
+      'Отказы и разрешения ACL (106023, 106100, 106001, 106015 и соседние): действие разрешено (allow) или запрещено (deny) и имя списка, если оно есть в строке',
       'Зоны — имена интерфейсов из текста (inside, outside)',
     ],
     orderNote: 'Порядок 310, его нельзя изменить.',
@@ -94,7 +94,7 @@ const BUILTIN_NOTES: Record<string, BuiltinNote> = {
     recognize:
       'Узнаёт строки с меткой %FTD-: событие соединения (SrcIP, AccessControlRuleAction), отказ ICMP 313009 или те же коды Lina, что у ASA.',
     maps: [
-      'SrcIP и DstIP, порты',
+      'IP источника и назначения (SrcIP, DstIP), порты',
       'Зоны входа и выхода',
       'Действие правила доступа и его имя',
       'Байты и пакеты, если они есть в строке',
@@ -399,6 +399,40 @@ export function applyKind(draft: Draft, kind: ParserKind): Draft {
   return { ...draft, kind, fields: defaultFields(kind), fieldsJSON: null };
 }
 
+export function parserMatchesQuery(
+  item: Pick<ParserItem, 'id' | 'name' | 'vendor' | 'source' | 'spec' | 'kind'>,
+  query: string,
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [item.name, item.id, item.vendor, matchSummary(item)].join('\n').toLowerCase().includes(q);
+}
+
+/** Russian count for the parse-error link. 100+ is shown as 99+, matching the nav badge cap. */
+export function unparsedCountLabel(count: number): string | null {
+  if (!Number.isFinite(count) || count <= 0) return null;
+  const capped = count >= 100;
+  const n = capped ? 99 : Math.floor(count);
+  const noun = ruNoun(n, 'строка', 'строки', 'строк');
+  const tail = n % 10 === 1 && n % 100 !== 11 ? 'не разобрана' : 'не разобраны';
+  return `${capped ? '99+' : String(n)} ${noun} ${tail}`;
+}
+
+function ruNoun(n: number, one: string, few: string, many: string): string {
+  const n10 = Math.abs(n) % 10;
+  const n100 = Math.abs(n) % 100;
+  if (n10 === 1 && n100 !== 11) return one;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+  return many;
+}
+
+export function isUserGateDraft(draft: { vendor: string; cefVendor: string }): boolean {
+  return /usergate/i.test(draft.vendor) || /usergate/i.test(draft.cefVendor);
+}
+
+export const USERGATE_BYTE_HINT =
+  'У UserGate ключ in — байты от источника к назначению, out — в обратную сторону. Подписи полей это уже учитывают.';
+
 export function matchSummary(item: Pick<ParserItem, 'id' | 'source' | 'spec' | 'kind'>): string {
   if (item.id === 'cisco-ftd') return '%FTD-';
   if (item.id === 'cisco-asa') return '%ASA-';
@@ -481,7 +515,7 @@ export function loadFailureText(message: string): string {
 export function apiFieldErrors(message: string): FieldErrors | null {
   const text = message.toLowerCase();
   if (!text) return null;
-  if (text.includes('cef_vendor')) return { cefVendor: 'Укажите производителя из заголовка CEF.' };
+  if (text.includes('cef_vendor')) return { cefVendor: 'Укажите имя из заголовка CEF.' };
   if (text.includes('required_keys')) return { requiredKeys: 'Укажите хотя бы один обязательный ключ.' };
   if (text.includes('fields.src') || text.includes('fields.dst')) {
     return { fields: 'Укажите ключи источника и назначения.' };
@@ -549,7 +583,7 @@ export function compileSpec(
     errors.kind = 'Неизвестный тип. Выберите CEF или ключ=значение.';
   }
   if (draft.kind === 'cef' && !draft.cefVendor.trim()) {
-    errors.cefVendor = 'Укажите производителя из заголовка CEF (после первой |).';
+    errors.cefVendor = 'Укажите имя из заголовка CEF (после первой |).';
   }
   if (draft.kind === 'kv' && splitComma(draft.requiredKeys).length === 0) {
     errors.requiredKeys = 'Укажите хотя бы один обязательный ключ.';

@@ -13,7 +13,7 @@
 .parse-errors-summary .hint {
   margin: 0;
   font-weight: 400;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
@@ -30,6 +30,10 @@
   align-items: center;
   gap: 6px;
   max-width: 100%;
+}
+
+.parse-errors-chip-wrap.is-dimmed {
+  opacity: 0.55;
 }
 
 .parse-errors-chip {
@@ -54,6 +58,11 @@
   color: var(--text);
 }
 
+.parse-errors-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .parse-errors-chip strong {
   color: var(--text);
   font-weight: 600;
@@ -61,11 +70,10 @@
   flex-shrink: 0;
 }
 
-.parse-errors-chip-delete,
-.parse-errors-chip-link {
+.parse-errors-chip-delete {
   font: inherit;
   font-size: 12px;
-  color: var(--accent);
+  color: var(--red);
   background: none;
   border: none;
   padding: 0;
@@ -73,9 +81,30 @@
   text-decoration: none;
 }
 
-.parse-errors-chip-delete:hover:not(:disabled),
-.parse-errors-chip-link:hover {
+.parse-errors-chip-link {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.parse-errors-chip-delete:hover:not(:disabled) {
   text-decoration: underline;
+}
+
+.parse-errors-chip-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.parse-errors-chip-delete:focus-visible,
+.parse-errors-chip-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .parse-errors-chip-delete:disabled {
@@ -87,6 +116,7 @@
   margin: 0 0 14px;
   max-width: 72ch;
   line-height: 1.45;
+  font-size: 12px;
 }
 
 .parse-errors-triage a {
@@ -136,9 +166,12 @@
 }
 
 .parse-errors-search input:focus,
-.parse-errors-limit select:focus {
+.parse-errors-limit select:focus,
+.parse-errors-toolbar > .btn:focus-visible,
+.parse-errors-actions .btn:focus-visible {
   border-color: var(--accent);
-  outline: none;
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
 }
 
 .parse-errors-actions {
@@ -159,6 +192,11 @@
 
 .parse-errors-actions .btn {
   min-height: 32px;
+}
+
+.table-wrap.card.is-busy {
+  opacity: 0.72;
+  transition: opacity 120ms ease;
 }
 
 .parse-errors-table {
@@ -190,7 +228,7 @@
 }
 
 .parse-errors-table .pe-col-actions {
-  width: 11.5rem;
+  width: 10rem;
 }
 
 .parse-errors-table th,
@@ -217,16 +255,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  min-height: 24px;
+  min-width: 28px;
+  min-height: 28px;
   margin: 0;
   cursor: pointer;
 }
 
 .pe-check input {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   margin: 0;
+}
+
+.pe-check input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .parse-errors-table .pe-time {
@@ -252,11 +295,13 @@
 
 .parse-errors-table .pe-parser-link {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--text-dim);
   text-decoration: none;
 }
 
-.parse-errors-table .pe-parser-link:hover {
+.parse-errors-table .pe-parser-link:hover,
+.parse-errors-table .pe-quiet-link:hover {
+  color: var(--accent);
   text-decoration: underline;
 }
 
@@ -311,14 +356,20 @@
   padding: 0;
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--text-dim);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
 .parse-errors-table .pe-raw-toggle:hover {
+  color: var(--accent);
   text-decoration: underline;
+}
+
+.parse-errors-table .pe-raw-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .parse-errors-table .pe-raw-full {
@@ -356,6 +407,11 @@
   font-size: 12px;
   min-height: 28px;
   white-space: nowrap;
+}
+
+.parse-errors-table .btn.sm:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .parse-errors-table .btn.sm.ghost {

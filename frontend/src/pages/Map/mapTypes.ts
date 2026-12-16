@@ -36,6 +36,8 @@ interface DetailHeroMetric {
   label: string;
   value: string;
   color?: string;
+  /** Native tooltip / glossary hint. */
+  hint?: string;
 }
 
 interface DetailHero {
@@ -44,12 +46,30 @@ interface DetailHero {
   metrics?: DetailHeroMetric[];
 }
 
+/** Structured endpoint block for line detail (replaces flat KV sections). */
+export interface DetailEndpoint {
+  side: 'src' | 'dst';
+  label: string;
+  primary: string;
+  meta?: string;
+  actions?: DetailAction[];
+  onOpen?: () => void;
+  reputation?: DetailRow[];
+}
+
 export interface DetailState {
   kind: DetailKind;
   title: string;
   sections: DetailSection[];
   actions: DetailAction[];
   hero?: DetailHero;
+  /** Line detail: source/destination identity blocks. */
+  endpoints?: DetailEndpoint[];
+  /** Compact proto / rule / device tags. */
+  chips?: string[];
+  /** Line detail: keys for deck highlight (src → dst). */
+  edgeSrc?: string;
+  edgeDst?: string;
   countryKey?: string;
   sparklinePoints?: SeriesPoint[];
   sparklineLoading?: boolean;

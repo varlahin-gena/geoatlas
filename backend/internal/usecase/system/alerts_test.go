@@ -297,6 +297,28 @@ func TestMergeLiveIngestStatsConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
+func TestComputeAlertsTLSMissingCert(t *testing.T) {
+	base := SystemStatsResponse{
+		Pipeline: map[string]map[string]float64{}, Health: map[string]map[string]any{},
+		Containers: map[string]map[string]float64{}, Storage: map[string]map[string]float64{},
+		TLS: TLSSnapshot{Configured: true, HTTPSEnabled: "auto", CertPresent: false, KeyPresent: false},
+	}
+	if alerts := computeAlerts(base); !hasAlertCode(alerts, "tls_missing_cert") {
+		t.Fatalf("expected tls_missing_cert, got %#v", alerts)
+	}
+	base.TLS = TLSSnapshot{Configured: true, HTTPSEnabled: "off", CertPresent: false}
+	if alerts := computeAlerts(base); hasAlertCode(alerts, "tls_missing_cert") {
+		t.Fatal("HTTPS off should not warn about missing cert")
+	}
+	base.TLS = TLSSnapshot{
+		Configured: true, HTTPSEnabled: "1",
+		CertPresent: true, KeyPresent: true, CertParsed: true,
+	}
+	if alerts := computeAlerts(base); hasAlertCode(alerts, "tls_missing_cert") {
+		t.Fatal("complete PEM pair should clear tls_missing_cert")
+	}
+}
+
 func TestMergeLiveSyslogNG(t *testing.T) {
 	resp := &SystemStatsResponse{
 		Pipeline: map[string]map[string]float64{"syslogng": {"queued": 1}},

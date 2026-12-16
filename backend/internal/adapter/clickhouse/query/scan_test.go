@@ -63,7 +63,7 @@ func TestScanGeoFromLogsSelectBackupSkipsEnrich(t *testing.T) {
 }
 
 func TestScanGeoFromLogsSelectNoAliasShadowing(t *testing.T) {
-	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs("city")
+	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs("city", 0)
 	q := scanGeoFromLogsSelect(
 		"traffic_logs",
 		srcKey, dstKey,

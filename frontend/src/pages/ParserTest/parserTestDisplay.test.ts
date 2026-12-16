@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   actionPresentation,
+  errorsChipLabel,
+  formatByteMeasure,
   formatMeasure,
   formatParseCell,
   geoField,
+  humanizeSkipReason,
   normalizeParseSamples,
   parseRowStatus,
   parseRowStatusLabel,
@@ -14,6 +17,8 @@ import {
   sampleDescLine,
   shortParseLine,
   skipIsWarn,
+  skipMissingIpv4Pair,
+  vendorDisplayName,
 } from './parserTestDisplay';
 
 describe('parserTestDisplay', () => {
@@ -35,6 +40,10 @@ describe('parserTestDisplay', () => {
     expect(formatParseCell(443)).toBe('443');
     expect(formatMeasure(undefined)).toBe('0');
     expect(formatMeasure(0)).toBe('0');
+    expect(formatByteMeasure(undefined, '')).toBe('—');
+    expect(formatByteMeasure(0, '')).toBe('—');
+    expect(formatByteMeasure(0, 'bytes')).toBe('0');
+    expect(formatByteMeasure(12, 'in')).toBe('12');
     expect(shortParseLine('a'.repeat(90)).endsWith('…')).toBe(true);
   });
 
@@ -58,15 +67,41 @@ describe('parserTestDisplay', () => {
       'Разобрано: источник 10.0.0.1:123, назначение 10.0.0.2:443, действие Разрешено, зоны inside → outside, правило AllowOut.',
     );
     expect(parseTestSentence({ skipped: true, reason: 'нет пары IPv4 (src/dst)' })).toMatch(/пары IPv4/);
+    expect(
+      parseTestSentence({
+        skipped: true,
+        reason: 'нет пары IPv4 (src/dst)',
+        line: '%ASA-4-106023: Deny ... 10.1.1.2',
+      }),
+    ).toMatch(/пары IPv4/);
     expect(parseTestSentence({ reason: 'формат' })).toBe('Не разобрано.');
   });
 
-  it('warns only when a skip still contains an IP', () => {
-    expect(skipIsWarn({ skipped: true, reason: 'нет пары IPv4 (src/dst)', line: 'src=10.0.0.1' })).toBe(false);
+  it('warns when a skip still shows an incomplete address', () => {
+    expect(skipMissingIpv4Pair({ skipped: true, reason: 'нет пары IPv4 (src/dst)', line: 'src=10.0.0.1' })).toBe(
+      true,
+    );
+    expect(skipIsWarn({ skipped: true, reason: 'нет пары IPv4 (src/dst)', line: 'src=10.0.0.1' })).toBe(true);
+    expect(skipIsWarn({ skipped: true, reason: 'нет пары IPv4 (src/dst)', line: 'no addresses' })).toBe(false);
     expect(skipIsWarn({ skipped: true, reason: 'служебное', line: 'from 10.1.1.1' })).toBe(true);
     expect(skipIsWarn({ skipped: true, reason: 'служебное', line: 'no addresses' })).toBe(false);
-    expect(geoField('')).toBe('GeoIP: нет');
+    expect(geoField('')).toBe('нет');
     expect(geoField('RU')).toBe('RU');
+  });
+
+  it('declines error chips and shows vendor names', () => {
+    expect(errorsChipLabel(0)).toBe('ошибок');
+    expect(errorsChipLabel(1)).toBe('ошибка');
+    expect(errorsChipLabel(2)).toBe('ошибки');
+    expect(errorsChipLabel(5)).toBe('ошибок');
+    expect(vendorDisplayName('cisco-asa')).toBe('Cisco ASA');
+    expect(vendorDisplayName('usergate')).toBe('UserGate');
+    expect(
+      humanizeSkipReason('распознано парсером «cisco-asa», событие осознанно пропущено', {
+        vendor: 'cisco-asa',
+        parser_name: 'Cisco ASA',
+      }),
+    ).toContain('«Cisco ASA»');
   });
 
   it('uses human preset labels and sample descriptions', () => {

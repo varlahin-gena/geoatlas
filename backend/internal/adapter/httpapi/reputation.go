@@ -88,9 +88,18 @@ func (h *ReputationHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	force := strings.EqualFold(r.URL.Query().Get("force"), "1") ||
 		strings.EqualFold(r.URL.Query().Get("force"), "true")
-	res, err := h.reputationUC.Refresh(ctx, force)
+	feedName := strings.TrimSpace(r.URL.Query().Get("name"))
+	var (
+		res usecasereputation.RefreshResult
+		err error
+	)
+	if feedName != "" {
+		res, err = h.reputationUC.RefreshFeed(ctx, feedName, force)
+	} else {
+		res, err = h.reputationUC.Refresh(ctx, force)
+	}
 	if err != nil {
-		writeInternalError(w, "reputation refresh failed", err)
+		writeDomainError(w, "reputation refresh failed", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -170,6 +179,31 @@ func (h *ReputationHandler) RemoveFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": name})
+}
+
+func (h *ReputationHandler) UpdateFeed(w http.ResponseWriter, r *http.Request) {
+	if h.reputationUC == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "reputation service unavailable"})
+		return
+	}
+	name := r.PathValue("name")
+	var req struct {
+		URL      *string `json:"url"`
+		Category *string `json:"category"`
+		Format   *string `json:"format"`
+		Enabled  *bool   `json:"enabled"`
+	}
+	if !decodeJSONBody(w, r, &req, defaultJSONBodyLimit) {
+		return
+	}
+	feed, err := h.reputationUC.UpdateFeed(r.Context(), name, usecasereputation.FeedUpdate{
+		URL: req.URL, Category: req.Category, Format: req.Format, Enabled: req.Enabled,
+	})
+	if err != nil {
+		writeDomainError(w, "reputation update feed failed", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "feed": feed})
 }
 
 func (h *ReputationHandler) GetSettings(w http.ResponseWriter, r *http.Request) {

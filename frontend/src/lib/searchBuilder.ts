@@ -24,6 +24,7 @@ export const SEARCH_BUILDER_FIELD_GROUPS: SearchBuilderFieldGroup[] = [
 export const SEARCH_EXAMPLE_CHIPS = [
   { label: 'Действие = allow', query: 'action=allow' },
   { label: 'Действие ≠ deny', query: 'action!=deny' },
+  { label: 'Подсеть источника', query: 'source address insubnet (10.0.0.0/8)' },
   { label: 'МСЭ + страна', query: 'device:fw1 AND src_country:Россия' },
   { label: 'Заблокировано', query: 'action=blocked' },
   {
@@ -89,6 +90,8 @@ export function createDefaultBuilderGroup(): BuilderGroup {
 function serializeOp(op: SearchOp): string {
   if (op === 'eq') return '=';
   if (op === 'ne') return '!=';
+  if (op === 'insubnet') return ' insubnet ';
+  if (op === 'not_insubnet') return ' not_insubnet ';
   return ':';
 }
 
@@ -99,8 +102,15 @@ function serializeBuilderTerm(
   if (!value) return null;
   const field = SEARCH_FIELD_DEFS[term.field as SearchField] ? (term.field as SearchField) : 'all';
   const op = term.op && SEARCH_OP_DEFS[term.op] ? term.op : 'contains';
-  const prefix = field === 'all' ? '' : `${field}${serializeOp(op)}`;
-  return `${term.negate ? 'NOT ' : ''}${prefix}${quoteSearchValue(value)}`;
+  const quoted = quoteSearchValue(value);
+  if (field === 'all') {
+    return `${term.negate ? 'NOT ' : ''}${quoted}`;
+  }
+  if (op === 'insubnet' || op === 'not_insubnet') {
+    const cidr = /[\s()]/.test(value) ? quoted : value;
+    return `${term.negate ? 'NOT ' : ''}${field}${serializeOp(op)}(${cidr})`;
+  }
+  return `${term.negate ? 'NOT ' : ''}${field}${serializeOp(op)}${quoted}`;
 }
 
 export function serializeSearchBuilderRows(rows: BuilderRow[]): string {

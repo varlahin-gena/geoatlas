@@ -229,6 +229,9 @@ type repStubRef struct{}
 func (repStubRef) RefreshAll(ctx context.Context, force bool) (usecasereputation.RefreshResult, error) {
 	return usecasereputation.RefreshResult{Updated: []string{"x"}}, nil
 }
+func (repStubRef) RefreshOne(ctx context.Context, name string, force bool) (usecasereputation.RefreshResult, error) {
+	return usecasereputation.RefreshResult{Updated: []string{name}}, nil
+}
 func (repStubRef) SetFeeds([]usecasereputation.Feed) {}
 
 type tplMemStore struct {

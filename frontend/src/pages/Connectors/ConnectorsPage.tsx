@@ -33,9 +33,11 @@ import {
   CONNECTOR_OFFLINE,
   CONNECTOR_RESTART_LABEL,
   CONNECTOR_RESTART_TITLE,
+  CONNECTOR_STAGE_TOAST,
   connectorApplyFailure,
   connectorApplyView,
   connectorCapMessage,
+  connectorDisplayName,
   connectorErrorMessage,
   connectorEventTitle,
   connectorLiveClass,
@@ -45,6 +47,8 @@ import {
   connectorRevertPlan,
   connectorSummaryText,
   parseConnectorAppliedState,
+  suggestConnectorId,
+  suggestConnectorPort,
   toConnectorDrafts,
   type ConnectorAppliedState,
   type ConnectorApplyPayload,
@@ -208,7 +212,7 @@ function DeleteConnectorModal({
     <DialogFrame
       titleId={titleId}
       title="Удалить коннектор?"
-      lead={`«${connector.name}» (${connector.id}) будет удалён из документа. Чтобы закрыть порт, нажмите «Применить».`}
+      lead={`«${connectorDisplayName(connector)}» (${connector.id}) будет удалён из сохранённого списка. Чтобы закрыть порт, нажмите «Применить».`}
       busy={busy}
       onClose={onClose}
     >
@@ -240,15 +244,16 @@ function DisableReceptionModal({
     <DialogFrame
       titleId={titleId}
       title="Выключить приём?"
-      lead={`«${connector.name}» перестанет слушать порт после «Применить». Сейчас меняется только документ.`}
+      lead={`«${connectorDisplayName(connector)}» перестанет слушать порт после «Применить». Сейчас меняется только сохранённый список.`}
       busy={busy}
       onClose={onClose}
+      initialFocusSelector=".modal-actions .btn:not(.danger)"
     >
       <div className="modal-actions">
         <button type="button" className="btn" disabled={busy} onClick={onClose}>
           Отмена
         </button>
-        <button type="button" className="btn primary" disabled={busy} onClick={onConfirm}>
+        <button type="button" className="btn danger" disabled={busy} onClick={onConfirm}>
           {busy ? 'Выключение…' : 'Выключить приём'}
         </button>
       </div>
@@ -273,7 +278,7 @@ function EditConnectorModal({
 }) {
   const titleId = useId();
   const dialogRef = useDialogA11y<HTMLFormElement>(true, onClose, '#connector-edit-name');
-  const [name, setName] = useState(connector.name);
+  const [name, setName] = useState(connectorDisplayName(connector));
   const [port, setPort] = useState(String(connector.port));
   const [protocols, setProtocols] = useState<ConnectorProtocols>(asProtocols(connector.protocols));
 
@@ -301,7 +306,8 @@ function EditConnectorModal({
       >
         <h3 id={titleId}>Изменить коннектор</h3>
         <p className="hint connectors-modal-lead">
-          ID <code>{connector.id}</code> нельзя сменить. После сохранения нажмите «Применить».
+          ID <code>{connector.id}</code> нельзя сменить. После сохранения нажмите «Применить», чтобы
+          обновить приём.
         </p>
         <div className="field">
           <label htmlFor="connector-edit-name">Имя</label>
@@ -327,7 +333,9 @@ function EditConnectorModal({
             disabled={busy || !!connector.builtin}
             title={connector.builtin ? 'У встроенного коннектора порт всегда 514' : undefined}
           />
-          {!connector.builtin && portMin > 0 ? (
+          {connector.builtin ? (
+            <span className="field-hint">У встроенного порт всегда 514 (UDP+TCP по умолчанию).</span>
+          ) : portMin > 0 ? (
             <span className="field-hint">
               {portMin}…{portMax}
             </span>
@@ -397,10 +405,13 @@ export default function ConnectorsPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [pendingOff, setPendingOff] = useState<Connector | null>(null);
   const [id, setId] = useState('');
+  const [idTouched, setIdTouched] = useState(false);
   const [idError, setIdError] = useState('');
   const [name, setName] = useState('');
   const [port, setPort] = useState('');
+  const [portError, setPortError] = useState('');
   const [protocols, setProtocols] = useState<ConnectorProtocols>('both');
+  const applyBtnRef = useRef<HTMLButtonElement | null>(null);
 
   rowsRef.current = rows;
   dialogOpenRef.current = !!(pendingDelete || pendingEdit || pendingOff);
@@ -548,11 +559,35 @@ export default function ConnectorsPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    if (!listReady || idTouched) return;
+    setId(suggestConnectorId(name, rows.map((r) => r.id)));
+  }, [name, rows, listReady, idTouched]);
+
+  useEffect(() => {
+    if (!listReady || port) return;
+    setPort(suggestConnectorPort(rows.map((r) => r.port), extraPorts.min, extraPorts.max));
+  }, [listReady, rows, extraPorts.min, extraPorts.max, port]);
+
   const appliedById = useMemo(() => {
     const map = new Map<string, ConnectorDraft>();
     for (const row of baseline) map.set(row.id, row);
     return map;
   }, [baseline]);
+
+  function focusApplySoon() {
+    window.setTimeout(() => applyBtnRef.current?.focus(), 0);
+  }
+
+  function resetAddForm() {
+    setIdTouched(false);
+    setIdError('');
+    setPortError('');
+    setName('');
+    setProtocols('both');
+    setPort('');
+    setId('');
+  }
 
   async function stageEnabled(connector: Connector, enabled: boolean) {
     setRowBusy(connector.id);
@@ -560,12 +595,8 @@ export default function ConnectorsPage() {
     try {
       await updateConnector(connector.id, { enabled });
       markDirty();
-      toast(
-        enabled
-          ? 'Приём включён в документе. Нажмите «Применить».'
-          : 'Приём выключен в документе. Нажмите «Применить».',
-        'success',
-      );
+      toast(CONNECTOR_STAGE_TOAST, 'success');
+      focusApplySoon();
     } catch (err) {
       setRows((prev) =>
         prev.map((row) => (row.id === connector.id ? { ...row, enabled: connector.enabled } : row)),
@@ -579,28 +610,35 @@ export default function ConnectorsPage() {
   async function onCreate(e: FormEvent) {
     e.preventDefault();
     if (!listReady || rows.length >= maxConnectors) return;
-    const nextId = id.trim();
+    const nextId = (id.trim() || suggestConnectorId(name, rows.map((r) => r.id))).trim();
     if (!CONNECTOR_ID_RE.test(nextId)) {
       setIdError(CONNECTOR_ID_ERROR);
       return;
     }
+    const portNum = Number(port);
+    if (!Number.isFinite(portNum) || portNum <= 0) {
+      setPortError('Укажите порт из диапазона.');
+      return;
+    }
     setIdError('');
+    setPortError('');
     try {
       await createConnector({
         id: nextId,
         name: name.trim(),
-        port: Number(port),
+        port: portNum,
         protocols,
       });
-      setId('');
-      setName('');
-      setPort('');
-      setProtocols('both');
       markDirty();
-      toast('Коннектор добавлен в документ. Нажмите «Применить».', 'success');
+      toast(CONNECTOR_STAGE_TOAST, 'success');
+      resetAddForm();
+      focusApplySoon();
       await load();
     } catch (err) {
-      toast(connectorErrorMessage(err, 'Не удалось добавить коннектор'), 'error');
+      const msg = connectorErrorMessage(err, 'Не удалось добавить коннектор');
+      if (/порт уже занят|диапазон|привилег|1 до 65535/i.test(msg)) setPortError(msg);
+      else if (/ID /i.test(msg) || /зарезервирован/i.test(msg)) setIdError(msg);
+      toast(msg, 'error');
     }
   }
 
@@ -613,7 +651,8 @@ export default function ConnectorsPage() {
       setRows((prev) => prev.map((row) => (row.id === connector.id ? { ...row, enabled: true } : row)));
       await updateConnector(connector.id, { enabled: true });
       markDirty();
-      toast('Перезапуск записан в документ. Нажмите «Применить».', 'success');
+      toast(CONNECTOR_STAGE_TOAST, 'success');
+      focusApplySoon();
     } catch (err) {
       toast(connectorErrorMessage(err, 'Не удалось записать перезапуск'), 'error');
       await load();
@@ -629,8 +668,9 @@ export default function ConnectorsPage() {
     try {
       await deleteConnector(pendingDelete.id);
       markDirty();
-      toast('Удалено из документа. Нажмите «Применить».', 'success');
+      toast(CONNECTOR_STAGE_TOAST, 'success');
       setPendingDelete(null);
+      focusApplySoon();
       await load();
     } catch (err) {
       toast(connectorErrorMessage(err, 'Не удалось удалить коннектор'), 'error');
@@ -652,8 +692,9 @@ export default function ConnectorsPage() {
       if (!pendingEdit.builtin) body.port = patch.port;
       await updateConnector(pendingEdit.id, body);
       markDirty();
-      toast('Сохранено в документ. Нажмите «Применить».', 'success');
+      toast(CONNECTOR_STAGE_TOAST, 'success');
       setPendingEdit(null);
+      focusApplySoon();
       await load();
     } catch (err) {
       toast(connectorErrorMessage(err, 'Не удалось изменить коннектор'), 'error');
@@ -704,7 +745,7 @@ export default function ConnectorsPage() {
           rows: baselineRef.current,
         });
         toast(
-          'Документ возвращён к последнему применению. Конфиг приёма мог уже быть записан — нажмите «Применить», чтобы синхронизировать порты.',
+          'Список возвращён к последнему применению. Конфиг приёма мог уже быть записан — нажмите «Применить», чтобы синхронизировать порты.',
           'info',
         );
       } else {
@@ -762,40 +803,43 @@ export default function ConnectorsPage() {
   };
 
   const atCap = listReady && rows.length >= maxConnectors;
-  const summary =
-    !listReady || loadError
-      ? 'Список ещё не загружен'
+  const summary = loadError
+    ? loadError
+    : !listReady
+      ? 'Загрузка списка…'
       : connectorSummaryText(rows.length, maxConnectors, extraPorts.min, extraPorts.max);
 
   return (
     <SettingsLayout title="Коннекторы" plainTitle>
       <div className="page-content-inner narrow">
         <p className="page-lead">
-          Порты приёма логов. Состояние слева — уже применённый приём. Переключатель «Приём» меняет
-          документ и начинает действовать после «Применить».
+          Порты приёма логов МСЭ. «На приёме» — уже слушает; «В конфиге» — сохранённый список, на
+          приём попадает после «Применить». Встроенный порт — 514, UDP+TCP.
         </p>
 
         <p className="connectors-summary" role="status">
           {summary}
         </p>
 
+        <p className="hint connectors-model-callout" role="note">
+          Переключатель «В конфиге» не открывает порт сам — нужен «Применить». События:{' '}
+          <Link to="/system?tab=pipeline">Мониторинг → Конвейер</Link>.
+        </p>
+
         <details className="hint-more connectors-help">
           <summary>Как это устроено</summary>
           <ol>
             <li>Добавьте коннектор или измените имя, порт и протоколы.</li>
-            <li>Включите «Приём» у портов, которые должны слушать. Выключение спрашивает подтверждение.</li>
-            <li>
-              Нажмите «Применить», чтобы открыть или закрыть порты. События смотрите в{' '}
-              <Link to="/system?tab=pipeline">Мониторинг, вкладка «Конвейер»</Link>.
-            </li>
+            <li>Включите приём в конфиге. Выключение спрашивает подтверждение.</li>
+            <li>Нажмите «Применить», чтобы открыть или закрыть порты на syslog-ng.</li>
           </ol>
         </details>
         <details className="hint-more connectors-help">
-          <summary>Переменные окружения и compose</summary>
+          <summary>Порты в Docker и firewall</summary>
           <p>
             Дополнительные порты задаёт <code>GA_CONNECTOR_EXTRA_PORTS</code>. Диапазон нужно заранее
-            опубликовать в compose. Для firewall: <code>scripts/sync-syslog-firewall.sh</code> или{' '}
-            <code>GA_SYSLOG_ALLOW_FROM</code>.
+            опубликовать в Docker Compose. Для firewall: <code>scripts/sync-syslog-firewall.sh</code>{' '}
+            или <code>GA_SYSLOG_ALLOW_FROM</code>.
           </p>
         </details>
 
@@ -811,6 +855,7 @@ export default function ConnectorsPage() {
               {discardBusy ? 'Возвращаем…' : 'Отменить неприменённое'}
             </button>
             <button
+              ref={applyBtnRef}
               type="button"
               className="btn primary"
               disabled={applyBusy || discardBusy}
@@ -821,17 +866,17 @@ export default function ConnectorsPage() {
             </button>
           </div>
         ) : (
-          <div className="connectors-toolbar">
-            <p className="connectors-clean">Приём совпадает с сохранённым конфигом.</p>
-            <button type="button" className="btn" disabled title="Нет неприменённых изменений">
-              Применить
-            </button>
-          </div>
+          <p className="connectors-clean" role="status">
+            Приём совпадает с сохранённым конфигом.
+          </p>
         )}
 
         {listReady && liveStale ? (
           <p className="connectors-stale" role="status">
-            данные статуса устарели
+            Данные статуса устарели.{' '}
+            <button type="button" className="btn ghost sm" onClick={() => void refreshLive()}>
+              Обновить
+            </button>
           </p>
         ) : null}
 
@@ -844,8 +889,12 @@ export default function ConnectorsPage() {
                   <th scope="col">ID</th>
                   <th scope="col">Порт</th>
                   <th scope="col">Протоколы</th>
-                  <th scope="col">Состояние</th>
-                  <th scope="col">Приём</th>
+                  <th scope="col" title="Уже применённый приём на syslog-ng">
+                    На приёме
+                  </th>
+                  <th scope="col" title="Сохранённый список; действует после «Применить»">
+                    В конфиге
+                  </th>
                   <th scope="col">
                     <span className="visually-hidden">Действия</span>
                   </th>
@@ -886,7 +935,9 @@ export default function ConnectorsPage() {
                       <tr key={connector.id}>
                         <td>
                           <div className="conn-name">
-                            <span title={connector.name}>{connector.name}</span>
+                            <span title={connectorDisplayName(connector)}>
+                              {connectorDisplayName(connector)}
+                            </span>
                             {connector.builtin ? (
                               <span className="connectors-builtin">Встроенный</span>
                             ) : null}
@@ -910,16 +961,15 @@ export default function ConnectorsPage() {
                           <label className="conn-receive">
                             <input
                               type="checkbox"
-                              role="switch"
                               checked={connector.enabled}
                               disabled={busy}
-                              aria-label={`Приём ${connector.name}`}
+                              aria-label={`В конфиге: ${connectorDisplayName(connector)}`}
                               onChange={(e) => {
                                 if (e.target.checked) void stageEnabled(connector, true);
                                 else setPendingOff(connector);
                               }}
                             />
-                            <span>Приём</span>
+                            <span>{connector.enabled ? 'вкл' : 'выкл'}</span>
                             {staged ? <span className="conn-receive-pending">не применено</span> : null}
                           </label>
                         </td>
@@ -933,7 +983,7 @@ export default function ConnectorsPage() {
                               className="btn sm ghost connectors-more-trigger"
                               aria-haspopup="menu"
                               aria-expanded={menuOpen}
-                              aria-label={`Ещё: ${connector.name}`}
+                                  aria-label={`Ещё: ${connectorDisplayName(connector)}`}
                               onClick={() => setMenuId(menuOpen ? null : connector.id)}
                             >
                               Ещё
@@ -997,7 +1047,7 @@ export default function ConnectorsPage() {
         <section className="card connectors-form" aria-labelledby="connector-add-title">
           <h2 id="connector-add-title">Добавить коннектор</h2>
           <form onSubmit={(e) => void onCreate(e)}>
-            <fieldset className="connectors-fieldset" disabled={!listReady}>
+            <fieldset className="connectors-fieldset" disabled={!listReady || atCap}>
               <div className="form-row">
                 <div className="field field-name">
                   <label htmlFor="connector-name">Имя</label>
@@ -1014,15 +1064,26 @@ export default function ConnectorsPage() {
                   <input
                     id="connector-port"
                     value={port}
-                    onChange={(e) => setPort(e.target.value)}
+                    onChange={(e) => {
+                      setPort(e.target.value);
+                      if (portError) setPortError('');
+                    }}
                     type="number"
                     min={extraPorts.min > 0 ? extraPorts.min : 1024}
                     max={extraPorts.max > 0 ? extraPorts.max : 65535}
                     required
+                    aria-invalid={portError ? true : undefined}
                   />
                   {extraPorts.min > 0 ? (
                     <span className="field-hint">
                       {extraPorts.min}…{extraPorts.max}
+                    </span>
+                  ) : (
+                    <span className="field-hint">514 занят встроенным; нужен диапазон extra ports</span>
+                  )}
+                  {portError ? (
+                    <span className="field-error" role="alert">
+                      {portError}
                     </span>
                   ) : null}
                 </div>
@@ -1044,18 +1105,18 @@ export default function ConnectorsPage() {
                     id="connector-id"
                     value={id}
                     onChange={(e) => {
+                      setIdTouched(true);
                       setId(e.target.value);
                       if (idError) setIdError('');
                     }}
-                    placeholder="fw-a"
-                    required
+                    placeholder="авто"
                     autoComplete="off"
                     spellCheck={false}
                     aria-invalid={idError ? true : undefined}
                     aria-describedby={idError ? `${idHintId} ${idErrId}` : idHintId}
                   />
                   <span id={idHintId} className="field-hint">
-                    {CONNECTOR_ID_HINT}
+                    {idTouched ? CONNECTOR_ID_HINT : 'Подставляется из имени; можно поправить'}
                   </span>
                   {idError ? (
                     <span id={idErrId} className="field-error" role="alert">

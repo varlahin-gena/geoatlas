@@ -4,15 +4,14 @@ import { fmtDate, fmtNumber } from '@/lib/format';
 import {
   capacityHint,
   capacityTone,
-  containerLabel,
   containerRunState,
-  edgesAggMessageLabel,
   edgesMapSourceLabel,
   fmtBytes,
   fmtLag,
   healthStateLabel,
+  serviceShortLabel,
 } from './systemFormat';
-import { CONTAINERS, type EdgesAgg, type SystemStats } from './systemTypes';
+import { type EdgesAgg, type SystemStats } from './systemTypes';
 
 export function SystemOverviewTab({
   showInstallProfile,
@@ -26,6 +25,8 @@ export function SystemOverviewTab({
   edges,
   edgesBadge,
   edgesHint,
+  flowQuiet = false,
+  lagScrapeOk = true,
 }: {
   showInstallProfile: boolean;
   stats: SystemStats | null;
@@ -38,6 +39,8 @@ export function SystemOverviewTab({
   edges?: EdgesAgg;
   edgesBadge: string;
   edgesHint: string;
+  flowQuiet?: boolean;
+  lagScrapeOk?: boolean;
 }) {
   const backendMeta = [
     `потоки: ${fmtNumber(stats?.backend_info?.num_goroutine)}`,
@@ -94,140 +97,160 @@ export function SystemOverviewTab({
 
       <section className="overview-dense">
         <div className="overview-block">
-          <h3 className="card-title">Процессы</h3>
-          <div className="health-grid">
-            {([
-              {
-                name: 'Сервер',
-                health: backendHealth,
-                meta: backendMeta,
-              },
-              {
-                name: 'Приём логов',
-                health: ingestHealth,
-                meta: `соединения: ${fmtNumber(ingest.connections)}; лаг: ${fmtLag(ingest.lag_sec)}`,
-              },
-            ] as const).map((item) => {
-              const h = item.health || {};
-              let stateText = 'неизвестно';
-              let css: 'ok' | 'warn' | 'bad' | '' = '';
-              const probe = h.up ?? h.ok;
-              if (!stats) {
-                stateText = 'загрузка…';
-              } else if (probe != null) {
-                const up = Number(probe);
-                stateText = healthStateLabel(up >= 1 ? 'up' : 'down');
-                css = up >= 1 ? 'ok' : 'bad';
-              } else if (h.state != null) {
-                const st = Number(h.state);
-                if (st > 0) css = 'ok';
-                else if (st < 0) css = 'bad';
-                stateText =
-                  h.state_text != null ? healthStateLabel(String(h.state_text)) : healthStateLabel(String(h.state));
-              } else if (h.state_text != null) {
-                stateText = healthStateLabel(String(h.state_text));
-              }
-              return (
-                <div key={item.name} className={`health-item ${css}`}>
-                  <div className="health-head">
-                    <span className="health-name">{item.name}</span>
-                    <span className="health-state">{stateText}</span>
-                  </div>
-                  <div className="health-meta">{stats ? item.meta : 'загрузка…'}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+          <h3 className="card-title">Сервисы</h3>
+          <div className="service-pairs">
+            {(
+              [
+                {
+                  id: 'backend',
+                  title: 'Сервер',
+                  process: {
+                    health: backendHealth,
+                    meta: backendMeta,
+                  },
+                  container: 'backend' as const,
+                },
+                {
+                  id: 'ingest',
+                  title: 'Приём логов',
+                  process: {
+                    health: ingestHealth,
+                    meta: `соединения: ${fmtNumber(ingest.connections)}; лаг: ${fmtLag(ingest.lag_sec, { flowQuiet, eps, scrapeOk: lagScrapeOk })}`,
+                  },
+                  container: 'syslog-ng' as const,
+                },
+                {
+                  id: 'clickhouse',
+                  title: serviceShortLabel('clickhouse'),
+                  process: null,
+                  container: 'clickhouse' as const,
+                },
+                {
+                  id: 'frontend',
+                  title: serviceShortLabel('frontend'),
+                  process: null,
+                  container: 'frontend' as const,
+                },
+              ] as const
+            ).map((svc) => {
+              const processTone = (() => {
+                if (!svc.process) return null;
+                const h = svc.process.health || {};
+                let stateText = 'неизвестно';
+                let css: 'ok' | 'warn' | 'bad' | '' = '';
+                const probe = h.up ?? h.ok;
+                if (!stats) {
+                  stateText = 'загрузка…';
+                } else if (probe != null) {
+                  const up = Number(probe);
+                  stateText = healthStateLabel(up >= 1 ? 'up' : 'down');
+                  css = up >= 1 ? 'ok' : 'bad';
+                } else if (h.state != null) {
+                  const st = Number(h.state);
+                  if (st > 0) css = 'ok';
+                  else if (st < 0) css = 'bad';
+                  stateText =
+                    h.state_text != null
+                      ? healthStateLabel(String(h.state_text))
+                      : healthStateLabel(String(h.state));
+                } else if (h.state_text != null) {
+                  stateText = healthStateLabel(String(h.state_text));
+                }
+                return { stateText, css, meta: svc.process.meta };
+              })();
 
-        <div className="overview-block">
-          <h3 className="card-title">Контейнеры</h3>
-          <div className="container-strip">
-            {CONTAINERS.map((name) => {
-              const c = stats?.containers?.[name];
+              const c = stats?.containers?.[svc.container];
               const run = stats ? containerRunState(c) : 'unknown';
               const tone = run === 'up' ? 'up' : run === 'down' ? 'down' : 'unknown';
+
               return (
-                <div key={name} className={`container-chip ${tone}`}>
-                  <span className="name">{containerLabel(name)}</span>
-                  <span className="metrics">
-                    {!stats
-                      ? 'загрузка…'
-                      : run === 'unknown'
-                        ? 'контейнер не измерен'
-                        : `процессор ${c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память ${
-                            c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'
-                          }`}
-                  </span>
+                <div key={svc.id} className="service-pair">
+                  <div className="service-pair-title">{svc.title}</div>
+                  <div className="service-pair-rows">
+                    {processTone ? (
+                      <div className={`health-item ${processTone.css}`}>
+                        <div className="health-head">
+                          <span className="health-name">процесс</span>
+                          <span className="health-state">{processTone.stateText}</span>
+                        </div>
+                        <div className="health-meta">{stats ? processTone.meta : 'загрузка…'}</div>
+                      </div>
+                    ) : null}
+                    <div className={`container-chip ${tone}`}>
+                      <span className="name">контейнер</span>
+                      <span className="metrics">
+                        {!stats
+                          ? 'загрузка…'
+                          : run === 'unknown'
+                            ? 'не измерен'
+                            : `процессор ${c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память ${
+                                c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'
+                              }`}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               );
             })}
           </div>
         </div>
-      </section>
 
-      <section className="overview-block edges-card">
-        <h3 className="card-title">
-          Доверие к карте <span className="profile-badge">{edgesBadge}</span>
-          <Link className="map-link" to="/">
-            Открыть карту
-          </Link>
-        </h3>
-        <div className="kv-grid cols-3">
-          <div className="kv-row">
-            <span className="k">Логи / сводки</span>
-            <span className="v">
-              {stats ? `${fmtNumber(edges?.raw_rows)} / ${fmtNumber(edges?.agg_rows)}` : 'загрузка…'}
-            </span>
-          </div>
-          <div className="kv-row">
-            <span className="k">Источник карты</span>
-            <span className="v">{stats ? edgesMapSourceLabel(edges?.map_source) : 'загрузка…'}</span>
-          </div>
-          {showBackfill ? (
+        <div className="overview-block edges-card">
+          <h3 className="card-title">
+            Доверие к карте <span className="profile-badge">{edgesBadge}</span>
+            <Link className="map-link" to="/">
+              Открыть карту
+            </Link>
+          </h3>
+          <div className="kv-grid cols-3">
             <div className="kv-row">
-              <span className="k">Дозаполнение</span>
+              <span className="k">Логи / сводки</span>
               <span className="v">
-                {edges?.days_total
-                  ? `${fmtNumber(edges.days_done)} / ${fmtNumber(edges.days_total)}`
-                  : 'н/д'}
+                {stats ? `${fmtNumber(edges?.raw_rows)} / ${fmtNumber(edges?.agg_rows)}` : 'загрузка…'}
               </span>
             </div>
-          ) : null}
-        </div>
-        <div className="capacity-hint">
-          {edgesHint}
-        </div>
-        <details
-          className="details-toggle"
-          open={edges?.state === 'running' || edges?.state === 'error'}
-        >
-          <summary>Подробности</summary>
-          <div className="kv-grid cols-2">
             <div className="kv-row">
-              <span className="k">Статус</span>
-              <span className="v">{edgesAggMessageLabel(edges?.message)}</span>
+              <span className="k">Источник карты</span>
+              <span className="v">{stats ? edgesMapSourceLabel(edges?.map_source) : 'загрузка…'}</span>
             </div>
-            <div className="kv-row">
-              <span className="k">Карта на сводках</span>
-              <span className="v">{edges?.prefer_agg ? 'да' : 'нет'}</span>
-            </div>
-            <div className="kv-row">
-              <span className="k">Гео на сводках</span>
-              <span className="v">{edges?.geo_prefer_agg ? 'да' : 'нет'}</span>
-            </div>
-            <div className="kv-row">
-              <span className="k">Обновлено</span>
-              <span className="v">{fmtDate(edges?.updated_at)}</span>
-            </div>
-            <div className="kv-row">
-              <span className="k">Начато</span>
-              <span className="v">{fmtDate(edges?.started_at)}</span>
-            </div>
+            {showBackfill ? (
+              <div className="kv-row">
+                <span className="k">Дозаполнение</span>
+                <span className="v">
+                  {edges?.days_total
+                    ? `${fmtNumber(edges.days_done)} / ${fmtNumber(edges.days_total)}`
+                    : 'н/д'}
+                </span>
+              </div>
+            ) : null}
           </div>
-        </details>
+          <div className="capacity-hint">{edgesHint}</div>
+          <details
+            className="details-toggle"
+            open={edges?.state === 'running' || edges?.state === 'error'}
+          >
+            <summary>Подробности</summary>
+            <div className="kv-grid cols-2">
+              <div className="kv-row">
+                <span className="k">Карта на сводках</span>
+                <span className="v">{edges?.prefer_agg ? 'да' : 'нет'}</span>
+              </div>
+              <div className="kv-row">
+                <span className="k">Гео на сводках</span>
+                <span className="v">{edges?.geo_prefer_agg ? 'да' : 'нет'}</span>
+              </div>
+              <div className="kv-row">
+                <span className="k">Обновлено</span>
+                <span className="v">{fmtDate(edges?.updated_at)}</span>
+              </div>
+              <div className="kv-row">
+                <span className="k">Начато</span>
+                <span className="v">{fmtDate(edges?.started_at)}</span>
+              </div>
+            </div>
+          </details>
+        </div>
       </section>
-
     </div>
   );
 }

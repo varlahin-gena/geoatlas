@@ -43,7 +43,10 @@ func composeMapAgg(groupBy string, geoRows []model.GeoEdgeAgg, geoOK bool, raws 
 
 func (r *TrafficRepository) ScanMapAggs(ctx context.Context, tr model.TimeRange, q events.MapScanQuery, timeout time.Duration) (events.MapAggScanResult, error) {
 	ctx = scopeCtx(ctx, q.DataSource)
-	sel := query.MapSelect{Limit: q.Limit, Filter: q.Filter, Country: q.Country, Query: q.Query}
+	sel := query.MapSelect{
+		Limit: q.Limit, Filter: q.Filter, Country: q.Country, Query: q.Query,
+		SubnetMask: q.SubnetMask,
+	}
 	geoRows, ok, err := query.ScanGeoEdgesForTimeRange(ctx, r.apiCH, tr, q.GroupBy, sel, timeout)
 	if err != nil {
 		// Не роняем /api/events: pre-agg/лог-geo могут быть ещё не готовы при старте.

@@ -117,7 +117,7 @@ export const PAGE_NAV: NavItem[] = [
   {
     href: '/connectors',
     label: 'Коннекторы',
-    title: 'Syslog-коннекторы',
+    title: 'Коннекторы',
     group: 'configure',
     subgroup: 'ops',
     match: ['/connectors'],
@@ -197,7 +197,7 @@ export const PAGE_NAV: NavItem[] = [
   },
   {
     href: '/tls',
-    label: 'HTTPS',
+    label: 'Сертификаты',
     title: 'HTTPS-сертификаты',
     group: 'configure',
     subgroup: 'access',
@@ -378,32 +378,47 @@ export function formatNavBadge(count: number, cap = 99): string | null {
 }
 
 /**
- * Sidebar badge tone: critical (anomalies) vs muted data-quality queues.
- * Keeps red reserved for open threats so parse-error "99+" does not compete.
+ * Sidebar badge tone. Anomalies are danger only while high alerts are open,
+ * otherwise warn. Other queues stay muted so a parse-error "99+" does not compete.
  */
-export type NavBadgeTone = 'danger' | 'muted';
+export type NavBadgeTone = 'danger' | 'warn' | 'muted';
 
-export function navBadgeTone(href: string): NavBadgeTone {
-  return href === '/anomalies' ? 'danger' : 'muted';
+/** Stored next to the anomalies count so the chip can be red or orange. */
+export const ANOMALY_NAV_TONE_KEY = '/anomalies:tone';
+
+export function navBadgeTone(
+  href: string,
+  badges?: Record<string, string | null | undefined>,
+): NavBadgeTone {
+  if (href !== '/anomalies') return 'muted';
+  return badges?.[ANOMALY_NAV_TONE_KEY] === 'danger' ? 'danger' : 'warn';
 }
 
-/** Section header badge: danger if any child is danger, else muted. */
+function rollupBadgeTone(
+  items: NavItem[],
+  badges: Record<string, string | null | undefined>,
+): NavBadgeTone {
+  let tone: NavBadgeTone = 'muted';
+  for (const item of items) {
+    if (!badges[item.href]) continue;
+    const next = navBadgeTone(item.href, badges);
+    if (next === 'danger') return 'danger';
+    if (next === 'warn') tone = 'warn';
+  }
+  return tone;
+}
+
+/** Section header badge: danger if any child is danger, else warn, else muted. */
 export function sectionBadgeTone(
   section: NavGroupSection,
   badges: Record<string, string | null | undefined>,
 ): NavBadgeTone {
-  for (const item of sectionAllItems(section)) {
-    if (badges[item.href] && navBadgeTone(item.href) === 'danger') return 'danger';
-  }
-  return 'muted';
+  return rollupBadgeTone(sectionAllItems(section), badges);
 }
 
 export function subgroupBadgeTone(
   subgroup: NavSubgroup,
   badges: Record<string, string | null | undefined>,
 ): NavBadgeTone {
-  for (const item of subgroup.items) {
-    if (badges[item.href] && navBadgeTone(item.href) === 'danger') return 'danger';
-  }
-  return 'muted';
+  return rollupBadgeTone(subgroup.items, badges);
 }

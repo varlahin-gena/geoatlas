@@ -5,9 +5,9 @@ import { roleLabelRu } from '@/auth/roles';
 import { formatAuditRow } from '@/lib/auditFormat';
 import { fmtDate, ruCardinal } from '@/lib/format';
 
-/** Scope line under the page title: access, not monitoring charts. */
+/** Scope line under the page title. */
 export const SECURITY_PAGE_SUBTITLE =
-  'Входы, блокировка пароля, сертификат — не графики мониторинга';
+  'Кто вошёл, блокировка подбора пароля и состояние HTTPS.';
 
 export const SESSION_TTL_LEAD =
   'Обычный вход длится 12 часов с момента входа: активность его не продлевает. Видеостена не истекает, пока вход не завершат.';
@@ -20,7 +20,22 @@ export const CSRF_HELP = 'Поддельный запрос — обращени
 
 export const JOURNAL_TITLE = 'Журнал входов';
 
-export const JOURNAL_HINT = 'Архив попыток входа. Записи не скрыты, пока фильтр не задан.';
+export const JOURNAL_HINT = 'Удачные и неудачные входы, смена пароля, завершение сессий.';
+
+/** Filter options for the security journal (login events + perimeter threats). */
+export const JOURNAL_EVENT_OPTIONS: ReadonlyArray<{ action: string; label: string }> = [
+  { action: 'auth.login.success', label: 'Вход' },
+  { action: 'auth.login.failed', label: 'Неверный пароль' },
+  { action: 'auth.logout', label: 'Выход' },
+  { action: 'auth.password.change', label: 'Смена пароля' },
+  { action: 'auth.password.reset', label: 'Сброс пароля' },
+  { action: 'auth.session.revoke', label: 'Завершение входа' },
+  { action: 'auth.session.revoke_all', label: 'Завершение всех входов' },
+  { action: 'auth.login_policy.update', label: 'Защита от подбора пароля' },
+  { action: 'security.csrf.reject', label: 'Поддельный запрос' },
+  { action: 'security.proxy_gate.reject', label: 'Доступ через прокси' },
+  { action: 'security.api_rate_limit', label: 'Слишком частые запросы' },
+];
 
 export const ACCESS_CARD_TITLE = 'Учётные записи и ключи';
 
@@ -191,25 +206,48 @@ export function groupSessionsByUser<T extends { username?: string }>(sessions: r
   return order.map((username) => ({ username, sessions: map.get(username)! }));
 }
 
+export const CURRENT_SESSION_BADGE = 'сейчас';
+
+export function isCurrentSession(
+  sessionId: string | undefined,
+  currentSessionId: string | undefined,
+): boolean {
+  const a = (sessionId || '').trim();
+  const b = (currentSessionId || '').trim();
+  return a.length > 0 && a === b;
+}
+
 export function revokeSessionCopy(
   session: { username: string; ip?: string },
   self: boolean,
+  current = false,
 ): { title: string; message: string } {
   const ip = session.ip?.trim();
   const where = ip ? ` с адреса ${ip}` : '';
   return {
     title: `Завершить вход «${session.username}»${where}?`,
-    message: self
-      ? 'Если это вход в этом браузере, вы выйдете и увидите страницу входа.'
-      : 'Этот вход сразу перестанет действовать.',
+    message: current
+      ? 'Это вход в этом браузере: вы выйдете и увидите страницу входа.'
+      : self
+        ? 'Если это вход в этом браузере, вы выйдете и увидите страницу входа.'
+        : 'Этот вход сразу перестанет действовать.',
   };
 }
 
 export function revokeUserCopy(username: string, count: number, self: boolean): { title: string; message: string } {
-  const n = ruCardinal(Math.max(0, count), 'вход', 'входа', 'входов');
+  const n = Math.max(0, count);
+  const noun = ruCardinal(n, 'вход', 'входа', 'входов');
+  const closed =
+    n % 10 === 1 && n % 100 !== 11
+      ? `Будет закрыт ${noun}`
+      : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)
+        ? `Будут закрыты ${noun}`
+        : `Будет закрыто ${noun}`;
   return {
     title: `Завершить все входы ${username}?`,
-    message: self ? `Будет закрыто ${n}. Вы выйдете из этого браузера.` : `Будет закрыто ${n}.`,
+    message: self
+      ? `${closed}, включая вход в этом браузере. Вы увидите страницу входа.`
+      : `${closed}.`,
   };
 }
 

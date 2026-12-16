@@ -173,7 +173,103 @@ func (s *Service) ListFeeds() ([]Feed, error) {
 	if !ok || feeds == nil {
 		return []Feed{}, nil
 	}
-	return feeds, nil
+	out := make([]Feed, len(feeds))
+	for i, f := range feeds {
+		on := f.IsEnabled()
+		f.Enabled = &on
+		out[i] = f
+	}
+	return out, nil
+}
+
+// FeedUpdate — частичное обновление URL-фида (enable/edit).
+type FeedUpdate struct {
+	URL      *string
+	Category *string
+	Format   *string
+	Enabled  *bool
+}
+
+// UpdateFeed меняет url/category/format/enabled. Имя нельзя менять.
+// При выключении сразу снимает диапазоны с карты (CH+индекс), конфиг фида остаётся.
+func (s *Service) UpdateFeed(ctx context.Context, name string, patch FeedUpdate) (Feed, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Feed{}, apperr.InvalidInput("feed name is required")
+	}
+	if patch.URL == nil && patch.Category == nil && patch.Format == nil && patch.Enabled == nil {
+		return Feed{}, apperr.InvalidInput("nothing to update")
+	}
+	if s.feedStore == nil {
+		return Feed{}, fmt.Errorf("feed store not configured")
+	}
+
+	s.mu.Lock()
+	feeds, ok, err := s.feedStore.Load()
+	if err != nil {
+		s.mu.Unlock()
+		return Feed{}, err
+	}
+	if !ok {
+		feeds = nil
+	}
+	idx := -1
+	var cur Feed
+	for i, f := range feeds {
+		if f.Name == name {
+			idx = i
+			cur = f
+			break
+		}
+	}
+	if idx < 0 {
+		s.mu.Unlock()
+		return Feed{}, apperr.NotFound(fmt.Sprintf("feed %q not found", name))
+	}
+
+	wasEnabled := cur.IsEnabled()
+	next := cur
+	if patch.URL != nil {
+		next.URL = *patch.URL
+	}
+	if patch.Category != nil {
+		next.Category = *patch.Category
+	}
+	if patch.Format != nil {
+		next.Format = *patch.Format
+	}
+
+	normalized, err := normalizeFeedInput(next)
+	if err != nil {
+		s.mu.Unlock()
+		return Feed{}, err
+	}
+	if patch.Enabled != nil {
+		normalized = normalized.SetEnabled(*patch.Enabled)
+	} else {
+		normalized = normalized.SetEnabled(wasEnabled)
+	}
+
+	feeds[idx] = normalized
+	if err := s.feedStore.Save(feeds); err != nil {
+		s.mu.Unlock()
+		return Feed{}, err
+	}
+	if s.refresher != nil {
+		s.refresher.SetFeeds(feeds)
+	}
+	nowEnabled := normalized.IsEnabled()
+	s.mu.Unlock()
+
+	if wasEnabled && !nowEnabled {
+		if err := s.DeleteListData(ctx, name); err != nil {
+			return Feed{}, err
+		}
+	}
+
+	on := normalized.IsEnabled()
+	normalized.Enabled = &on
+	return normalized, nil
 }
 
 // ListCatalog — кураторские пресеты для UI.
@@ -186,6 +282,9 @@ func (s *Service) AddFeed(ctx context.Context, feed Feed) error {
 	feed, err := normalizeFeedInput(feed)
 	if err != nil {
 		return err
+	}
+	if feed.Enabled == nil {
+		feed = feed.SetEnabled(true)
 	}
 	if s.feedStore == nil {
 		return fmt.Errorf("feed store not configured")
@@ -292,6 +391,17 @@ func (s *Service) Refresh(ctx context.Context, force bool) (RefreshResult, error
 		return RefreshResult{}, fmt.Errorf("feed refresher not configured")
 	}
 	return s.refresher.RefreshAll(ctx, force)
+}
+
+func (s *Service) RefreshFeed(ctx context.Context, name string, force bool) (RefreshResult, error) {
+	if s.refresher == nil {
+		return RefreshResult{}, fmt.Errorf("feed refresher not configured")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return RefreshResult{}, apperr.InvalidInput("feed name is required")
+	}
+	return s.refresher.RefreshOne(ctx, name, force)
 }
 
 // ApplyListRanges пишет один список в CH+индекс (для fetch job).

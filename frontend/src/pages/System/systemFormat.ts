@@ -1,7 +1,7 @@
-import { fmtBytes as fmtBytesShared, fmtNumber } from '@/lib/format';
+import { fmtBytes as fmtBytesShared, fmtNumber, ruCardinal } from '@/lib/format';
 import type { EdgesAgg } from './systemTypes';
 
-export { ruCardinal } from '@/lib/format';
+export { ruCardinal };
 
 export function num(v: unknown): number {
   const n = Number(v);
@@ -40,13 +40,124 @@ export function fmtBytesAxisTicks(splits: number[]): string[] {
   });
 }
 
-export function fmtLag(sec: unknown): string {
-  if (sec == null || sec === '') return 'не измеряется';
+/** No ingest for this long → observe chrome shows quiet, not «в норме». Same window as connector live health. */
+export const QUIET_FLOW_MS = 5 * 60 * 1000;
+
+export type ObserveHealthLevel = 'bad' | 'warn' | 'quiet' | 'ok' | '';
+
+/**
+ * Lag copy:
+ * - quiet / EPS≈0 → «не применим» (backend omits lag when there is no rate)
+ * - positive EPS, missing lag → «&lt;1 с» (backlog cleared; API skips zero lag)
+ * - scrape broken → «не снимается»
+ */
+export function fmtLag(
+  sec: unknown,
+  opts?: { flowQuiet?: boolean; eps?: number; scrapeOk?: boolean },
+): string {
+  if (opts?.flowQuiet) return 'не применим';
+  if (opts?.eps != null && opts.eps <= 0) return 'не применим';
+  if (sec == null || sec === '') {
+    if (opts?.scrapeOk === false) return 'не снимается';
+    if (opts?.eps != null && opts.eps > 0) return '<1 с';
+    return 'не применим';
+  }
   const s = num(sec);
   if (s < 1) return '<1 с';
   if (s < 60) return `${Math.round(s)} с`;
   if (s < 3600) return `${Math.round(s / 60)} мин`;
   return `${(s / 3600).toFixed(1)} ч`;
+}
+
+/** False when ingest health reports error / unreachable scrape. */
+export function ingestLagScrapeOk(health?: Record<string, unknown> | null): boolean {
+  if (!health) return true;
+  const stateText = String(health.state_text ?? health.state ?? '').toLowerCase();
+  if (stateText === 'error' || stateText === '-1') return false;
+  const stateNum = Number(health.state);
+  if (Number.isFinite(stateNum) && stateNum < 0) return false;
+  if (health.last_error != null && String(health.last_error).trim() !== '') return false;
+  return true;
+}
+
+/** Newest connector last_event_at as epoch ms, or null if none parse. */
+export function latestConnectorEventMs(
+  connectors: Array<{ last_event_at?: string }> | null | undefined,
+): number | null {
+  if (!connectors?.length) return null;
+  let latest: number | null = null;
+  for (const c of connectors) {
+    const raw = c.last_event_at;
+    if (raw == null || raw === '') continue;
+    const t = new Date(raw).getTime();
+    if (!Number.isFinite(t)) continue;
+    if (latest == null || t > latest) latest = t;
+  }
+  return latest;
+}
+
+/**
+ * True when ingest rate is ~0 and nothing arrived for QUIET_FLOW_MS
+ * (or uptime passed the window with no last_event ever).
+ */
+export function isFlowQuiet(input: {
+  eps: number;
+  connectors?: Array<{ last_event_at?: string }> | null;
+  uptimeSec?: number;
+  nowMs?: number;
+}): boolean {
+  if (input.eps > 0) return false;
+  const now = input.nowMs ?? Date.now();
+  const latest = latestConnectorEventMs(input.connectors);
+  if (latest != null) return now - latest >= QUIET_FLOW_MS;
+  const uptimeMs = Math.max(0, num(input.uptimeSec) * 1000);
+  return uptimeMs >= QUIET_FLOW_MS;
+}
+
+/** How long the quiet posture has held (for pill copy). */
+export function quietFlowForMs(input: {
+  connectors?: Array<{ last_event_at?: string }> | null;
+  uptimeSec?: number;
+  nowMs?: number;
+}): number {
+  const now = input.nowMs ?? Date.now();
+  const latest = latestConnectorEventMs(input.connectors);
+  if (latest != null) return Math.max(0, now - latest);
+  return Math.max(0, num(input.uptimeSec) * 1000);
+}
+
+export function observeHealthLevel(input: {
+  statsReady: boolean;
+  alerts: Array<{ level?: string }>;
+  flowQuiet: boolean;
+}): ObserveHealthLevel {
+  if (!input.statsReady) return '';
+  if (input.alerts.some((a) => a.level === 'error')) return 'bad';
+  if (input.alerts.some((a) => a.level === 'warn')) return 'warn';
+  if (input.flowQuiet) return 'quiet';
+  return 'ok';
+}
+
+export function observeHealthText(
+  level: ObserveHealthLevel,
+  opts?: { alertCount?: number; quietForMs?: number },
+): string {
+  if (level === '') return 'загрузка…';
+  const n = opts?.alertCount ?? 0;
+  if (level === 'bad') return ruCardinal(n, 'проблема', 'проблемы', 'проблем');
+  if (level === 'warn') return ruCardinal(n, 'предупреждение', 'предупреждения', 'предупреждений');
+  if (level === 'quiet') return quietFlowLabel(opts?.quietForMs ?? 0);
+  return 'Система в норме';
+}
+
+export function quietFlowLabel(quietForMs: number): string {
+  const mins = Math.floor(quietForMs / 60_000);
+  if (mins < 1) return 'Поток тихий';
+  if (mins < 60) return `Поток тихий · нет событий ${mins} мин`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return `Поток тихий · нет событий ${hours} ч`;
+  const days = Math.floor(hours / 24);
+  return `Поток тихий · нет событий ${days} д`;
 }
 
 const HEALTH_STATE_LABEL: Record<string, string> = {
@@ -62,7 +173,15 @@ const HEALTH_STATE_LABEL: Record<string, string> = {
   degraded: 'ограничен',
 };
 
-/** Container cgroup, not the process health card. */
+/** Short service name (overview pairs / charts without role suffix). */
+const SERVICE_SHORT_LABEL: Record<string, string> = {
+  backend: 'Сервер',
+  clickhouse: 'ClickHouse',
+  'syslog-ng': 'Syslog',
+  frontend: 'Интерфейс',
+};
+
+/** Container cgroup in legends where process context is absent. */
 const CONTAINER_LABEL: Record<string, string> = {
   backend: 'Сервер, контейнер',
   clickhouse: 'ClickHouse, контейнер',
@@ -75,6 +194,10 @@ export function healthStateLabel(raw?: string | null): string {
   if (raw == null || raw === '') return 'неизвестно';
   const key = String(raw).trim().toLowerCase();
   return HEALTH_STATE_LABEL[key] || String(raw);
+}
+
+export function serviceShortLabel(name: string): string {
+  return SERVICE_SHORT_LABEL[name] || name;
 }
 
 export function containerLabel(name: string): string {
@@ -110,7 +233,11 @@ export function linkErrorMessage(err: unknown, fallback: string): string {
 }
 
 export function scrubBackupText(text: string): string {
-  return text.replace(/ga_bak_\w*/gi, 'служебные таблицы');
+  return text
+    .replace(/ga_bak_\w*/gi, 'служебные таблицы')
+    .replace(/\s*\*/g, '')
+    .replace(/\blive\b/gi, 'рабочие данные')
+    .replace(/\bбэкап\w*/gi, 'копия');
 }
 
 export function fmtDateTimeRu(value: unknown): string {
@@ -215,6 +342,38 @@ export function dropsTone(admPerSec: number, bufPerSec: number): 'ok' | 'warn' |
   return 'ok';
 }
 
+/** Visible strip subline for Потери (not title-only). */
+export function dropsBreakdownLabel(ingestPerSec: number, bufferPerSec: number, syslogPerSec: number): string {
+  return `приём ${fmtNumber(ingestPerSec)} · буфер ${fmtNumber(bufferPerSec)} · syslog ${fmtNumber(syslogPerSec)}`;
+}
+
+/** Short gloss for observe KPIs (title / aria). */
+export const OBSERVE_KPI_HINT = {
+  eps: 'Скорость приёма событий в секунду.',
+  lag: 'Насколько приём отстаёт от реального времени.',
+  queue: 'Очередь перед записью в ClickHouse (занято / лимит).',
+  buffer: 'Строки логов, временно лежащие в памяти приёма.',
+  drops: 'Сумма потерь: приём, буфер и syslog.',
+  profile: 'Текущий EPS относительно лимита установочного профиля.',
+  activeParts: 'Активные куски таблиц ClickHouse: чем больше, тем тяжелее слияние.',
+  pipeline: 'Путь лога до базы: Syslog → приём → ClickHouse.',
+} as const;
+
+/** True when chart series have samples but every finite value is 0. */
+export function seriesAllZero(ys: (number | null | undefined)[][]): boolean {
+  let saw = false;
+  for (const series of ys) {
+    for (const raw of series) {
+      if (raw == null) continue;
+      const v = Number(raw);
+      if (!Number.isFinite(v)) continue;
+      saw = true;
+      if (v !== 0) return false;
+    }
+  }
+  return saw;
+}
+
 export function fmtDropAt(iso: unknown): string {
   if (iso == null || iso === '') return 'н/д';
   const s = String(iso);
@@ -258,11 +417,6 @@ export function edgesMapSourceLabel(source?: string): string {
   if (source === 'edges_daily') return 'суточные сводки';
   if (source === 'traffic_logs') return 'подробные логи';
   return source;
-}
-
-export function edgesAggMessageLabel(message?: string): string {
-  if (!message) return 'н/д';
-  return EDGES_MESSAGE_HINT[message] || message;
 }
 
 export function edgesAggHint(edges?: EdgesAgg): string {
@@ -312,9 +466,155 @@ export function capacityTone(pct: number): 'ok' | 'warn' | 'bad' {
   return 'ok';
 }
 
+/** Strip KPI: hide idle 0% noise; surface once load is meaningful. */
+export const PROFILE_LOAD_STRIP_MIN_PCT = 50;
+
+export function showProfileLoadStrip(epsMax: number, capPct: number): boolean {
+  return epsMax > 0 && capPct >= PROFILE_LOAD_STRIP_MIN_PCT;
+}
+
 /** Old monitoring tabs that now live on their own routes. */
 export function legacySystemTabPath(tab: string | null | undefined): '/system/backup' | '/system/security' | null {
   if (tab === 'backup') return '/system/backup';
   if (tab === 'security' || tab === 'audit') return '/system/security';
   return null;
+}
+
+export type ObserveTab = 'overview' | 'pipeline' | 'charts';
+export type ObservePeriod = '1h' | '6h' | '24h' | '7d';
+
+export function isObserveTab(value: string | null | undefined): value is ObserveTab {
+  return value === 'overview' || value === 'pipeline' || value === 'charts';
+}
+
+export function isObservePeriod(value: string | null | undefined): value is ObservePeriod {
+  return value === '1h' || value === '6h' || value === '24h' || value === '7d';
+}
+
+/** Query string for /system observe state (shareable tab + charts period). */
+export function buildSystemObserveSearch(tab: ObserveTab, period: string): string {
+  const params = new URLSearchParams();
+  params.set('tab', tab);
+  if (isObservePeriod(period) && period !== '1h') params.set('period', period);
+  const q = params.toString();
+  return q ? `?${q}` : '';
+}
+
+export function systemObserveSearchMatches(
+  search: string,
+  tab: ObserveTab,
+  period: string,
+): boolean {
+  const cur = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const want = new URLSearchParams(buildSystemObserveSearch(tab, period).replace(/^\?/, ''));
+  if ((cur.get('tab') || 'overview') !== (want.get('tab') || 'overview')) return false;
+  if ((cur.get('period') || '1h') !== (want.get('period') || '1h')) return false;
+  return true;
+}
+
+/** Absolute share URL for observe charts (tab + period). */
+export function systemChartsShareUrl(
+  period: string,
+  loc: Pick<Location, 'origin' | 'pathname'> = window.location,
+): string {
+  return `${loc.origin}${loc.pathname}${buildSystemObserveSearch('charts', period)}`;
+}
+
+/** Wide CSV: t + one column per series key (sorted). Empty cells when a series has no point. */
+export function systemHistoryToCsv(
+  series: Record<string, Array<{ t?: string; v?: number }> | undefined> | null | undefined,
+): string {
+  const keys = Object.keys(series || {}).sort();
+  if (!keys.length) return 't\n';
+  const times = new Set<string>();
+  const maps = keys.map((k) => {
+    const m = new Map<string, string>();
+    for (const p of series?.[k] || []) {
+      const t = p?.t != null ? String(p.t) : '';
+      if (!t) continue;
+      times.add(t);
+      m.set(t, String(Number(p.v) || 0));
+    }
+    return m;
+  });
+  const sorted = [...times].sort();
+  const lines = [`t,${keys.join(',')}`];
+  for (const t of sorted) {
+    lines.push([t, ...maps.map((m) => m.get(t) ?? '')].join(','));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export function downloadTextFile(
+  filename: string,
+  contents: string,
+  mime = 'text/csv;charset=utf-8',
+): void {
+  const blob = new Blob([contents], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+const RETENTION_DAY_KEYS = [
+  'traffic_logs_days',
+  'edges_days',
+  'parse_errors_days',
+  'system_metrics_days',
+] as const;
+
+export type RetentionDayKey = (typeof RETENTION_DAY_KEYS)[number];
+
+const RETENTION_DAY_LABELS: Record<RetentionDayKey, string> = {
+  traffic_logs_days: 'логи трафика',
+  edges_days: 'сводки для карты',
+  parse_errors_days: 'ошибки разбора',
+  system_metrics_days: 'метрики системы',
+};
+
+export type RetentionCut = {
+  key: RetentionDayKey;
+  label: string;
+  from: number;
+  to: number;
+};
+
+/** Day fields where the draft is shorter than the saved value. */
+export function retentionDecreaseCuts(
+  next: Partial<Record<RetentionDayKey, number>>,
+  saved: Partial<Record<RetentionDayKey, number>>,
+): RetentionCut[] {
+  const cuts: RetentionCut[] = [];
+  for (const key of RETENTION_DAY_KEYS) {
+    const from = Number(saved[key] ?? 0);
+    const to = Number(next[key] ?? 0);
+    if (to > 0 && from > 0 && to < from) {
+      cuts.push({ key, label: RETENTION_DAY_LABELS[key], from, to });
+    }
+  }
+  return cuts;
+}
+
+export function retentionCutLine(cut: RetentionCut): string {
+  return `${cut.label}: ${cut.from} → ${cut.to} дн.`;
+}
+
+export function retentionConfirmCopy(cuts: RetentionCut[]): {
+  title: string;
+  lead: string;
+  confirmLabel: string;
+  lines: string[];
+} {
+  return {
+    title: 'Уменьшить срок хранения?',
+    lead: 'Уменьшение срока удалит данные при следующей очистке в ClickHouse. Это нельзя отменить.',
+    confirmLabel: 'Удалить старые и сохранить',
+    lines: cuts.map(retentionCutLine),
+  };
 }

@@ -1,5 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { MAP_GROUP_BY_LABELS } from '@/lib/mapGrouping';
+import {
+  MAP_GROUP_BY_LABELS,
+  MAP_SUBNET_MASK_DEFAULT,
+  MAP_SUBNET_MASK_OPTIONS,
+} from '@/lib/mapGrouping';
 import { mapRuCountry } from './mapConstants';
 import { categoryLabel } from './mapReputation';
 import type { RepFilterSide } from './mapTypes';
@@ -9,6 +13,8 @@ export type MapFiltersPanelProps = {
   grouping: {
     groupBy: string;
     setGroupBy: (v: string) => void;
+    subnetMask: number;
+    setSubnetMask: (v: number) => void;
     filter: 'all' | 'allowed' | 'blocked';
     setFilter: (v: 'all' | 'allowed' | 'blocked') => void;
     hideIntraCountry: boolean;
@@ -54,6 +60,7 @@ export type ActiveMapFilterChip = {
 /** Human-readable chips for non-default map query dimensions. */
 export function describeActiveMapFilters(opts: {
   groupBy: string;
+  subnetMask?: number;
   filter: string;
   repFilterCount: number;
   repColorArcs: boolean;
@@ -61,6 +68,7 @@ export function describeActiveMapFilters(opts: {
   search?: string;
   focusedCountry?: string | null;
   setGroupBy?: (v: string) => void;
+  setSubnetMask?: (v: number) => void;
   setFilter?: (v: 'all' | 'allowed' | 'blocked') => void;
   setHideIntraCountry?: (v: boolean) => void;
   setRepCategories?: Dispatch<SetStateAction<Set<string>>>;
@@ -84,9 +92,14 @@ export function describeActiveMapFilters(opts: {
   }
 
   if (opts.groupBy !== 'ip') {
+    const mask =
+      opts.groupBy === 'subnet' ? opts.subnetMask || MAP_SUBNET_MASK_DEFAULT : null;
     chips.push({
       id: 'groupBy',
-      label: `Группа: ${GROUP_BY_LABELS[opts.groupBy] || opts.groupBy}`,
+      label:
+        mask != null
+          ? `Группа: Подсеть /${mask}`
+          : `Группа: ${GROUP_BY_LABELS[opts.groupBy] || opts.groupBy}`,
       clear: () => opts.setGroupBy?.('ip'),
     });
   }
@@ -178,7 +191,16 @@ export function MapFiltersPanel({
   reputation,
   learningNote,
 }: MapFiltersPanelProps) {
-  const { groupBy, setGroupBy, filter, setFilter, hideIntraCountry, setHideIntraCountry } = grouping;
+  const {
+    groupBy,
+    setGroupBy,
+    subnetMask,
+    setSubnetMask,
+    filter,
+    setFilter,
+    hideIntraCountry,
+    setHideIntraCountry,
+  } = grouping;
   const {
     reputationEnabled,
     ipMode,
@@ -218,35 +240,43 @@ export function MapFiltersPanel({
           aria-label="Группировка"
         >
           <option value="ip">IP</option>
-          <option value="subnet">Подсеть /24</option>
+          <option value="subnet">Подсеть</option>
           <option value="city">Город</option>
           <option value="country">Страна</option>
           <option value="continent">Континент</option>
           <option value="city_country">Город / страна</option>
         </select>
         {groupBy === 'subnet' ? (
-          <p className="map-chrome-hint">
-            Узлы и дуги схлопываются по подсети /24 (первые три октета IPv4).
-          </p>
+          <>
+            <div className="map-chrome-panel-label" style={{ marginTop: 10 }}>
+              Маска
+            </div>
+            <select
+              className="map-chrome-select"
+              value={subnetMask}
+              onChange={(e) => setSubnetMask(Number(e.target.value))}
+              aria-label="Маска подсети"
+            >
+              {MAP_SUBNET_MASK_OPTIONS.map((bits) => (
+                <option key={bits} value={bits}>
+                  /{bits}
+                </option>
+              ))}
+              {!MAP_SUBNET_MASK_OPTIONS.includes(
+                subnetMask as (typeof MAP_SUBNET_MASK_OPTIONS)[number],
+              ) ? (
+                <option value={subnetMask}>/{subnetMask}</option>
+              ) : null}
+            </select>
+            <p className="map-chrome-hint">
+              Узлы и дуги схлопываются по IPv4-префиксу (например /8, /16, /24).
+            </p>
+          </>
         ) : null}
         {groupBy === 'city_country' ? (
           <p className="map-chrome-hint">
             Свои сети → города (Сети предприятия); остальные → страны
           </p>
-        ) : null}
-        {groupBy !== 'ip' && reputationEnabled ? (
-          <div className="map-chrome-hint-row">
-            <p className="map-chrome-hint">
-              Фильтр репутации доступен при группировке IP.
-            </p>
-            <button
-              type="button"
-              className="map-chrome-inline-action"
-              onClick={() => setGroupBy('ip')}
-            >
-              Переключить на IP
-            </button>
-          </div>
         ) : null}
       </div>
 
@@ -294,16 +324,13 @@ export function MapFiltersPanel({
         <div className="map-chrome-panel-section">
           <div className="map-chrome-panel-label">Репутация</div>
           {!ipMode ? (
-            <div className="map-chrome-hint-row">
-              <p className="map-chrome-hint">Доступно при группировке IP</p>
-              <button
-                type="button"
-                className="map-chrome-inline-action"
-                onClick={() => setGroupBy('ip')}
-              >
-                Переключить на IP
-              </button>
-            </div>
+            <button
+              type="button"
+              className="map-chrome-inline-action"
+              onClick={() => setGroupBy('ip')}
+            >
+              Переключить на IP
+            </button>
           ) : (
             <>
               <div className="rep-menu-side">
@@ -313,9 +340,9 @@ export function MapFiltersPanel({
                   value={repSide}
                   onChange={(e) => setRepSide(e.target.value as RepFilterSide)}
                 >
-                  <option value="any">src или dst</option>
-                  <option value="src">только src</option>
-                  <option value="dst">только dst</option>
+                  <option value="any">источник или назначение</option>
+                  <option value="src">только источник</option>
+                  <option value="dst">только назначение</option>
                   <option value="both">оба конца</option>
                 </select>
               </div>

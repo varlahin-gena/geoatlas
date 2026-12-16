@@ -5,9 +5,12 @@ import type { MapLine } from '@/api/eventsTypes';
 import { fmtNumber } from '@/lib/format';
 import { COPY, TERM } from '@/lib/glossary';
 import {
+  anomalyActionLabel,
+  anomalyActionTone,
   anomalyEventsQuery,
   anomalyPeersHours,
   anomalyPeersPeriodQuery,
+  anomalyPeersPeriodLabel,
   anomalyPeersScopeLabel,
 } from './anomalyDisplay';
 
@@ -90,8 +93,8 @@ export function AnomalyPeersPanel({
         <span className="hint anomaly-peers-scope">
           {anomalyPeersScopeLabel(item, hours)}
         </span>
-        <span className="hint anomaly-peers-period" title={q ? `Запрос ${q}` : undefined}>
-          Период: {periodQuery || `${hours}h`}
+        <span className="hint anomaly-peers-period" title={periodQuery || undefined}>
+          {anomalyPeersPeriodLabel(item)}
         </span>
         {toolbar ? <div className="anomaly-peers-toolbar">{toolbar}</div> : null}
       </div>
@@ -102,26 +105,45 @@ export function AnomalyPeersPanel({
       ) : null}
       {visible.length > 0 ? (
         <div className="table-wrap">
-          <table className="anomalies-table anomaly-peers-table">
+          <table className="anomaly-peers-table">
             <thead>
               <tr>
-                <th scope="col">Источник</th>
-                <th scope="col">Назначение</th>
-                <th scope="col">Порт</th>
-                <th scope="col">Действие</th>
-                <th scope="col">Событий</th>
+                <th scope="col" className="anomaly-peer-col-src">Источник</th>
+                <th scope="col" className="anomaly-peer-col-dst">Назначение</th>
+                <th scope="col" className="anomaly-peer-col-port">Порт</th>
+                <th scope="col" className="anomaly-peer-col-action">Действие</th>
+                <th scope="col" className="anomaly-peer-col-count">Событий</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((line, i) => (
-                <tr key={`${line.src}-${line.dst}-${line.dst_port ?? 0}-${i}`}>
-                  <td className="mono">{line.src}</td>
-                  <td className="mono">{line.dst}</td>
-                  <td className="mono">{line.dst_port ?? 'н/д'}</td>
-                  <td>{line.last_action || line.status || 'н/д'}</td>
-                  <td>{fmtNumber(line.count || 0)}</td>
-                </tr>
-              ))}
+              {visible.map((line, i) => {
+                const rawAction = line.last_action || line.status || '';
+                const actionLabel = anomalyActionLabel(rawAction);
+                const tone = anomalyActionTone(rawAction);
+                return (
+                  <tr key={`${line.src}-${line.dst}-${line.dst_port ?? 0}-${i}`}>
+                    <td className="anomaly-peer-col-src mono" data-label="Источник">
+                      {line.src}
+                    </td>
+                    <td className="anomaly-peer-col-dst mono" data-label="Назначение">
+                      {line.dst}
+                    </td>
+                    <td className="anomaly-peer-col-port mono" data-label="Порт">
+                      {line.dst_port ?? 'н/д'}
+                    </td>
+                    <td
+                      className={`anomaly-peer-col-action${tone ? ` is-${tone}` : ''}`}
+                      data-label="Действие"
+                      title={rawAction && rawAction !== actionLabel ? rawAction : undefined}
+                    >
+                      {actionLabel}
+                    </td>
+                    <td className="anomaly-peer-col-count" data-label="Событий">
+                      {fmtNumber(line.count || 0)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

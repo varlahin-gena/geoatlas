@@ -5,6 +5,7 @@ export type { EventsPayload, SeriesPayload } from './eventsTypes';
 
 export async function fetchMapEvents(opts: {
   groupBy: string;
+  subnetMask?: number;
   limit: number;
   filter?: string;
   country?: string;
@@ -18,6 +19,9 @@ export async function fetchMapEvents(opts: {
 }): Promise<EventsPayload> {
   const params = new URLSearchParams();
   params.set('group_by', opts.groupBy);
+  if (opts.groupBy === 'subnet' && opts.subnetMask) {
+    params.set('subnet_mask', String(opts.subnetMask));
+  }
   params.set('limit', String(opts.limit));
   params.set('source', opts.source);
   // periodQuery is "&hours=6" / "&from=...&to=..." from mapConstants.

@@ -24,10 +24,16 @@
 .anomaly-strip.is-warn {
   border-color: color-mix(in srgb, var(--orange) 55%, var(--border));
 }
-.anomaly-strip.is-learning {
+.anomaly-strip.is-learning,
+.anomaly-strip.is-quiet,
+.anomaly-strip.is-off {
   cursor: default;
   color: var(--text-muted);
   font-size: 12px;
+  box-shadow: none;
+}
+.anomaly-strip.is-off {
+  border-color: color-mix(in srgb, var(--border) 80%, transparent);
 }
 .anomaly-strip-icon {
   width: 14px;

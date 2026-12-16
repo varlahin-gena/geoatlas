@@ -24,6 +24,45 @@ func IPGroupMeta(g GeoLookuper, ipStr, groupBy string) model.GroupMeta {
 	return IPGroupMetaHinted(g, ipStr, groupBy, LogGeoHint{})
 }
 
+// IPGroupMetaHintedMask — как IPGroupMetaHinted, с маской для groupBy=subnet.
+func IPGroupMetaHintedMask(g GeoLookuper, ipStr, groupBy string, hint LogGeoHint, subnetMask int) model.GroupMeta {
+	if groupBy != "subnet" {
+		return IPGroupMetaHinted(g, ipStr, groupBy, hint)
+	}
+	var lk model.GeoLookup
+	if g != nil {
+		lk = g.Lookup(ipStr)
+	}
+	m := subnetMetaFromLookup(ipStr, lk, subnetMask)
+	return applyLogGeoFallback(m, hint, ipStr)
+}
+
+func normalizeSubnetMaskBits(bits int) int {
+	if bits < 8 || bits > 32 {
+		return 24
+	}
+	return bits
+}
+
+func subnetMetaFromLookup(ipStr string, lk model.GeoLookup, subnetMask int) model.GroupMeta {
+	ip := net.ParseIP(ipStr).To4()
+	if ip == nil {
+		return model.GroupMeta{Key: "unknown", Label: "unknown", Country: lk.Country}
+	}
+	bits := normalizeSubnetMaskBits(subnetMask)
+	mask := ^uint32(0) << (32 - bits)
+	addr := uint32(ip[0])<<24 | uint32(ip[1])<<16 | uint32(ip[2])<<8 | uint32(ip[3])
+	netAddr := addr & mask
+	label := fmt.Sprintf("%d.%d.%d.%d/%d",
+		byte(netAddr>>24), byte(netAddr>>16), byte(netAddr>>8), byte(netAddr), bits)
+	return model.GroupMeta{
+		Key: label, Label: label,
+		Lat: lk.Lat, Lon: lk.Lon,
+		City: lk.City, Region: lk.Region, Country: lk.Country,
+		Valid: lk.Found,
+	}
+}
+
 // IPGroupMetaHybrid — enterprise IP → город; иначе → страна.
 // Нет города у enterprise-IP → страна (как fallback режима city).
 func IPGroupMetaHybrid(g GeoLookuper, ipStr string, inEnterprise bool, hint LogGeoHint) model.GroupMeta {
@@ -69,18 +108,7 @@ func IPGroupMetaHinted(g GeoLookuper, ipStr, groupBy string, hint LogGeoHint) mo
 	var m model.GroupMeta
 	switch groupBy {
 	case "subnet":
-		ip := net.ParseIP(ipStr).To4()
-		if ip == nil {
-			m = model.GroupMeta{Key: "unknown", Label: "unknown", Country: lk.Country}
-		} else {
-			label := fmt.Sprintf("%d.%d.%d.0/24", ip[0], ip[1], ip[2])
-			m = model.GroupMeta{
-				Key: label, Label: label,
-				Lat: lk.Lat, Lon: lk.Lon,
-				City: lk.City, Region: lk.Region, Country: lk.Country,
-				Valid: lk.Found,
-			}
-		}
+		m = subnetMetaFromLookup(ipStr, lk, 24)
 
 	case "city":
 		city := strings.TrimSpace(lk.City)

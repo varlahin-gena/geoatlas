@@ -39,11 +39,6 @@ export const ANOMALY_CODE_OPTIONS = [
   { value: 'hunt_threshold', label: 'Охота превысила порог' },
 ] as const;
 
-export const ANOMALY_SINCE_OPTIONS = [
-  { value: '24', label: '24 часа' },
-  { value: '168', label: '7 суток' },
-] as const;
-
 export function sinceIsoHoursAgo(hours: number): string {
   return new Date(Date.now() - hours * 3_600_000).toISOString();
 }
@@ -129,6 +124,8 @@ export function matchesAnomalySearch(item: AnomalyEvent, query: string): boolean
     item.src_city,
     item.dst_city,
     item.device,
+    item.assigned_to,
+    item.ack_by,
   ]
     .filter(Boolean)
     .join(' ')
@@ -162,7 +159,7 @@ function stripCodePrefix(title: string, codeLabel: string): string {
   const label = codeLabel.trim();
   if (!t || !label) return t;
   if (t.toLowerCase().startsWith(label.toLowerCase())) {
-    return t.slice(label.length).replace(/^[\s.:—\-–]+/u, '').trim();
+    return t.slice(label.length).replace(/^[\s.:·•—\-–]+/u, '').trim();
   }
   return t;
 }
@@ -194,11 +191,211 @@ export function formatAnomalyDescription(item: AnomalyEvent): AnomalyDescription
     return { subject, detail: detailLine, delta };
   }
 
-  const subject =
+  if (wantsGeoLead(code, item, detail)) {
+    const lead = geoLead(item, detail);
+    if (lead) return lead;
+  }
+
+  const raw =
     stripCodePrefix(item.title || '', eventCodeLabel(item)) ||
     item.title?.trim() ||
     'н/д';
-  return { subject };
+  return splitEventCount(raw);
+}
+
+const SPECIALIZED_CODES = new Set([
+  'port_scan',
+  'horizontal_scan',
+  'beaconing',
+  'lateral_fanout',
+  'hunt_threshold',
+  'rep_new_peer',
+]);
+
+function joinPlace(city?: string | null, country?: string | null, extra?: string): string {
+  const fromFields = [city, country].map((p) => (p || '').trim()).filter(Boolean).join(', ');
+  return fromFields || (extra || '').trim();
+}
+
+function hasGeoPlace(item: AnomalyEvent, detail: Record<string, unknown> | undefined): boolean {
+  return Boolean(
+    joinPlace(item.src_city, item.src_country, detailString(detail, 'src_country')) ||
+      joinPlace(item.dst_city, item.dst_country, detailString(detail, 'dst_country')),
+  );
+}
+
+function wantsGeoLead(
+  code: string,
+  item: AnomalyEvent,
+  detail: Record<string, unknown> | undefined,
+): boolean {
+  if (code === 'new_country_dst') return true;
+  if (!code || SPECIALIZED_CODES.has(code)) return false;
+  return hasGeoPlace(item, detail);
+}
+
+function eventCountLine(item: AnomalyEvent, detail: Record<string, unknown> | undefined): string | undefined {
+  const n = item.event_count ?? detailNumber(detail, 'events');
+  if (n === undefined || n <= 0) return undefined;
+  return `${fmtNumber(n)} событий`;
+}
+
+function normCountPhrase(value: string): string {
+  return value.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Middot title fragment such as «4 событий за час», if the title has one. */
+function titleCountPhrase(item: AnomalyEvent): string | undefined {
+  const raw = stripCodePrefix(item.title || '', eventCodeLabel(item));
+  const parts = raw.split(/\s*·\s*/).map((p) => p.trim()).filter(Boolean);
+  return parts.find((p) => /\d/.test(p) && /событ/i.test(p));
+}
+
+/**
+ * Geo headline delta. A bare «N событий» that repeats `event_count` (already in
+ * the Событий meta) is omitted; a richer phrase («за час») stays.
+ */
+function geoDelta(
+  item: AnomalyEvent,
+  detail: Record<string, unknown> | undefined,
+): string | undefined {
+  const counted = item.event_count;
+  const bare =
+    counted !== undefined && counted > 0 ? normCountPhrase(`${fmtNumber(counted)} событий`) : '';
+  const phrase = titleCountPhrase(item);
+  if (phrase) {
+    if (bare && normCountPhrase(phrase) === bare) return undefined;
+    return phrase;
+  }
+  const line = eventCountLine(item, detail);
+  if (!line) return undefined;
+  if (bare && normCountPhrase(line) === bare) return undefined;
+  return line;
+}
+
+/** Address → country for new-country and other geo alerts; count stays off the subject. */
+function geoLead(
+  item: AnomalyEvent,
+  detail: Record<string, unknown> | undefined,
+): AnomalyDescriptionParts | undefined {
+  const src = (item.src_ip || detailString(detail, 'src_ip')).trim();
+  const dst = (item.dst_ip || detailString(detail, 'dst_ip')).trim();
+  const srcPlace = joinPlace(item.src_city, item.src_country, detailString(detail, 'src_country'));
+  const dstPlace = joinPlace(item.dst_city, item.dst_country, detailString(detail, 'dst_country'));
+  let subject = '';
+  let extra: string | undefined;
+  if (src && dstPlace) {
+    subject = `${src} → ${dstPlace}`;
+    if (dst) extra = dst;
+  } else if (dst && srcPlace) {
+    subject = `${srcPlace} → ${dst}`;
+  } else if (src && srcPlace) {
+    subject = `${src} → ${srcPlace}`;
+  } else if (dst && dstPlace) {
+    subject = `${dst} → ${dstPlace}`;
+  } else {
+    return undefined;
+  }
+  const delta = geoDelta(item, detail);
+  return { subject, ...(extra ? { detail: extra } : {}), ...(delta ? { delta } : {}) };
+}
+
+function looksLikeAddr(value: string): boolean {
+  return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value) || (value.includes(':') && !value.includes(' '));
+}
+
+/** Pull «N событий…» out of a middot title so it is not the subject. */
+function splitEventCount(subject: string): AnomalyDescriptionParts {
+  const parts = subject.split(/\s*·\s*/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return { subject };
+  const idx = parts.findIndex((p) => /\d/.test(p) && /событ/i.test(p));
+  if (idx < 0) return { subject: parts.join(' · ') };
+  const delta = parts[idx];
+  const rest = parts.filter((_, i) => i !== idx);
+  let next = rest.join(' · ');
+  if (rest.length >= 2 && looksLikeAddr(rest[0])) {
+    next = `${rest[0]} → ${rest.slice(1).join(' · ')}`;
+  }
+  return { subject: next || subject, delta };
+}
+
+export function anomalyActionLabel(action?: string): string {
+  const raw = (action || '').trim();
+  if (!raw) return 'н/д';
+  switch (raw.toLowerCase()) {
+    case 'allow':
+    case 'allowed':
+    case 'accept':
+    case 'permit':
+    case 'pass':
+      return 'Разрешено';
+    case 'drop':
+    case 'deny':
+    case 'block':
+    case 'blocked':
+      return 'Заблокировано';
+    default:
+      return raw;
+  }
+}
+
+/** Status color for a mapped firewall action; empty when the raw value is shown as-is. */
+export function anomalyActionTone(action?: string): 'allow' | 'block' | '' {
+  const label = anomalyActionLabel(action);
+  if (label === 'Разрешено') return 'allow';
+  if (label === 'Заблокировано') return 'block';
+  return '';
+}
+
+/** «1 алерт» / «2 алерта» / «5 алертов». */
+export function formatAlertCountRu(n: number): string {
+  const v = Math.max(0, Math.trunc(Number(n) || 0));
+  const mod10 = v % 10;
+  const mod100 = v % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? 'алерт'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? 'алерта'
+        : 'алертов';
+  return `${fmtNumber(v)} ${word}`;
+}
+
+/** Human window from a map period query (`days=1`, `hours=24`) or a fallback hour count. */
+export function formatPeersPeriod(periodQuery: string, hours = 0): string {
+  const q = periodQuery.replace(/^[?&]+/, '').trim();
+  const days = /^days=(\d+)$/.exec(q);
+  if (days) {
+    const n = Number(days[1]);
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    const word = mod10 === 1 && mod100 !== 11 ? 'сутки' : 'суток';
+    return `${n} ${word}`;
+  }
+  const hoursMatch = /^hours=(\d+)$/.exec(q);
+  const h = hoursMatch ? Number(hoursMatch[1]) : hours;
+  if (h === 24) return '24 часа';
+  if (h === 168) return '7 суток';
+  if (h === 1) return '1 ч';
+  return `${h} ч`;
+}
+
+export function anomalyPeersPeriodLabel(item: AnomalyEvent): string {
+  return formatPeersPeriod(anomalyPeersPeriodQuery(item), anomalyPeersHours(item));
+}
+
+export function episodeLeadLabel(
+  ep: { anchor_ip?: string; episode_id?: string; fingerprints?: string[] },
+  place?: string,
+): { label: string; title: string } {
+  const title = (ep.episode_id || ep.fingerprints?.[0] || '').trim();
+  const anchor = (ep.anchor_ip || '').trim();
+  if (anchor) return { label: anchor, title };
+  const where = (place || '').trim();
+  if (where) return { label: where, title };
+  const fp = (ep.fingerprints?.[0] || '').trim();
+  if (fp) return { label: fp.length > 8 ? fp.slice(0, 8) : fp, title: title || fp };
+  return { label: 'н/д', title };
 }
 
 /** Endpoint label: IP first, then city/country, then optional network fallback. */
@@ -216,10 +413,11 @@ export function anomalyEndpointLabel(
   return fb || '';
 }
 
-/** Compact window label; full range stays in title. */
+/** Compact window label; full range stays in title. `withDay` adds the date beside a multi-day peers period. */
 export function formatAnomalyWindow(
   start?: string | null,
   end?: string | null,
+  opts?: { withDay?: boolean },
 ): { label: string; title: string } {
   const fullStart = start ? fmtDate(start) : 'н/д';
   const fullEnd = end ? fmtDate(end) : 'н/д';
@@ -228,25 +426,30 @@ export function formatAnomalyWindow(
 
   const ds = start ? new Date(start) : null;
   const de = end ? new Date(end) : null;
-  if (
-    ds &&
-    de &&
-    !Number.isNaN(ds.getTime()) &&
-    !Number.isNaN(de.getTime()) &&
-    ds.getFullYear() === de.getFullYear() &&
-    ds.getMonth() === de.getMonth() &&
-    ds.getDate() === de.getDate()
-  ) {
-    const hm = (d: Date) =>
-      d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    return { label: `${hm(ds)}–${hm(de)}`, title };
+  const valid = (d: Date | null): d is Date => Boolean(d && !Number.isNaN(d.getTime()));
+  const hm = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const dm = (d: Date) => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+  if (valid(ds) && valid(de)) {
+    const sameDay =
+      ds.getFullYear() === de.getFullYear() &&
+      ds.getMonth() === de.getMonth() &&
+      ds.getDate() === de.getDate();
+    if (sameDay) {
+      return {
+        label: opts?.withDay ? `${dm(ds)} ${hm(ds)}–${hm(de)}` : `${hm(ds)}–${hm(de)}`,
+        title,
+      };
+    }
+    return { label: `${dm(ds)} ${hm(ds)}–${dm(de)} ${hm(de)}`, title };
   }
   return { label: title, title };
 }
 
 /** Human scope line for peers panel (API path stays in title attribute). */
 export function anomalyPeersScopeLabel(item: AnomalyEvent, hours: number): string {
-  const parts = [`Связи за ${hours} ч`];
+  // Prefer human window from hours (not raw «168 ч»); period query stays on the sibling chip.
+  const window = formatPeersPeriod('', hours);
+  const parts = [`Связи за ${window}`];
   const q = anomalyEventsQuery(item).trim();
   if (!q) return parts[0];
   for (const token of q.split(/\s+/).filter(Boolean)) {

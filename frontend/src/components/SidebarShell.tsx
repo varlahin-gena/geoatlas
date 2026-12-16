@@ -10,9 +10,17 @@ function SidebarBrand() {
   );
 }
 
-export function SidebarCollapseButton({ onToggle }: { onToggle: () => void }) {
+export function SidebarCollapseButton({
+  onToggle,
+  visualCollapsed,
+}: {
+  onToggle: () => void;
+  /** When set (e.g. admin narrow rail), labels follow what the user sees. */
+  visualCollapsed?: boolean;
+}) {
   const { collapsed } = useSidebarCollapsed();
-  const label = collapsed ? 'Развернуть меню' : 'Свернуть меню';
+  const isCollapsed = visualCollapsed ?? collapsed;
+  const label = isCollapsed ? 'Развернуть меню' : 'Свернуть меню';
 
   return (
     <div className="sidebar-collapse-btn">
@@ -21,13 +29,13 @@ export function SidebarCollapseButton({ onToggle }: { onToggle: () => void }) {
         className="side-btn"
         title={label}
         aria-label={label}
-        aria-expanded={!collapsed}
+        aria-expanded={!isCollapsed}
         onClick={onToggle}
       >
         <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M15 18l-6-6 6-6" />
         </svg>
-        <span className="label">Свернуть меню</span>
+        <span className="label">{label}</span>
       </button>
     </div>
   );

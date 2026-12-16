@@ -53,6 +53,10 @@ export function AuthPasswordField({
           aria-invalid={ariaInvalid || undefined}
           aria-describedby={ariaDescribedBy}
           onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+          onFocus={(e: FocusEvent<HTMLInputElement>) => {
+            const ev = e.nativeEvent as unknown as { getModifierState?: (k: string) => boolean };
+            setCapsOn(Boolean(ev.getModifierState?.('CapsLock')));
+          }}
           onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => setCapsOn(e.getModifierState('CapsLock'))}
           onKeyUp={(e: KeyboardEvent<HTMLInputElement>) => setCapsOn(e.getModifierState('CapsLock'))}
           onBlur={(e: FocusEvent<HTMLInputElement>) => {

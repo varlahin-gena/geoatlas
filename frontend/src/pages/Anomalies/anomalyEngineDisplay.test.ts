@@ -2,17 +2,23 @@ import { describe, expect, it } from 'vitest';
 import {
   anomalySkipRu,
   clampNumber,
+  engineDirtyParts,
+  engineDirtySummaryRu,
   humanizeExclusionQuery,
   installProfileRu,
+  thresholdImpactSummary,
+  thresholdToneVsDefault,
   thresholdsForSave,
 } from './anomalyEngineDisplay';
 import type { AnomalyThresholds } from '@/api/anomalies';
 
 describe('anomalyEngineDisplay', () => {
-  it('maps install profiles to RU', () => {
-    expect(installProfileRu('medium')).toBe('средняя');
-    expect(installProfileRu('high')).toBe('высокая');
-    expect(installProfileRu('low')).toBe('низкая');
+  it('maps capacity install profiles to RU size labels', () => {
+    expect(installProfileRu('small')).toBe('малый');
+    expect(installProfileRu('medium')).toBe('средний');
+    expect(installProfileRu('large')).toBe('большой');
+    expect(installProfileRu('low')).toBe('малый');
+    expect(installProfileRu('high')).toBe('большой');
   });
 
   it('humanizes exclusion query tokens', () => {
@@ -41,5 +47,38 @@ describe('anomalyEngineDisplay', () => {
     expect(clampNumber('', 1, 10, 5)).toBe(5);
     expect(clampNumber('99', 1, 10, 5)).toBe(10);
     expect(clampNumber('0.07', 0, 1, 0.05, 0.01)).toBe(0.07);
+  });
+
+  it('tones thresholds vs defaults', () => {
+    expect(thresholdToneVsDefault(60, 50)).toBe('softer');
+    expect(thresholdToneVsDefault(40, 50)).toBe('stricter');
+    expect(
+      thresholdImpactSummary({ port_scan_ports: 60 }, { port_scan_ports: 50 }, ['port_scan_ports']),
+    ).toMatch(/мягче/);
+  });
+
+  it('summarizes dirty parts in RU', () => {
+    const parts = engineDirtyParts(
+      {
+        enabled: false,
+        scan_interval_min: 5,
+        learning_days: 3,
+        suppress_hours: 24,
+        exclusions: { port_scan: 'city:X' },
+      },
+      {
+        enabled: true,
+        scan_interval_min: 5,
+        learning_days: 3,
+        suppress_hours: 24,
+        exclusions: {},
+      },
+      true,
+    );
+    expect(parts.engine).toBe(true);
+    expect(parts.exclusions).toBe(true);
+    expect(parts.thresholds).toBe(true);
+    expect(engineDirtySummaryRu(parts)).toContain('движок');
+    expect(engineDirtySummaryRu(parts)).toContain('исключения');
   });
 });

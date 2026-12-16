@@ -107,6 +107,55 @@ func (s *Scheduler) RefreshAll(ctx context.Context, force bool) (usecasereputati
 	return s.runOnce(ctx, force), nil
 }
 
+// RefreshOne качает один фид по имени (force игнорирует ETag).
+func (s *Scheduler) RefreshOne(ctx context.Context, name string, force bool) (usecasereputation.RefreshResult, error) {
+	res := usecasereputation.RefreshResult{
+		Errors: map[string]string{},
+		Counts: map[string]int{},
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return res, fmt.Errorf("feed name is required")
+	}
+	var feed *usecasereputation.Feed
+	for _, f := range s.snapshotFeeds() {
+		if f.Name == name {
+			cp := f
+			feed = &cp
+			break
+		}
+	}
+	if feed == nil {
+		return res, fmt.Errorf("feed %q not found", name)
+	}
+	if !feed.IsEnabled() {
+		res.Skipped = append(res.Skipped, feed.Name)
+		return res, nil
+	}
+	if err := s.heavy.Acquire(ctx); err != nil {
+		return res, err
+	}
+	defer s.heavy.Release()
+
+	status, n, err := s.fetchOne(ctx, *feed, force)
+	switch status {
+	case "updated":
+		res.Updated = append(res.Updated, feed.Name)
+		res.Counts[feed.Name] = n
+	case "skipped":
+		res.Skipped = append(res.Skipped, feed.Name)
+	default:
+		res.Failed = append(res.Failed, feed.Name)
+		if err != nil {
+			res.Errors[feed.Name] = err.Error()
+			if s.applier != nil {
+				s.applier.SetFeedError(feed.Name, err.Error())
+			}
+		}
+	}
+	return res, nil
+}
+
 // SetFeeds подменяет набор URL-фидов (из UI / JSON-файла).
 func (s *Scheduler) SetFeeds(feeds []usecasereputation.Feed) {
 	if s == nil {
@@ -155,6 +204,10 @@ func (s *Scheduler) runOnce(ctx context.Context, force bool) usecasereputation.R
 	for _, feed := range feeds {
 		if ctx.Err() != nil {
 			break
+		}
+		if !feed.IsEnabled() {
+			res.Skipped = append(res.Skipped, feed.Name)
+			continue
 		}
 		status, n, err := s.fetchOne(ctx, feed, force)
 		switch status {

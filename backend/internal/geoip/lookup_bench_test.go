@@ -34,7 +34,7 @@ func BenchmarkLookupHit(b *testing.B) {
 	idx := benchIndex(32768)
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = idx.Lookup("10.1.100.11")
+		_ = idx.Lookup("203.0.113.11")
 	}
 }
 
@@ -49,6 +49,6 @@ func BenchmarkLookupMissInvalid(b *testing.B) {
 func BenchmarkIPToUint32(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = IPToUint32("10.1.100.11")
+		_ = IPToUint32("203.0.113.11")
 	}
 }

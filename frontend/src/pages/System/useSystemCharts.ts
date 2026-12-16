@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import uPlot from 'uplot';
 import { fetchSystemHistory } from '@/api/system';
 import type { HistoryPayload } from '@/api/systemTypes';
 import type { ToastKind } from '@/components/Toast';
 import { usePolling } from '@/lib/usePolling';
 import { alignSeries, CHART_TITLES, makeChart, type ChartFormatOpts } from './systemCharts';
-import { containerLabel, linkErrorMessage } from './systemFormat';
+import { containerLabel, linkErrorMessage, seriesAllZero } from './systemFormat';
 import { CONTAINERS, type Tab } from './systemTypes';
 
 export function useSystemCharts(
-  toast: (msg: string, kind?: ToastKind) => void,
+  _toast: (msg: string, kind?: ToastKind) => void,
   opts: {
     tab: Tab;
     period: string;
@@ -26,6 +26,9 @@ export function useSystemCharts(
   const chartStorage = useRef<HTMLDivElement>(null);
   const plotsRef = useRef<uPlot[]>([]);
   const historyFetching = useRef(false);
+  const [chartsError, setChartsError] = useState<string | null>(null);
+  const [chartsStale, setChartsStale] = useState(false);
+  const [history, setHistory] = useState<HistoryPayload | null>(null);
 
   const paintHistory = useCallback((data: HistoryPayload) => {
     plotsRef.current.forEach((p) => p.destroy());
@@ -48,7 +51,8 @@ export function useSystemCharts(
         }));
       }
       const { xs, ys } = alignSeries(normalized, keys);
-      if (!xs.length) {
+      const zeroFlat = !!chartOpts?.emptyIfAllZero && seriesAllZero(ys);
+      if (!xs.length || zeroFlat) {
         const host = ref.current;
         host.replaceChildren();
         host.classList.add('chart-host--empty');
@@ -60,10 +64,14 @@ export function useSystemCharts(
         empty.setAttribute('role', 'status');
         const emptyTitle = document.createElement('p');
         emptyTitle.className = 'chart-empty-title';
-        emptyTitle.textContent = 'Нет данных за выбранный период';
+        emptyTitle.textContent = zeroFlat
+          ? chartOpts?.emptyTitle || 'Нет событий за выбранный период'
+          : 'Нет данных за выбранный период';
         const emptyDesc = document.createElement('p');
         emptyDesc.className = 'chart-empty-desc';
-        emptyDesc.textContent = 'Ряд появится после накопления истории метрик.';
+        emptyDesc.textContent = zeroFlat
+          ? chartOpts?.emptyDesc || 'Поток был нулевым — график не рисуем, чтобы не путать со шкалой.'
+          : 'Ряд появится после накопления истории метрик.';
         empty.append(emptyTitle, emptyDesc);
         host.append(titleEl, empty);
         return;
@@ -72,10 +80,17 @@ export function useSystemCharts(
       plotsRef.current.push(makeChart(ref.current, title, labels, xs, ys, chartOpts));
     };
 
-    mk(chartEvents, CHART_TITLES.events, ['Приём', 'Запись в БД (средн. 1 мин)'], [
-      'pipeline.rate.events_per_sec',
-      'pipeline.ingest.events_per_sec_db',
-    ]);
+    mk(
+      chartEvents,
+      CHART_TITLES.events,
+      ['Приём', 'Запись в БД (средн. 1 мин)'],
+      ['pipeline.rate.events_per_sec', 'pipeline.ingest.events_per_sec_db'],
+      {
+        emptyIfAllZero: true,
+        emptyTitle: 'Нет событий за выбранный период',
+        emptyDesc: 'Приём и запись были на нуле — пустой ряд вместо плоской линии.',
+      },
+    );
     mk(chartLag, CHART_TITLES.lag, ['Задержка'], ['pipeline.ingest.lag_sec']);
     mk(
       chartCpu,
@@ -113,17 +128,24 @@ export function useSystemCharts(
     try {
       const data = await fetchSystemHistory(period);
       paintHistory(data);
+      setHistory(data);
+      setChartsError(null);
+      setChartsStale(false);
     } catch (e) {
-      toast(linkErrorMessage(e, 'Не удалось загрузить графики'), 'error');
+      setChartsError(linkErrorMessage(e, 'Не удалось загрузить графики'));
+      setChartsStale(plotsRef.current.length > 0);
     } finally {
       historyFetching.current = false;
     }
-  }, [period, paintHistory, toast]);
+  }, [period, paintHistory]);
 
   useEffect(() => {
     if (tab !== 'charts') {
       plotsRef.current.forEach((p) => p.destroy());
       plotsRef.current = [];
+      setChartsError(null);
+      setChartsStale(false);
+      setHistory(null);
       return;
     }
     void loadHistory();
@@ -149,6 +171,9 @@ export function useSystemCharts(
     chartMem,
     chartBuffer,
     chartStorage,
+    chartsError,
+    chartsStale,
+    history,
     reload: loadHistory,
   };
 }

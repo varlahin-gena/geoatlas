@@ -17,6 +17,7 @@ type GetMapInput struct {
 	TimeRange     model.TimeRange
 	Limit         int
 	GroupBy       string // ip|subnet|city|country|continent|city_country
+	SubnetMask    int    // group_by=subnet: prefix length 8–32 (default 24)
 	Filter        string // all|allowed|blocked
 	Country       string
 	Query         string
@@ -30,6 +31,7 @@ type GetMapInput struct {
 // MapScanQuery — параметры скана агрегатов карты (LIMIT после action/country/q).
 type MapScanQuery struct {
 	GroupBy    string
+	SubnetMask int
 	Limit      int
 	Filter     string
 	Country    string
@@ -108,8 +110,16 @@ func (s *Service) GetMap(ctx context.Context, in GetMapInput) (GetMapResult, err
 		scanGroupBy = "ip"
 	}
 
+	subnetMask := in.SubnetMask
+	if groupBy == "subnet" {
+		subnetMask = normalizeSubnetMask(subnetMask)
+	} else {
+		subnetMask = 0
+	}
+
 	scan, err := s.traffic.ScanMapAggs(ctx, in.TimeRange, MapScanQuery{
 		GroupBy:    scanGroupBy,
+		SubnetMask: subnetMask,
 		Limit:      scanLimit,
 		Filter:     filter,
 		Country:    country,
@@ -131,7 +141,7 @@ func (s *Service) GetMap(ctx context.Context, in GetMapInput) (GetMapResult, err
 			raws = geoEdgesAsIPRaws(scan.GeoEdges)
 		}
 		out.RawPairs = len(raws)
-		out.Lines, out.Points, out.SkippedNoGeo = buildMapFromIPRaws(raws, s.geo, groupBy, enterprise)
+		out.Lines, out.Points, out.SkippedNoGeo = buildMapFromIPRaws(raws, s.geo, groupBy, subnetMask, enterprise)
 		out.Source = scan.Source
 	} else if len(scan.GeoEdges) > 0 {
 		lines, points, skipped := mapagg.BuildMapFromGeoEdges(scan.GeoEdges)
@@ -142,7 +152,7 @@ func (s *Service) GetMap(ctx context.Context, in GetMapInput) (GetMapResult, err
 		out.Source = scan.Source
 	} else if len(scan.Raws) > 0 {
 		out.RawPairs = len(scan.Raws)
-		out.Lines, out.Points, out.SkippedNoGeo = buildMapFromIPRaws(scan.Raws, s.geo, groupBy, nil)
+		out.Lines, out.Points, out.SkippedNoGeo = buildMapFromIPRaws(scan.Raws, s.geo, groupBy, subnetMask, nil)
 		out.Source = scan.Source
 	}
 
@@ -374,7 +384,14 @@ func geoEdgesAsIPRaws(edges []model.GeoEdgeAgg) []model.RawAgg {
 	return raws
 }
 
-func buildMapFromIPRaws(raws []model.RawAgg, geo mapagg.GeoLookuper, groupBy string, enterprise *mapagg.EnterpriseIndex) ([]model.Line, map[string]model.Node, int) {
+func normalizeSubnetMask(bits int) int {
+	if bits < 8 || bits > 32 {
+		return 24
+	}
+	return bits
+}
+
+func buildMapFromIPRaws(raws []model.RawAgg, geo mapagg.GeoLookuper, groupBy string, subnetMask int, enterprise *mapagg.EnterpriseIndex) ([]model.Line, map[string]model.Node, int) {
 	edgesMap := make(map[string]*mapagg.EdgeAgg)
 	srcCache := make(map[string]model.GroupMeta)
 	dstCache := make(map[string]model.GroupMeta)
@@ -393,7 +410,7 @@ func buildMapFromIPRaws(raws []model.RawAgg, geo mapagg.GeoLookuper, groupBy str
 			}
 			return mapagg.IPGroupMetaHybrid(geo, ip, false, hint)
 		}
-		return mapagg.IPGroupMetaHinted(geo, ip, groupBy, hint)
+		return mapagg.IPGroupMetaHintedMask(geo, ip, groupBy, hint, subnetMask)
 	}
 
 	metaFor := func(ip string, hint mapagg.LogGeoHint, cache map[string]model.GroupMeta) model.GroupMeta {
