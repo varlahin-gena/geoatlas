@@ -59,8 +59,6 @@ export type ChartFormatOpts = {
   emptyDesc?: string;
 };
 
-export { seriesAllZero } from './systemFormat';
-
 function formatSeriesValue(v: number | null | undefined, opts?: ChartFormatOpts): string {
   if (v == null || Number.isNaN(Number(v))) return 'н/д';
   if (opts?.isPercent) return `${Number(v).toFixed(2)}%`;

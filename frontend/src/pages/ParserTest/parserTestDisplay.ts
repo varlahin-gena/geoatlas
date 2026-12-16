@@ -113,7 +113,7 @@ export function bytesTitle(key?: string): string | undefined {
   return text ? `Ключ в строке: ${text}` : undefined;
 }
 
-export function ipv4CountInLine(line?: string): number {
+function ipv4CountInLine(line?: string): number {
   return (line || '').match(IPV4_ALL)?.length ?? 0;
 }
 

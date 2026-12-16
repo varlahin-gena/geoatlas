@@ -51,7 +51,7 @@ export function userApiErrorField(message: string): UserFormField | null {
   return hit?.field ?? null;
 }
 
-export const USERS_OFFLINE = 'Нет связи с сервером. Повторите запрос.';
+const USERS_OFFLINE = 'Нет связи с сервером. Повторите запрос.';
 
 export function userFacingError(err: unknown, fallback = 'Ошибка'): string {
   const name = err instanceof Error ? err.name : '';

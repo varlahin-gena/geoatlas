@@ -33,7 +33,7 @@ const statusLabelRu: Record<string, string> = {
 };
 
 /** Vendor last_action → RU; unknown values stay as-is for the chip. */
-export function firewallActionLabelRu(action: string | undefined | null): string {
+function firewallActionLabelRu(action: string | undefined | null): string {
   const key = (action || '').trim().toLowerCase();
   if (!key) return '';
   return statusLabelRu[key] || action || '';

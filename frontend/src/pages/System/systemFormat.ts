@@ -562,7 +562,7 @@ export function downloadTextFile(
   URL.revokeObjectURL(url);
 }
 
-export const RETENTION_DAY_KEYS = [
+const RETENTION_DAY_KEYS = [
   'traffic_logs_days',
   'edges_days',
   'parse_errors_days',
@@ -571,7 +571,7 @@ export const RETENTION_DAY_KEYS = [
 
 export type RetentionDayKey = (typeof RETENTION_DAY_KEYS)[number];
 
-export const RETENTION_DAY_LABELS: Record<RetentionDayKey, string> = {
+const RETENTION_DAY_LABELS: Record<RetentionDayKey, string> = {
   traffic_logs_days: 'логи трафика',
   edges_days: 'сводки для карты',
   parse_errors_days: 'ошибки разбора',

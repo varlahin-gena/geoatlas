@@ -39,11 +39,6 @@ export const ANOMALY_CODE_OPTIONS = [
   { value: 'hunt_threshold', label: 'Охота превысила порог' },
 ] as const;
 
-export const ANOMALY_SINCE_OPTIONS = [
-  { value: '24', label: '24 часа' },
-  { value: '168', label: '7 суток' },
-] as const;
-
 export function sinceIsoHoursAgo(hours: number): string {
   return new Date(Date.now() - hours * 3_600_000).toISOString();
 }
