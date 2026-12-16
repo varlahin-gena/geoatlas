@@ -1,9 +1,10 @@
 import type { KeyboardEvent, RefObject } from 'react';
+import type { ObservePeriod } from './systemFormat';
 import { rovingGroupKeyNav } from './rovingGroup';
 import { CHART_TITLES } from './systemCharts';
 import { PERIODS } from './systemTypes';
 
-const PERIOD_VALUES = PERIODS.map(([v]) => v);
+const PERIOD_VALUES = PERIODS.map(([v]) => v) as ObservePeriod[];
 
 function ChartCard({
   title,
@@ -43,8 +44,8 @@ export function SystemChartsTab({
   onExportCsv,
   canExportCsv = false,
 }: {
-  period: string;
-  onPeriodChange: (period: string) => void;
+  period: ObservePeriod;
+  onPeriodChange: (period: ObservePeriod) => void;
   chartEvents: RefObject<HTMLDivElement | null>;
   chartLag: RefObject<HTMLDivElement | null>;
   chartCpu: RefObject<HTMLDivElement | null>;

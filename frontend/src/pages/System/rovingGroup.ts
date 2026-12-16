@@ -1,12 +1,12 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 /** Move focus inside a composite (tablist / toolbar). No page-level hotkeys. */
-export function rovingGroupKeyNav(
+export function rovingGroupKeyNav<T extends string>(
   e: ReactKeyboardEvent<HTMLElement>,
   opts: {
-    values: readonly string[];
-    active: string;
-    onSelect: (value: string) => void;
+    values: readonly T[];
+    active: T;
+    onSelect: (value: T) => void;
   },
 ): void {
   const { values, active, onSelect } = opts;
