@@ -14,10 +14,10 @@
     "password": "Password",
     "submit": "Sign in",
     "submitting": "Signing in…",
-    "waitHint": "Enter username and password",
+    "waitHint": "Sign in unlocks when both username and password are filled.",
     "sessionExpired": "Your session expired. Sign in again to continue.",
     "sessionExpiredTo": "Your session expired. Sign in again to open “{{page}}”.",
-    "sessionEnded": "You ended this sign-in.",
+    "sessionEnded": "You signed out.",
     "sessionNoticeLabel": "Session notice",
     "checkingSession": "Checking session…"
   }

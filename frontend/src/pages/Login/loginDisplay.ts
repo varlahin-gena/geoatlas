@@ -6,6 +6,14 @@ export function nextDestinationLabel(next: string): string | null {
   if (path === '/') return null;
   if (path === '/profile') return 'Профиль';
   if (path.startsWith('/change-password')) return 'Смена пароля';
+  // Nested triage room — do not reuse sidebar parent «Аномалии».
+  if (
+    path === '/investigate' ||
+    path === '/investigate.html' ||
+    path.startsWith('/investigate/')
+  ) {
+    return 'Разбор';
+  }
   const hit = PAGE_NAV.find((item) => isNavActive(item, path));
   return hit ? navItemTitle(hit) : null;
 }

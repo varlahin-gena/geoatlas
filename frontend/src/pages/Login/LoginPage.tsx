@@ -130,7 +130,6 @@ export default function LoginPage() {
             {t('login.checkingSession')}
           </p>
         </div>
-        <p className="auth-host">{window.location.host}</p>
       </div>
     );
   }
@@ -155,7 +154,11 @@ export default function LoginPage() {
             </div>
           </div>
           {showSession ? (
-            <div className="auth-notice" role="status" aria-label={t('login.sessionNoticeLabel')}>
+            <div
+              className={`auth-notice${ended ? ' is-neutral' : ''}`}
+              role="status"
+              aria-label={t('login.sessionNoticeLabel')}
+            >
               {ended
                 ? t('login.sessionEnded')
                 : nextLabel
@@ -201,11 +204,13 @@ export default function LoginPage() {
             ariaInvalid={invalid}
             ariaDescribedBy={error ? errorId : showWaitHint ? waitHintId : undefined}
           />
-          {showWaitHint ? (
-            <p className="auth-hint" id={waitHintId}>
-              {t('login.waitHint')}
-            </p>
-          ) : null}
+          <p
+            className={`auth-hint${showWaitHint ? '' : ' is-reserved'}`}
+            id={waitHintId}
+            aria-hidden={showWaitHint ? undefined : true}
+          >
+            {showWaitHint ? t('login.waitHint') : '\u00a0'}
+          </p>
           <button
             type="submit"
             id="submitBtn"
@@ -225,7 +230,6 @@ export default function LoginPage() {
             )}
           </button>
         </form>
-        <p className="auth-host">{window.location.host}</p>
       </div>
     </>
   );

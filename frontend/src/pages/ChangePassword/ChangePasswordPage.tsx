@@ -250,7 +250,6 @@ export default function ChangePasswordPage() {
             </p>
           ) : null}
         </form>
-        <p className="auth-host">{typeof window !== 'undefined' ? window.location.host : ''}</p>
       </div>
     </>
   );
