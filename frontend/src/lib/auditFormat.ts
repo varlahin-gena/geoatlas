@@ -69,7 +69,7 @@ function formatScheduleChangeDetails(d: Record<string, unknown>): string {
     parts.push(`хранить: ${d.keep}`);
   }
   if (typeof d.include_edges === 'boolean') {
-    parts.push(`рёбра: ${formatBool(d.include_edges)}`);
+    parts.push(`сводки карты: ${formatBool(d.include_edges)}`);
   }
   if (typeof d.include_auth === 'boolean') {
     parts.push(`учётные данные: ${formatBool(d.include_auth)}`);
@@ -98,17 +98,23 @@ const DETAIL_VALUE_LABELS: Record<string, string> = {
   operator: 'оператор',
   viewer: 'просмотр',
   readonly: 'только чтение',
+  'current password is incorrect': 'неверный текущий пароль',
+  'invalid password': 'некорректный пароль',
+  'user not found': 'учётка не найдена',
+  unauthorized: 'нет доступа',
 };
 
 function formatDetailValue(v: unknown): string {
   if (typeof v === 'boolean') return formatBool(v);
   const s = String(v ?? 'н/д');
-  return DETAIL_VALUE_LABELS[s] || s;
+  return DETAIL_VALUE_LABELS[s] || DETAIL_VALUE_LABELS[s.trim().toLowerCase()] || s;
 }
 
 function formatAuditDetails(action?: string, details?: Record<string, unknown>): string {
   if (!details || !Object.keys(details).length) return 'н/д';
-  if (details.error) return String(details.error);
+  if (details.error != null && details.error !== '') {
+    return formatDetailValue(details.error);
+  }
 
   if (action === 'backup.schedule.update') {
     return formatScheduleChangeDetails(details);

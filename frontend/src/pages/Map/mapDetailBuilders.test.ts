@@ -30,10 +30,11 @@ describe('buildLineDetail', () => {
       '173.0.106.19': { lat: 37, lon: -122, country: 'США', city: '', count: 1 },
       '10.93.0.49': { lat: 56.0184, lon: 92.8672, country: 'Россия', city: 'Красноярск', count: 1 },
     };
-    const detail = buildLineDetail(line, 'ip', [], points);
-    const dst = detail.sections.find((s) => s.title === 'Назначение');
-    expect(dst?.rows.some((r) => r.key === 'Город' && r.value === 'Красноярск')).toBe(true);
-    expect(dst?.rows.some((r) => r.key === 'Страна' && r.value === 'Россия')).toBe(true);
+    const detail = buildLineDetail(line, 'ip', { points });
+    const dst = detail.endpoints?.find((e) => e.side === 'dst');
+    expect(dst?.primary).toBe('10.93.0.49');
+    expect(dst?.meta).toContain('Красноярск');
+    expect(dst?.meta).toContain('Россия');
   });
 
   it('prefers point city over empty line fields for both endpoints', () => {
@@ -53,10 +54,111 @@ describe('buildLineDetail', () => {
       '1.1.1.1': { lat: 1, lon: 2, country: 'A', city: 'AlphaCity', count: 1 },
       '8.8.8.8': { lat: 3, lon: 4, country: 'B', city: 'BetaCity', count: 1 },
     };
-    const detail = buildLineDetail(line, 'ip', [], points);
-    const src = detail.sections.find((s) => s.title === 'Источник');
-    const dst = detail.sections.find((s) => s.title === 'Назначение');
-    expect(src?.rows.some((r) => r.key === 'Город' && r.value === 'AlphaCity')).toBe(true);
-    expect(dst?.rows.some((r) => r.key === 'Город' && r.value === 'BetaCity')).toBe(true);
+    const detail = buildLineDetail(line, 'ip', { points });
+    const src = detail.endpoints?.find((e) => e.side === 'src');
+    const dst = detail.endpoints?.find((e) => e.side === 'dst');
+    expect(src?.meta).toContain('AlphaCity');
+    expect(dst?.meta).toContain('BetaCity');
+  });
+
+  it('does not repeat city in endpoint meta when groupBy is city', () => {
+    const line: MapLine = {
+      src: 'Бангалор',
+      dst: 'Омск',
+      src_label: 'Бангалор',
+      dst_label: 'Омск',
+      src_lat: 12.97,
+      src_lon: 77.59,
+      dst_lat: 54.99,
+      dst_lon: 73.37,
+      count: 10,
+      status: 'blocked',
+      src_port: 59555,
+      dst_port: 445,
+      src_country: 'Индия',
+      dst_country: 'Россия',
+    };
+    const points: Record<string, MapPoint> = {
+      Бангалор: { lat: 12.97, lon: 77.59, country: 'Индия', city: 'Бангалор', count: 1 },
+      Омск: { lat: 54.99, lon: 73.37, country: 'Россия', city: 'Омск', count: 1 },
+    };
+    const detail = buildLineDetail(line, 'city', { points });
+    const src = detail.endpoints?.find((e) => e.side === 'src');
+    const dst = detail.endpoints?.find((e) => e.side === 'dst');
+    expect(src?.primary).toBe('Бангалор');
+    expect(dst?.primary).toBe('Омск');
+    expect(src?.meta || '').not.toMatch(/Бангалор/);
+    expect(dst?.meta || '').not.toMatch(/Омск/);
+    expect(src?.meta).toMatch(/порт 59555/);
+    expect(src?.meta).toMatch(/Индия/);
+  });
+
+  it('localizes deny/drop last_action when it differs from status', () => {
+    const base: MapLine = {
+      src: 'a',
+      dst: 'b',
+      src_lat: 1,
+      src_lon: 2,
+      dst_lat: 3,
+      dst_lon: 4,
+      count: 1,
+      status: 'allowed',
+    };
+    const drop = buildLineDetail({ ...base, last_action: 'drop' }, 'ip');
+    expect(drop.chips?.some((c) => c === 'Последнее: Заблокировано')).toBe(true);
+    expect(drop.chips?.join(' ')).not.toMatch(/\bdrop\b/i);
+
+    // Same RU as status → chip omitted (no English leak).
+    const blocked = buildLineDetail(
+      { ...base, status: 'blocked', last_action: 'deny' },
+      'ip',
+    );
+    expect(blocked.chips?.join(' ') || '').not.toMatch(/\bdeny\b/i);
+    expect(blocked.chips?.some((c) => c.startsWith('Последнее:')) || false).toBe(false);
+  });
+
+  it('stores edge keys, merges allow/block into hero, chips params', () => {
+    const line: MapLine = {
+      src: 'a',
+      dst: 'b',
+      src_lat: 1,
+      src_lon: 2,
+      dst_lat: 3,
+      dst_lon: 4,
+      count: 1,
+      status: 'allowed',
+      last_action: 'allow',
+      proto: 'tcp',
+      rule: 'pass-web',
+      device: 'fw-1',
+      allowed_count: 10,
+      blocked_count: 0,
+    };
+    const detail = buildLineDetail(line, 'city');
+    expect(detail.edgeSrc).toBe('a');
+    expect(detail.edgeDst).toBe('b');
+    expect(detail.sections).toEqual([]);
+    expect(detail.hero?.metrics?.some((m) => m.label === 'Разрешено' && m.value === '10')).toBe(
+      true,
+    );
+    expect(detail.chips).toEqual(['tcp', 'pass-web', 'fw-1']);
+    // last_action matches status — not duplicated as chip
+    expect(detail.chips?.some((c) => c.startsWith('Последнее:'))).toBe(false);
+  });
+
+  it('adds last_action chip only when it differs from status', () => {
+    const line: MapLine = {
+      src: 'a',
+      dst: 'b',
+      src_lat: 1,
+      src_lon: 2,
+      dst_lat: 3,
+      dst_lon: 4,
+      count: 1,
+      status: 'allowed',
+      last_action: 'block',
+    };
+    const detail = buildLineDetail(line, 'ip');
+    expect(detail.chips).toContain('Последнее: Заблокировано');
   });
 });

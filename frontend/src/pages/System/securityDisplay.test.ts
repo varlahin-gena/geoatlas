@@ -16,6 +16,7 @@ import {
   policyIsExtreme,
   policySentence,
   remainPhrase,
+  isCurrentSession,
   revokeSessionCopy,
   revokeUserCopy,
   revokedSessionsToast,
@@ -70,11 +71,24 @@ describe('security session copy', () => {
   it('states count and this browser when revoking yourself', () => {
     expect(revokeUserCopy('admin', 2, true)).toEqual({
       title: 'Завершить все входы admin?',
-      message: 'Будет закрыто 2 входа. Вы выйдете из этого браузера.',
+      message:
+        'Будут закрыты 2 входа, включая вход в этом браузере. Вы увидите страницу входа.',
     });
-    expect(revokeUserCopy('op', 1, false).message).toBe('Будет закрыто 1 вход.');
-    expect(revokeSessionCopy({ username: 'admin', ip: '10.0.0.8' }, true).message).toMatch(/этом браузере/);
+    expect(revokeUserCopy('op', 1, false).message).toBe('Будет закрыт 1 вход.');
+    expect(revokeSessionCopy({ username: 'admin', ip: '10.0.0.8' }, true, true).message).toMatch(
+      /Это вход в этом браузере/,
+    );
+    expect(revokeSessionCopy({ username: 'admin', ip: '10.0.0.8' }, true, false).message).toMatch(
+      /Если это вход/,
+    );
     expect(revokedSessionsToast(3)).toBe('Закрыто входов: 3');
+  });
+
+  it('matches the current session by registry id', () => {
+    expect(isCurrentSession('abc', 'abc')).toBe(true);
+    expect(isCurrentSession('abc', 'xyz')).toBe(false);
+    expect(isCurrentSession('', 'abc')).toBe(false);
+    expect(isCurrentSession('abc', undefined)).toBe(false);
   });
 });
 
@@ -116,8 +130,8 @@ describe('security policy and threats', () => {
     });
     expect(cell).not.toMatch(/сессия|abcdef/);
     expect(cell).toMatch(/10\.0\.0\.1/);
-    expect(JOURNAL_HINT).toMatch(/Архив/);
-    expect(SECURITY_PAGE_SUBTITLE).toMatch(/не графики/);
+    expect(JOURNAL_HINT).toMatch(/входы/);
+    expect(SECURITY_PAGE_SUBTITLE).toMatch(/HTTPS/);
     expect(ACCESS_CARD_TITLE).toBe('Учётные записи и ключи');
   });
 });

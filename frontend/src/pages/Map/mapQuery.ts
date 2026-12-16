@@ -3,8 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import {
   MAP_GROUP_BY_DEFAULT,
+  MAP_SUBNET_MASK_DEFAULT,
   isMapGroupBy,
   normalizeMapGroupBy,
+  normalizeSubnetMask,
   type MapGroupBy,
 } from '@/lib/mapGrouping';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
@@ -20,6 +22,7 @@ export const MAP_VIEW_DEFAULTS = {
   periodFrom: '',
   periodTo: '',
   groupBy: MAP_GROUP_BY_DEFAULT as MapGroupBy,
+  subnetMask: MAP_SUBNET_MASK_DEFAULT,
   filter: 'all' as MapActionFilter,
   search: '',
   focusedCountry: null as string | null,
@@ -59,6 +62,7 @@ export function parseMapViewSearch(
   const groupDefault = normalizeMapGroupBy(defaults?.groupBy, MAP_GROUP_BY_DEFAULT);
   const groupRaw = (sp.get('group') || '').trim().toLowerCase();
   const groupBy = isMapGroupBy(groupRaw) ? groupRaw : groupDefault;
+  const subnetMask = normalizeSubnetMask(sp.get('mask') || MAP_SUBNET_MASK_DEFAULT);
   const filterRaw = (sp.get('filter') || '').trim().toLowerCase() as MapActionFilter;
   const filter = FILTER_KEYS.has(filterRaw) ? filterRaw : MAP_VIEW_DEFAULTS.filter;
   const country = (sp.get('country') || '').trim();
@@ -67,6 +71,7 @@ export function parseMapViewSearch(
     periodFrom: period === 'custom' ? (sp.get('from') || '').trim() : '',
     periodTo: period === 'custom' ? (sp.get('to') || '').trim() : '',
     groupBy,
+    subnetMask,
     filter,
     search: sp.get('q') || '',
     focusedCountry: country || null,
@@ -89,6 +94,13 @@ export function serializeMapViewSearch(
   if (state.groupBy && state.groupBy !== groupDefault) {
     sp.set('group', state.groupBy);
   }
+  if (
+    state.groupBy === 'subnet' &&
+    state.subnetMask &&
+    state.subnetMask !== MAP_SUBNET_MASK_DEFAULT
+  ) {
+    sp.set('mask', String(state.subnetMask));
+  }
   if (state.filter && state.filter !== MAP_VIEW_DEFAULTS.filter) {
     sp.set('filter', state.filter);
   }
@@ -110,6 +122,7 @@ function sameView(a: MapViewState, b: MapViewState): boolean {
     a.periodFrom === b.periodFrom &&
     a.periodTo === b.periodTo &&
     a.groupBy === b.groupBy &&
+    a.subnetMask === b.subnetMask &&
     a.filter === b.filter &&
     a.search === b.search &&
     a.focusedCountry === b.focusedCountry
@@ -195,6 +208,12 @@ export function useMapViewQuery() {
     },
     [patchView],
   );
+  const setSubnetMask = useCallback(
+    (v: number) => {
+      patchView({ subnetMask: normalizeSubnetMask(v) });
+    },
+    [patchView],
+  );
 
   const setFilter = useCallback(
     (v: MapActionFilter) => {
@@ -277,6 +296,8 @@ export function useMapViewQuery() {
     setPeriodTo,
     groupBy: parsed.groupBy,
     setGroupBy,
+    subnetMask: parsed.subnetMask,
+    setSubnetMask,
     filter: parsed.filter,
     setFilter,
     search,

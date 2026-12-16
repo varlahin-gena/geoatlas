@@ -5,6 +5,10 @@ import {
   applyKind,
   builtinNote,
   compileIdentity,
+  isUserGateDraft,
+  parserMatchesQuery,
+  unparsedCountLabel,
+  USERGATE_BYTE_HINT,
   compileSpec,
   CREATE_PRIORITY,
   draftFromItem,
@@ -61,8 +65,11 @@ describe('parsersDisplay', () => {
     expect(matchSummary(ftd)).toBe('%FTD-');
     expect(kindLabel(asa)).toBe('Встроенный');
     expect(kindLabel(asa)).not.toBe('н/д');
-    expect(builtinNote('cisco-asa')?.maps.length).toBeGreaterThan(0);
+    expect(builtinNote('cisco-asa')?.maps.join(' ')).toMatch(/разрешено \(allow\)/);
+    expect(builtinNote('cisco-asa')?.maps.join(' ')).toMatch(/запрещено \(deny\)/);
+    expect(builtinNote('cisco-asa')?.maps.join(' ')).not.toMatch(/allow или deny/);
     expect(builtinNote('cisco-ftd')?.match).toBe('%FTD-');
+    expect(builtinNote('cisco-ftd')?.maps[0]).toMatch(/SrcIP/);
     expect(builtinNote('usergate')).toBeNull();
   });
 
@@ -169,5 +176,32 @@ describe('parsersDisplay', () => {
         ],
       }),
     ).toBe('Разобрано 1 из 2.');
+  });
+
+  it('names unparsed lines and finds a parser by name or match', () => {
+    expect(unparsedCountLabel(0)).toBeNull();
+    expect(unparsedCountLabel(1)).toBe('1 строка не разобрана');
+    expect(unparsedCountLabel(2)).toBe('2 строки не разобраны');
+    expect(unparsedCountLabel(5)).toBe('5 строк не разобраны');
+    expect(unparsedCountLabel(11)).toBe('11 строк не разобраны');
+    expect(unparsedCountLabel(21)).toBe('21 строка не разобрана');
+    expect(unparsedCountLabel(33)).toBe('33 строки не разобраны');
+    expect(unparsedCountLabel(100)).toBe('99+ строк не разобраны');
+
+    const cef = item({
+      id: 'usergate',
+      name: 'UserGate CEF',
+      vendor: 'usergate',
+      kind: 'cef',
+      spec: { kind: 'cef', match: { cef_vendor: 'Usergate' }, fields: { src: 'src', dst: 'dst' } },
+    });
+    expect(parserMatchesQuery(cef, '')).toBe(true);
+    expect(parserMatchesQuery(cef, 'usergate')).toBe(true);
+    expect(parserMatchesQuery(cef, 'CEF: Usergate')).toBe(true);
+    expect(parserMatchesQuery(cef, 'fortinet')).toBe(false);
+    expect(isUserGateDraft({ vendor: 'usergate', cefVendor: '' })).toBe(true);
+    expect(isUserGateDraft({ vendor: 'cisco', cefVendor: 'Usergate' })).toBe(true);
+    expect(isUserGateDraft({ vendor: 'fortinet', cefVendor: 'Fortinet' })).toBe(false);
+    expect(USERGATE_BYTE_HINT).toMatch(/in/);
   });
 });

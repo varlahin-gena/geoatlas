@@ -27,7 +27,9 @@ export type UseMapDeckLayersArgs = {
   theme: Theme;
   globeViewRef: MutableRefObject<ViewState>;
   maxArcs: number;
-  onLineClick: (line: MapLine) => void;
+  highlightNodeKeys?: string[];
+  highlightEdgeKeys?: string[];
+  onLineClick: (line: MapLine, pick?: { x: number; y: number }) => void;
   onPointClick: (point: MapPointEntry) => void;
   onCountryClick: (key: string, feature: GeoFeature) => void;
 };
@@ -56,6 +58,8 @@ export function useMapDeckLayers(args: UseMapDeckLayersArgs) {
     theme,
     globeViewRef,
     maxArcs,
+    highlightNodeKeys,
+    highlightEdgeKeys,
     onLineClick,
     onPointClick,
     onCountryClick,
@@ -87,8 +91,8 @@ export function useMapDeckLayers(args: UseMapDeckLayersArgs) {
         onLineClick,
         onPointClick,
         onCountryClick,
-        highlightNodeKeys: undefined,
-        highlightEdgeKeys: undefined,
+        highlightNodeKeys,
+        highlightEdgeKeys,
       });
       overlay.setProps({ layers: result.layers as never[] });
       setArcCountInfo({ shown: result.shown, total: result.total });
@@ -113,6 +117,8 @@ export function useMapDeckLayers(args: UseMapDeckLayersArgs) {
     theme,
     globeViewRef,
     maxArcs,
+    highlightNodeKeys,
+    highlightEdgeKeys,
     onLineClick,
     onPointClick,
     onCountryClick,

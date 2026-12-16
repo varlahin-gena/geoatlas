@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from 'react';
 import { SystemHealthPill, UserMenu } from '@/components/Shell';
 import type { HuntMapState } from '@/api/hunts';
 import { mapViewToHuntState } from '@/pages/Hunts/huntMapState';
@@ -11,7 +18,7 @@ import {
   MapFiltersPanel,
 } from './MapFiltersPanel';
 import { MapLayersPanel } from './MapLayersPanel';
-import { periodSelectSections } from './mapPeriods';
+import { isPeriodPreset, periodSelectSections } from './mapPeriods';
 import type { MapRefreshSec } from './mapRefreshInterval';
 import type { RepFilterSide } from './mapTypes';
 
@@ -29,6 +36,7 @@ export type MapTopbarProps = {
       periodFrom: string;
       periodTo: string;
       groupBy: string;
+      subnetMask: number;
       filter: 'all' | 'allowed' | 'blocked';
       focusedCountry: string | null;
       maxArcs: number;
@@ -37,6 +45,8 @@ export type MapTopbarProps = {
   grouping: {
     groupBy: string;
     setGroupBy: (v: string) => void;
+    subnetMask: number;
+    setSubnetMask: (v: number) => void;
     filter: 'all' | 'allowed' | 'blocked';
     setFilter: (v: 'all' | 'allowed' | 'blocked') => void;
     hideIntraCountry: boolean;
@@ -108,9 +118,18 @@ export type MapTopbarProps = {
       setAutoRotate: (v: boolean) => void;
     };
   };
+  /** True while Фильтры / Вид / Данные / Конструктор sheet is open. */
+  onChromeSheetChange?: (open: boolean) => void;
+  /** Parent Esc stack: close only the chrome panel (not constructor). */
+  closeChromePanelRef?: MutableRefObject<(() => void) | null>;
+  /** Parent Esc stack: whether a Фильтры/Вид/Данные/Действия panel is open. */
+  onChromePanelOpenChange?: (open: boolean) => void;
+  /** Map fetch in flight — chip when a sheet covers the center spinner. */
+  loading?: boolean;
+  loadingPhase?: string;
 };
 
-type ChromePanel = 'filters' | 'view' | 'data' | null;
+type ChromePanel = 'filters' | 'view' | 'data' | 'actions' | null;
 
 export function MapTopbar({
   navOpen = false,
@@ -121,12 +140,19 @@ export function MapTopbar({
   period: periodCtl,
   layers,
   learningNote,
+  onChromeSheetChange,
+  closeChromePanelRef,
+  onChromePanelOpenChange,
+  loading = false,
+  loadingPhase = 'Загрузка данных…',
 }: MapTopbarProps) {
   const { search, setSearch, builderOpen, setBuilderOpen, huntSave } = searchCtl;
   const [huntDraft, setHuntDraft] = useState<HuntMapState | null>(null);
   const {
     groupBy,
     setGroupBy,
+    subnetMask,
+    setSubnetMask,
     filter,
     setFilter,
     hideIntraCountry,
@@ -154,6 +180,7 @@ export function MapTopbar({
   const [panel, setPanel] = useState<ChromePanel>(null);
   const filtersWrapRef = useRef<HTMLDivElement>(null);
   const layersWrapRef = useRef<HTMLDivElement>(null);
+  const actionsWrapRef = useRef<HTMLDivElement>(null);
 
   const filtersActive = countActiveMapFilters({
     groupBy,
@@ -182,21 +209,39 @@ export function MapTopbar({
   }, [builderOpen]);
 
   useEffect(() => {
+    onChromeSheetChange?.(Boolean(panel) || builderOpen);
+  }, [panel, builderOpen, onChromeSheetChange]);
+
+  useEffect(() => {
+    return () => onChromeSheetChange?.(false);
+  }, [onChromeSheetChange]);
+
+  useEffect(() => {
+    onChromePanelOpenChange?.(Boolean(panel));
+    return () => onChromePanelOpenChange?.(false);
+  }, [panel, onChromePanelOpenChange]);
+
+  useEffect(() => {
+    if (!closeChromePanelRef) return;
+    closeChromePanelRef.current = () => setPanel(null);
+    return () => {
+      closeChromePanelRef.current = null;
+    };
+  }, [closeChromePanelRef]);
+
+  useEffect(() => {
     if (!panel) return;
     function onDoc(e: MouseEvent) {
       const t = e.target as Node;
       if (panel === 'filters' && filtersWrapRef.current?.contains(t)) return;
       if ((panel === 'view' || panel === 'data') && layersWrapRef.current?.contains(t)) return;
+      if (panel === 'actions' && actionsWrapRef.current?.contains(t)) return;
       setPanel(null);
     }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setPanel(null);
-    }
+    // Esc is owned by MapPage capture stack (topmost layer only).
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
     };
   }, [panel]);
 
@@ -214,6 +259,7 @@ export function MapTopbar({
 
   const filterChips = describeActiveMapFilters({
     groupBy,
+    subnetMask,
     filter,
     repFilterCount,
     repColorArcs,
@@ -221,6 +267,7 @@ export function MapTopbar({
     search,
     focusedCountry,
     setGroupBy,
+    setSubnetMask,
     setFilter,
     setHideIntraCountry,
     setRepCategories,
@@ -240,7 +287,7 @@ export function MapTopbar({
   const sheetOpen = Boolean(panel) || builderOpen;
 
   return (
-    <div className="map-chrome">
+    <div className={`map-chrome${sheetOpen && loading ? ' is-fetching' : ''}`}>
       {sheetOpen ? (
         <button
           type="button"
@@ -251,6 +298,12 @@ export function MapTopbar({
             setBuilderOpen(false);
           }}
         />
+      ) : null}
+      {sheetOpen && loading ? (
+        <div className="map-chrome-fetch-chip" role="status" aria-live="polite">
+          <span className="map-loading-spinner" aria-hidden="true" />
+          <span>{loadingPhase}</span>
+        </div>
       ) : null}
       <header className="topbar">
         {onToggleNav ? (
@@ -310,7 +363,7 @@ export function MapTopbar({
           </button>
           {!builderOpen ? (
             <p className="search-dsl-hint" id="mapSearchHint">
-              Примеры: <code>src:203.0.113.5</code> · <code>action:blocked</code> · «Конструктор» ·{' '}
+              Например: <code>Мумбаи</code> · <code>action:blocked</code> · «Конструктор» ·{' '}
               <kbd>/</kbd> фокус
             </p>
           ) : null}
@@ -328,19 +381,39 @@ export function MapTopbar({
 
         <div className="period-control">
           <span>Период:</span>
-          <select
-            title="Период данных"
-            aria-label="Период данных"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-          >
+          <div className="period-tabs" role="group" aria-label="Период данных">
             {periodSections.presets.map(([v, label]) => (
-              <option key={v} value={v}>
+              <button
+                key={v}
+                type="button"
+                className={period === v ? 'active' : undefined}
+                aria-pressed={period === v}
+                onClick={() => setPeriod(v)}
+              >
                 {label}
-              </option>
+              </button>
             ))}
-            <optgroup label="Ещё">
-              {periodSections.more.map(([v, label]) => (
+          </div>
+          <select
+            className="period-more"
+            title="Другой период"
+            aria-label="Другой период"
+            value={isPeriodPreset(period) ? '' : period}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next) setPeriod(next);
+            }}
+          >
+            <option value="">{isPeriodPreset(period) ? 'Ещё…' : 'Сменить…'}</option>
+            <optgroup label="Короткие">
+              {periodSections.moreShort.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Длинные">
+              {periodSections.moreLong.map(([v, label]) => (
                 <option key={v} value={v}>
                   {label}
                 </option>
@@ -426,14 +499,68 @@ export function MapTopbar({
             mode={panel === 'data' ? 'data' : 'view'}
             viewMode={layers.viewMode}
             setViewMode={layers.setViewMode}
-            tools={{
-              ...layers.tools,
-              saveHunt: huntSave ? openSaveHunt : undefined,
-            }}
             viz={layers.viz}
             data={layers.data}
             globe={layers.globe}
           />
+        </div>
+
+        <div className="map-chrome-trigger" ref={actionsWrapRef}>
+          <button
+            type="button"
+            className={`map-chrome-btn${panel === 'actions' ? ' active' : ''}`}
+            aria-expanded={panel === 'actions'}
+            aria-haspopup="dialog"
+            onClick={() => openPanel('actions')}
+          >
+            Действия
+          </button>
+          {panel === 'actions' ? (
+            <div className="map-chrome-panel map-actions-panel" role="dialog" aria-label="Действия">
+              <div className="map-chrome-panel-head">
+                <span>Действия</span>
+              </div>
+              <div className="map-chrome-panel-section">
+                <div className="map-layers-actions">
+                  {huntSave ? (
+                    <button type="button" className="map-chrome-action-btn" onClick={openSaveHunt}>
+                      Сохранить охоту
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="map-chrome-action-btn"
+                    onClick={() => {
+                      void layers.tools.exportPng();
+                      setPanel(null);
+                    }}
+                  >
+                    Экспорт PNG
+                  </button>
+                  <button
+                    type="button"
+                    className="map-chrome-action-btn"
+                    onClick={() => {
+                      layers.tools.resetView();
+                      setPanel(null);
+                    }}
+                  >
+                    Сбросить вид
+                  </button>
+                  <button
+                    type="button"
+                    className="map-chrome-action-btn"
+                    onClick={() => {
+                      void layers.tools.fetchData();
+                      setPanel(null);
+                    }}
+                  >
+                    Обновить данные
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         <div className="topbar-spacer" />

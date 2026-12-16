@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   canDismissSecret,
+  ENV_TOKENS_NEXT_STEPS,
+  ENV_TOKENS_SUMMARY,
+  RISK_ACK_DETAILS,
+  RISK_ACK_LABEL,
   envTokenWarning,
+  formatTokenDate,
   formatLastUsed,
   isReauthPasswordMessage,
   needsRiskAck,
   revokeConsequence,
+  scopeSelectHint,
   tokenApiErrorRu,
   tokenIdSuffix,
 } from './apiTokensDisplay';
@@ -58,5 +64,21 @@ describe('apiTokensDisplay', () => {
     expect(warn).toContain('API_AUTH_TOKEN');
     expect(warn).toContain('API_OPS_TOKEN');
     expect(warn).toMatch(/нельзя/);
+    expect(ENV_TOKENS_SUMMARY).toMatch(/окружения/);
+    expect(ENV_TOKENS_NEXT_STEPS.length).toBeGreaterThanOrEqual(2);
+    expect(ENV_TOKENS_NEXT_STEPS.join(' ')).toMatch(/перезапуст/i);
+  });
+
+  it('formats token dates without seconds', () => {
+    const label = formatTokenDate('2026-12-09T10:00:30Z');
+    expect(label).toMatch(/2026/);
+    expect(label).not.toMatch(/\d{2}:\d{2}:\d{2}/);
+  });
+
+  it('keeps scope options short; risk ack is brief', () => {
+    expect(scopeSelectHint('ops')).toBe('Операции');
+    expect(scopeSelectHint('admin')).toBe('Админ');
+    expect(RISK_ACK_LABEL.length).toBeLessThan(80);
+    expect(RISK_ACK_DETAILS.length).toBeGreaterThan(RISK_ACK_LABEL.length);
   });
 });

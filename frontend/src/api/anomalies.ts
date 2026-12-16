@@ -77,7 +77,7 @@ export function fetchAnomalies(
 }
 
 export function fetchAnomalyEpisodes(
-  query?: { since?: string; include_acked?: string },
+  query?: { since?: string; include_acked?: string; severity?: string; code?: string },
   init?: RequestInit,
 ): Promise<{ ok?: boolean; episodes?: AnomalyEpisode[] }> {
   return apiGetQuery('/api/anomalies/episodes', query, init);

@@ -41,6 +41,7 @@ import (
 	usecasereputation "geoatlas/internal/usecase/reputation"
 	"geoatlas/internal/usecase/searchtemplates"
 	usecasesystem "geoatlas/internal/usecase/system"
+	usecasetls "geoatlas/internal/usecase/tls"
 )
 
 func buildHTTP(cfg config.Config, a *app, auth authParts, bg backgroundParts, pp parserParts) *httpapi.Server {
@@ -66,6 +67,7 @@ func buildHTTP(cfg config.Config, a *app, auth authParts, bg backgroundParts, pp
 	systemRepo := sysstore.NewSystemRepository(a.pools.API)
 	logRepo := auditstore.New(a.pools.API)
 	logsUC := usecaseaudit.New(logRepo)
+	tlsUC := usecasetls.New(usecasetls.Config(cfg.TLS))
 	systemUC := usecasesystem.New(usecasesystem.Dependencies{
 		Metrics:            systemRepo,
 		Edges:              systemRepo,
@@ -73,6 +75,7 @@ func buildHTTP(cfg config.Config, a *app, auth authParts, bg backgroundParts, pp
 		SyslogNG:           &systemlive.SyslogNGAdapter{URL: cfg.SyslogStatsURL},
 		GeoIndex:           bg.geo,
 		Profiles:           systemlive.ProfileAdapter{},
+		TLS:                systemlive.TLSAdapter{Svc: tlsUC},
 		InstallProfilePath: cfg.InstallProfilePath,
 		InstallMetaPath:    cfg.InstallMetaPath,
 		Maintenance:        a.geoJobs,

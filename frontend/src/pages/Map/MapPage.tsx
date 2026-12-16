@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -8,6 +8,13 @@ import { GA_MAP_COMMAND, isMapCommandDetail } from '@/lib/mapCommandBus';
 import { loadCountriesGeoJSON, type GeoFeatureCollection } from './mapHeatmap';
 import type { EmptyMapActionKind } from './geoWizard';
 import { MapDetailPanel } from './mapDetail';
+import { EdgeChooserMenu } from './EdgeChooserMenu';
+import {
+  EDGE_CHOOSER_DEPTH,
+  EDGE_CHOOSER_LAYER_IDS,
+  EDGE_CHOOSER_PICK_RADIUS,
+  uniqueLinesFromEdgePicks,
+} from './mapEdgeChooser';
 import { collectReputationMenuTree } from './mapReputation';
 import { MapChromeProvider, useMapChrome } from './MapChromeContext';
 import { MapSidebar } from './MapSidebar';
@@ -27,6 +34,7 @@ import { useGeoWizard } from './useGeoWizard';
 import { anomalyMapToView, useMapAnomalies } from './useMapAnomalies';
 import type { AnomalyEvent } from '@/api/anomalies';
 import { useMapDetail } from './useMapDetail';
+import { edgeKey } from './mapAnomalyOverlay';
 import { useMapDeckLayers } from './viz/useMapDeckLayers';
 import { useMapEvents } from './useMapEvents';
 import { useMapFilters } from './useMapFilters';
@@ -35,6 +43,7 @@ import { mapQueryWarning } from './mapQueryCost';
 import { useMapLibreController } from './useMapLibreController';
 import { useMapReputation } from './useMapReputation';
 import { useMapVizChrome } from './useMapVizChrome';
+import type { MapLine } from './mapTypes';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@/styles/index.css';
 import './geoWizard.css';
@@ -48,6 +57,7 @@ function MapChromeShell({
   onRetryFetch,
   showGeoEmptyBanner,
   truncHint,
+  onDismissTruncHint,
   infoDockVisible,
   activeAlert,
   alertFingerprint,
@@ -73,6 +83,9 @@ function MapChromeShell({
   showStats,
   detail,
   closeDetail,
+  edgeChooser,
+  onPickEdgeChooser,
+  onCloseEdgeChooser,
 }: {
   sidebarCollapsed: boolean;
   mapContainer: React.RefObject<HTMLDivElement | null>;
@@ -81,6 +94,7 @@ function MapChromeShell({
   onRetryFetch: () => void;
   showGeoEmptyBanner: boolean;
   truncHint: string;
+  onDismissTruncHint: () => void;
   infoDockVisible: boolean;
   activeAlert: ReturnType<typeof readMapAlert>;
   alertFingerprint: string | null;
@@ -106,6 +120,9 @@ function MapChromeShell({
   showStats: boolean;
   detail: ReturnType<typeof useMapDetail>['detail'];
   closeDetail: () => void;
+  edgeChooser: { lines: MapLine[]; x: number; y: number } | null;
+  onPickEdgeChooser: (line: MapLine) => void;
+  onCloseEdgeChooser: () => void;
 }) {
   const { sidebar, topbar } = useMapChrome();
 
@@ -135,12 +152,6 @@ function MapChromeShell({
           <div className="map-top-stack">
             {activeAlert ? (
               <AnomalyActiveBanner alert={activeAlert} onReturnLive={returnToLiveMap} />
-            ) : anomaliesSummary?.enabled &&
-              anomaliesSummary.learning &&
-              !anomaliesSummary.total ? (
-              <div className="anomaly-strip is-learning" role="status">
-                Обучение базовой линии аномалий…
-              </div>
             ) : (
               <>
                 <AnomalyStrip
@@ -158,7 +169,19 @@ function MapChromeShell({
                 />
               </>
             )}
-            {truncHint ? <div className="viz-hint warn">{truncHint}</div> : null}
+            {truncHint ? (
+              <div className="viz-hint warn" role="status">
+                <span className="viz-hint-text">{truncHint}</span>
+                <button
+                  type="button"
+                  className="close-btn"
+                  aria-label="Скрыть предупреждение"
+                  onClick={onDismissTruncHint}
+                >
+                  ✕
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {showGeoEmptyBanner ? (
@@ -195,6 +218,16 @@ function MapChromeShell({
           ) : null}
 
           <MapDetailPanel detail={detail} onClose={closeDetail} />
+
+          {edgeChooser ? (
+            <EdgeChooserMenu
+              lines={edgeChooser.lines}
+              x={edgeChooser.x}
+              y={edgeChooser.y}
+              onPick={onPickEdgeChooser}
+              onClose={onCloseEdgeChooser}
+            />
+          ) : null}
         </div>
       </main>
     </div>
@@ -210,18 +243,6 @@ export default function MapPage() {
     toggle: toggleSidebar,
     collapse: collapseSidebar,
   } = useSidebarCollapsed();
-
-  // Narrow map: keep nav as overlay — collapse when entering ≤640px.
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 640px)');
-    const sync = () => {
-      if (mq.matches) collapseSidebar();
-    };
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, [collapseSidebar]);
   const view = useMapViewQuery();
   const {
     period,
@@ -232,6 +253,8 @@ export default function MapPage() {
     setPeriodTo,
     groupBy,
     setGroupBy,
+    subnetMask,
+    setSubnetMask,
     filter,
     setFilter,
     search,
@@ -335,6 +358,7 @@ export default function MapPage() {
     periodFrom,
     periodTo,
     groupBy,
+    subnetMask,
     filter,
     maxArcs: view.debouncedMaxArcs,
     focusedCountry,
@@ -442,6 +466,61 @@ export default function MapPage() {
     setFocusedCountry,
   });
 
+  const [edgeChooser, setEdgeChooser] = useState<{
+    lines: MapLine[];
+    x: number;
+    y: number;
+  } | null>(null);
+  const [chromePanelOpen, setChromePanelOpen] = useState(false);
+  const closeChromePanelRef = useRef<(() => void) | null>(null);
+
+  const closeEdgeChooser = useCallback(() => setEdgeChooser(null), []);
+
+  const handleLineClick = useCallback(
+    (line: MapLine, pick?: { x: number; y: number }) => {
+      if (pick && overlayRef.current) {
+        let hits: ReturnType<NonNullable<typeof overlayRef.current>['pickMultipleObjects']> = [];
+        try {
+          hits = overlayRef.current.pickMultipleObjects({
+            x: pick.x,
+            y: pick.y,
+            radius: EDGE_CHOOSER_PICK_RADIUS,
+            depth: EDGE_CHOOSER_DEPTH,
+            layerIds: [...EDGE_CHOOSER_LAYER_IDS],
+          });
+        } catch {
+          hits = [];
+        }
+        const candidates = uniqueLinesFromEdgePicks(hits, line);
+        if (candidates.length > 1) {
+          setEdgeChooser({ lines: candidates, x: pick.x, y: pick.y });
+          return;
+        }
+      }
+      setEdgeChooser(null);
+      openLineDetail(line);
+    },
+    [openLineDetail, overlayRef],
+  );
+
+  const pickEdgeChooser = useCallback(
+    (line: MapLine) => {
+      setEdgeChooser(null);
+      openLineDetail(line);
+    },
+    [openLineDetail],
+  );
+
+  const detailHighlight = useMemo(() => {
+    if (!detail?.edgeSrc || !detail.edgeDst) {
+      return { nodeKeys: undefined as string[] | undefined, edgeKeys: undefined as string[] | undefined };
+    }
+    return {
+      nodeKeys: [detail.edgeSrc, detail.edgeDst],
+      edgeKeys: [edgeKey(detail.edgeSrc, detail.edgeDst)],
+    };
+  }, [detail?.edgeSrc, detail?.edgeDst]);
+
   useEffect(() => {
     function typingTarget(el: EventTarget | null): boolean {
       if (!(el instanceof HTMLElement)) return false;
@@ -456,32 +535,68 @@ export default function MapPage() {
         return;
       }
       if (e.key !== 'Escape') return;
+      // Capture: one layer only, topmost first (sheets above dock above map focus).
+      const closeTop = (fn: () => void) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        fn();
+      };
+      if (alertFingerprint) {
+        closeTop(returnToLiveMap);
+        return;
+      }
+      if (edgeChooser) {
+        closeTop(closeEdgeChooser);
+        return;
+      }
+      if (detail) {
+        closeTop(closeDetail);
+        return;
+      }
+      if (anomalies.open) {
+        closeTop(() => anomalies.setOpen(false));
+        return;
+      }
+      if (chromePanelOpen) {
+        closeTop(() => closeChromePanelRef.current?.());
+        return;
+      }
+      if (builderOpen) {
+        closeTop(() => setBuilderOpen(false));
+        return;
+      }
+      if (viz.infoDockOpen) {
+        closeTop(viz.closeInfoDock);
+        return;
+      }
       if (
         !sidebarCollapsed &&
         typeof window !== 'undefined' &&
         window.matchMedia('(max-width: 640px)').matches
       ) {
-        e.preventDefault();
-        collapseSidebar();
+        closeTop(collapseSidebar);
         return;
       }
-      if (detail) return;
-      if (anomalies.open) return;
-      if (viz.infoDockOpen) return;
-      if (builderOpen) return;
       if (!focusedCountry) return;
-      e.preventDefault();
-      clearFocusedCountry();
+      closeTop(clearFocusedCountry);
     }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [
     sidebarCollapsed,
     collapseSidebar,
+    alertFingerprint,
+    returnToLiveMap,
+    edgeChooser,
+    closeEdgeChooser,
     detail,
-    anomalies.open,
+    closeDetail,
+    anomalies,
+    chromePanelOpen,
     viz.infoDockOpen,
+    viz.closeInfoDock,
     builderOpen,
+    setBuilderOpen,
     focusedCountry,
     clearFocusedCountry,
   ]);
@@ -506,7 +621,9 @@ export default function MapPage() {
     theme,
     globeViewRef,
     maxArcs,
-    onLineClick: openLineDetail,
+    highlightNodeKeys: detailHighlight.nodeKeys,
+    highlightEdgeKeys: detailHighlight.edgeKeys,
+    onLineClick: handleLineClick,
     onPointClick: openPointDetail,
     onCountryClick: openCountryDetail,
   });
@@ -521,7 +638,7 @@ export default function MapPage() {
     void loadCountriesGeoJSON().then(setCountriesGeoJSON);
   }, []);
 
-  const truncHint = useMemo(() => {
+  const rawTruncHint = useMemo(() => {
     const queryWarn = mapQueryWarning({
       cost: queryCost,
       requestedLimit: eventStats.limitRequested || requestedLimit,
@@ -552,10 +669,19 @@ export default function MapPage() {
     arcCountInfo.shown,
   ]);
 
+  const [hintDismissed, setHintDismissed] = useState(false);
+  useEffect(() => {
+    setHintDismissed(false);
+  }, [rawTruncHint]);
+  const truncHint = hintDismissed ? '' : rawTruncHint;
+
   const showGeoEmptyBanner =
     isAdmin && !geoWizard.visible && geoWizard.geo != null && geoWizard.geo.count === 0;
 
-  const displayEmptyOverlay = emptyOverlay;
+  const [chromeSheetOpen, setChromeSheetOpen] = useState(false);
+  // Hide centered empty card while chrome sheets or detail own the focus.
+  const displayEmptyOverlay =
+    chromeSheetOpen || detail ? null : emptyOverlay;
 
   function onEmptyAction(kind: EmptyMapActionKind) {
     if (kind === 'open-geo-wizard') {
@@ -620,6 +746,8 @@ export default function MapPage() {
         setBuilderOpen,
         groupBy,
         setGroupBy,
+        subnetMask,
+        setSubnetMask,
         filter,
         setFilter,
         hideIntraCountry,
@@ -678,6 +806,11 @@ export default function MapPage() {
         setInfoDockTab: viz.setInfoDockTab,
         focusedCountry,
         clearFocusedCountry,
+        onChromeSheetChange: setChromeSheetOpen,
+        closeChromePanelRef,
+        onChromePanelOpenChange: setChromePanelOpen,
+        loading,
+        loadingPhase,
         navOpen: !sidebarCollapsed,
         onToggleNav: toggleSidebar,
       }}
@@ -690,6 +823,7 @@ export default function MapPage() {
         onRetryFetch={() => void fetchData()}
         showGeoEmptyBanner={showGeoEmptyBanner}
         truncHint={truncHint}
+        onDismissTruncHint={() => setHintDismissed(true)}
         infoDockVisible={viz.infoDockVisible}
         activeAlert={activeAlert}
         alertFingerprint={alertFingerprint}
@@ -715,6 +849,9 @@ export default function MapPage() {
         showStats={viz.showStats}
         detail={detail}
         closeDetail={closeDetail}
+        edgeChooser={edgeChooser}
+        onPickEdgeChooser={pickEdgeChooser}
+        onCloseEdgeChooser={closeEdgeChooser}
       />
 
       {geoWizard.visible ? (

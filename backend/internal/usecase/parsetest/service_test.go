@@ -117,7 +117,7 @@ func TestRunParsedSkippedErrorAndGeo(t *testing.T) {
 	if res.Results[1].Reason != "drop" {
 		t.Fatalf("%+v", res.Results[1])
 	}
-	if !strings.Contains(res.Results[2].Reason, "пропущено") {
+	if !strings.Contains(res.Results[2].Reason, "пропущено") || !strings.Contains(res.Results[2].Reason, "fw") {
 		t.Fatalf("%+v", res.Results[2])
 	}
 	if res.Results[3].Reason != "parse fail" {

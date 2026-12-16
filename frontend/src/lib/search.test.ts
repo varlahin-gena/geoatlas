@@ -140,4 +140,33 @@ describe('search query', () => {
       }),
     ).toBe(false);
   });
+
+  it('parses SIEM-style insubnet', () => {
+    expect(parseSearchQuery('src_ip insubnet 10.0.0.0/8')).toEqual({
+      type: 'TERM',
+      field: 'src_ip',
+      op: 'insubnet',
+      value: '10.0.0.0/8',
+    });
+    expect(parseSearchQuery('source address insubnet (10.0.0.0/8)')).toEqual({
+      type: 'TERM',
+      field: 'src_ip',
+      op: 'insubnet',
+      value: '10.0.0.0/8',
+    });
+    expect(parseSearchQuery('dst_ip not_insubnet 192.168.0.0/16')).toEqual({
+      type: 'TERM',
+      field: 'dst_ip',
+      op: 'not_insubnet',
+      value: '192.168.0.0/16',
+    });
+  });
+
+  it('evaluates insubnet against IPv4', () => {
+    const ast = parseSearchQuery('src_ip insubnet (10.0.0.0/8)');
+    expect(evaluateSearchAst(ast, { src_ip: ['10.1.2.3'] })).toBe(true);
+    expect(evaluateSearchAst(ast, { src_ip: ['11.0.0.1'] })).toBe(false);
+    const ne = parseSearchQuery('src_ip=10.0.0.0/8');
+    expect(evaluateSearchAst(ne, { src_ip: ['10.9.9.9'] })).toBe(true);
+  });
 });

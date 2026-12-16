@@ -15,12 +15,22 @@ export const MAP_GROUP_BY_DEFAULT: MapGroupBy = 'city';
 
 export const MAP_GROUP_BY_LABELS: Record<MapGroupBy, string> = {
   ip: 'IP',
-  subnet: 'Подсеть /24',
+  subnet: 'Подсеть',
   city: 'Город',
   country: 'Страна',
   continent: 'Континент',
   city_country: 'Город / страна',
 };
+
+/** Prefix length for group_by=subnet (SIEM-style dynamic mask). */
+export const MAP_SUBNET_MASK_DEFAULT = 24;
+export const MAP_SUBNET_MASK_OPTIONS = [8, 16, 20, 24, 28, 32] as const;
+
+export function normalizeSubnetMask(raw: string | number | null | undefined): number {
+  const n = typeof raw === 'number' ? raw : Number.parseInt(String(raw ?? '').trim(), 10);
+  if (!Number.isFinite(n) || n < 8 || n > 32) return MAP_SUBNET_MASK_DEFAULT;
+  return Math.trunc(n);
+}
 
 const GROUP_SET = new Set<string>(MAP_GROUP_BY_KEYS);
 

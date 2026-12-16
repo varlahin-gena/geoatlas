@@ -148,6 +148,18 @@ func normalizeGroupBy(v string) string {
 	}
 }
 
+func normalizeSubnetMaskParam(v string) int {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 24
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 8 || n > 32 {
+		return 24
+	}
+	return n
+}
+
 func normalizeFilter(v string) string {
 	v = strings.ToLower(strings.TrimSpace(v))
 	switch v {
@@ -225,6 +237,10 @@ func (h *EventsHandler) GetEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	groupBy := normalizeGroupBy(q.Get("group_by"))
+	subnetMask := 0
+	if groupBy == "subnet" {
+		subnetMask = normalizeSubnetMaskParam(q.Get("subnet_mask"))
+	}
 	country := q.Get("country")
 	queryText := q.Get("q")
 	repCats := parseCSVParam(q.Get("rep_cat"), 32)
@@ -244,6 +260,7 @@ func (h *EventsHandler) GetEvents(w http.ResponseWriter, r *http.Request) {
 		TimeRange:     model.TimeRange{Mode: tr.Mode, Amount: tr.Amount, From: tr.From, To: tr.To},
 		Limit:         limit,
 		GroupBy:       groupBy,
+		SubnetMask:    subnetMask,
 		Filter:        normalizeFilter(q.Get("filter")),
 		Country:       country,
 		Query:         queryText,
@@ -283,6 +300,9 @@ func (h *EventsHandler) GetEvents(w http.ResponseWriter, r *http.Request) {
 			"limit_capped":    limitCapped,
 			"query_cost":      string(queryCost.Tier),
 		},
+	}
+	if groupBy == "subnet" {
+		resp["subnet_mask"] = subnetMask
 	}
 	switch result.Period {
 	case "absolute":

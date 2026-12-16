@@ -140,7 +140,11 @@ func (s *Service) Run(r io.Reader) (Result, error) {
 			if res.Reason != "" {
 				row.Reason = res.Reason
 			} else {
-				row.Reason = "распознано парсером «" + res.Vendor + "», событие осознанно пропущено"
+				name := strings.TrimSpace(res.ParserName)
+				if name == "" {
+					name = res.Vendor
+				}
+				row.Reason = "распознано парсером «" + name + "», событие осознанно пропущено"
 			}
 		default:
 			row.Reason = res.Reason

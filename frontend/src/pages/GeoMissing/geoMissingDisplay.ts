@@ -50,3 +50,55 @@ export function actionHintForKind(kind?: string): string {
   }
   return 'В базу GeoIP';
 }
+
+const IPV4_FULL = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+/** Full IPv4 query → exact match; otherwise substring. */
+export function geoMissingSearchHit(
+  query: string,
+  ip?: string,
+  peer?: string,
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const ipText = String(ip || '').toLowerCase();
+  const peerText = String(peer || '').toLowerCase();
+  if (IPV4_FULL.test(q)) {
+    return ipText === q || peerText === q;
+  }
+  return ipText.includes(q) || peerText.includes(q);
+}
+
+export function geoMissingEmptyTitle(opts: {
+  filterOn: boolean;
+  kind: string;
+  search: string;
+  period: string;
+}): string {
+  if (!opts.filterOn) {
+    if (opts.period === '12h' || opts.period === '15m' || opts.period === '1h' || opts.period === '6h') {
+      return 'За выбранный период пусто';
+    }
+    return 'Нет IP без координат';
+  }
+  if (opts.kind !== 'all' && !opts.search.trim()) {
+    return `Нет «${geoMissingKindLabel(opts.kind)}» в текущей выборке`;
+  }
+  if (opts.search.trim()) {
+    return `Нет совпадений по «${opts.search.trim()}»`;
+  }
+  return 'Нет IP без координат';
+}
+
+export function geoMissingEmptyDescription(opts: {
+  filterOn: boolean;
+  period: string;
+}): string {
+  if (!opts.filterOn) {
+    if (opts.period === '12h' || opts.period === '15m' || opts.period === '1h' || opts.period === '6h') {
+      return 'Попробуйте 7 дней — короткие окна часто выглядят «чисто», пока дыры ещё в трафике.';
+    }
+    return 'Смените период или откройте базу GeoIP.';
+  }
+  return 'Сбросьте фильтры или смените период, чтобы снова увидеть очередь.';
+}

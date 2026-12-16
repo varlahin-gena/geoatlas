@@ -13,23 +13,25 @@ const DEFAULT_RETENTION: Retention = {
 };
 
 export function useSystemStatsPolling(
-  toast: (msg: string, kind?: ToastKind) => void,
+  _toast: (msg: string, kind?: ToastKind) => void,
   autoRefresh: boolean,
 ) {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [retention, setRetention] = useState<Retention>(DEFAULT_RETENTION);
   const [savedRetention, setSavedRetention] = useState<Retention>(DEFAULT_RETENTION);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
 
   const loadStats = useCallback(async () => {
     try {
       const data = await fetchSystemStats();
       setStats(data);
       setUpdatedAt(new Date());
+      setStatsError(null);
     } catch (e) {
-      toast(linkErrorMessage(e, 'Не удалось загрузить метрики'), 'error');
+      setStatsError(linkErrorMessage(e, 'Не удалось загрузить метрики'));
     }
-  }, [toast]);
+  }, []);
 
   const loadRetention = useCallback(async () => {
     try {
@@ -71,6 +73,7 @@ export function useSystemStatsPolling(
     setRetention,
     commitRetention,
     updatedAt,
+    statsError,
     loadStats,
     loadRetention,
   };

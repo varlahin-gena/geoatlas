@@ -7,14 +7,14 @@ import { useNavBadges } from '@/components/useNavBadges';
 export type MapSidebarProps = {
   actions: {
     toggleSidebar: () => void;
-    /** Close overlay nav after choosing a destination (narrow map). */
+    /** Optional; map chrome may pass collapse for backdrop. Not used to auto-close on link click. */
     closeSidebar?: () => void;
   };
 };
 
 /** Map page sidebar: destinations only — map tools live in «Вид». */
 export function MapSidebar({ actions }: MapSidebarProps) {
-  const { toggleSidebar, closeSidebar } = actions;
+  const { toggleSidebar } = actions;
   const { isAdmin, reputationEnabled, uiAuthEnabled } = useAuth();
   const badges = useNavBadges();
   const navItems = filterNav(PAGE_NAV, {
@@ -24,15 +24,7 @@ export function MapSidebar({ actions }: MapSidebarProps) {
   });
 
   return (
-    <div
-      id="map-nav-drawer"
-      className="map-sidebar-host"
-      onClick={(e) => {
-        if (!closeSidebar) return;
-        const t = e.target as HTMLElement | null;
-        if (t?.closest('a.side-btn, a[href]')) closeSidebar();
-      }}
-    >
+    <div id="map-nav-drawer" className="map-sidebar-host">
       <SidebarShell footer={<SidebarCollapseButton onToggle={toggleSidebar} />}>
         <NavSections items={navItems} badges={badges} />
       </SidebarShell>

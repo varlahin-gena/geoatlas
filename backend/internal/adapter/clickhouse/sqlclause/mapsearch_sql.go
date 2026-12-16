@@ -328,6 +328,10 @@ func termSQL(n *mapsearch.Node, cols MapSearchColumns) (string, []any) {
 		return joinByOp(n.Op, parts), args
 	}
 
+	if n.Op == mapsearch.OpInSubnet || n.Op == mapsearch.OpNotInSubnet {
+		return "1 = 0", nil
+	}
+
 	fieldCols := cols.cols(n.Field)
 	if len(fieldCols) == 0 {
 		return "", nil
@@ -350,6 +354,41 @@ func termSQL(n *mapsearch.Node, cols MapSearchColumns) (string, []any) {
 func ipTermSQL(field mapsearch.Field, needle string, op mapsearch.Op, cols MapSearchColumns) (string, []any) {
 	needle = strings.TrimSpace(needle)
 	src, dst := ipv4Sides(field, cols)
+
+	explicitSubnet := op == mapsearch.OpInSubnet || op == mapsearch.OpNotInSubnet
+	cidrNeedle := strings.Contains(needle, "/")
+	if (explicitSubnet || cidrNeedle) && (src != "" || dst != "") {
+		if cidr, ok := normalizeIPv4CIDR(needle); ok {
+			wantOut := op == mapsearch.OpNotInSubnet || op == mapsearch.OpNe
+			var parts []string
+			var args []any
+			addCIDR := func(col string) {
+				if col == "" {
+					return
+				}
+				if wantOut {
+					parts = append(parts, "NOT isIPAddressInRange("+col+", ?)")
+				} else {
+					parts = append(parts, "isIPAddressInRange("+col+", ?)")
+				}
+				args = append(args, cidr)
+			}
+			addCIDR(src)
+			addCIDR(dst)
+			if len(parts) > 0 {
+				joinOp := mapsearch.OpInSubnet
+				if wantOut {
+					joinOp = mapsearch.OpNotInSubnet
+				}
+				return joinByOp(joinOp, parts), args
+			}
+		}
+		if explicitSubnet {
+			// Invalid CIDR with explicit insubnet → match nothing (don't drop the filter).
+			return "1 = 0", nil
+		}
+	}
+
 	full := looksFullIPv4(needle)
 	prefix := looksIPv4Prefix(needle)
 
@@ -491,10 +530,34 @@ func joinByOp(op mapsearch.Op, parts []string) string {
 		return parts[0]
 	}
 	joiner := " OR "
-	if op == mapsearch.OpNe {
+	if op == mapsearch.OpNe || op == mapsearch.OpNotInSubnet {
 		joiner = " AND "
 	}
 	return "(" + strings.Join(parts, joiner) + ")"
+}
+
+// normalizeIPv4CIDR accepts 10.0.0.0/8 or bare IPv4 (/32).
+func normalizeIPv4CIDR(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", false
+	}
+	if !strings.Contains(s, "/") {
+		ip := net.ParseIP(s)
+		if ip == nil || ip.To4() == nil {
+			return "", false
+		}
+		s = ip.To4().String() + "/32"
+	}
+	_, n, err := net.ParseCIDR(s)
+	if err != nil || n.IP.To4() == nil {
+		return "", false
+	}
+	ones, bits := n.Mask.Size()
+	if bits != 32 || ones < 0 || ones > 32 {
+		return "", false
+	}
+	return n.IP.To4().String() + "/" + strconv.Itoa(ones), true
 }
 
 func looksFullIPv4(s string) bool {

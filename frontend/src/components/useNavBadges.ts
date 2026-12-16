@@ -6,7 +6,7 @@ import { isAbortError } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
 import { usePolling } from '@/lib/usePolling';
 import { buildPeriodQuery } from '@/pages/Map/mapConstants';
-import { formatNavBadge } from './nav';
+import { ANOMALY_NAV_TONE_KEY, formatNavBadge } from './nav';
 
 export type NavBadges = Partial<Record<string, string>>;
 
@@ -43,7 +43,10 @@ export function useNavBadges(): NavBadges {
         const anomalyRes = results[0] as Awaited<ReturnType<typeof fetchAnomalySummary>>;
         const next: NavBadges = {};
         const anomalyBadge = formatNavBadge(anomalyRes.total || 0, 99);
-        if (anomalyBadge) next['/anomalies'] = anomalyBadge;
+        if (anomalyBadge) {
+          next['/anomalies'] = anomalyBadge;
+          next[ANOMALY_NAV_TONE_KEY] = (anomalyRes.high || 0) > 0 ? 'danger' : 'warn';
+        }
 
         if (isAdmin) {
           const parseRes = results[1] as Awaited<ReturnType<typeof listParseErrors>>;

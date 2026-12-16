@@ -45,6 +45,8 @@ const (
 	OpContains Op = iota
 	OpEq
 	OpNe
+	OpInSubnet
+	OpNotInSubnet
 )
 
 type Node struct {
@@ -86,6 +88,18 @@ var fieldAliases = map[string]Field{
 	"zone": "zone",
 }
 
+// Multi-word SIEM-style field names ("source address insubnet …").
+var compoundFieldAliases = map[string]Field{
+	"source address":      FieldSrcIP,
+	"source addr":         FieldSrcIP,
+	"source ip":           FieldSrcIP,
+	"destination address": FieldDstIP,
+	"destination addr":    FieldDstIP,
+	"destination ip":      FieldDstIP,
+	"dest address":        FieldDstIP,
+	"dest ip":             FieldDstIP,
+}
+
 type tokenType int
 
 const (
@@ -117,7 +131,9 @@ func looksAdvanced(raw string) bool {
 		}
 	}
 	upper := strings.ToUpper(raw)
-	if hasWord(upper, "AND") || hasWord(upper, "OR") || hasWord(upper, "NOT") || hasWord(upper, "CONTAINS") {
+	if hasWord(upper, "AND") || hasWord(upper, "OR") || hasWord(upper, "NOT") ||
+		hasWord(upper, "CONTAINS") || hasWord(upper, "INSUBNET") || hasWord(upper, "IN_SUBNET") ||
+		hasWord(upper, "NOTINSUBNET") || hasWord(upper, "NOT_INSUBNET") {
 		return true
 	}
 	if strings.Contains(raw, "!=") {
@@ -324,6 +340,41 @@ func (p *parser) parseValue() (string, error) {
 	return t.value, nil
 }
 
+// parseCIDRValue accepts 10.0.0.0/8 or (10.0.0.0/8).
+func (p *parser) parseCIDRValue() (string, error) {
+	if p.peek() != nil && p.peek().typ == tokLParen {
+		p.next()
+		val, err := p.parseValue()
+		if err != nil {
+			return "", err
+		}
+		cl := p.next()
+		if cl == nil || cl.typ != tokRParen {
+			return "", errParen
+		}
+		return val, nil
+	}
+	return p.parseValue()
+}
+
+func isFieldOpToken(t *token) bool {
+	if t == nil {
+		return false
+	}
+	if t.typ == tokColon || t.typ == tokEq || t.typ == tokNe {
+		return true
+	}
+	if t.typ != tokWord {
+		return false
+	}
+	switch strings.ToLower(t.value) {
+	case "contains", "insubnet", "in_subnet", "cidr", "notinsubnet", "not_insubnet", "notin_subnet":
+		return true
+	default:
+		return false
+	}
+}
+
 func (p *parser) parseFieldTerm(field Field) (*Node, error) {
 	t := p.peek()
 	if t == nil {
@@ -352,13 +403,28 @@ func (p *parser) parseFieldTerm(field Field) (*Node, error) {
 		}
 		return &Node{Kind: KindTerm, Field: field, Op: OpNe, Value: val}, nil
 	case tokWord:
-		if strings.EqualFold(t.value, "contains") {
+		switch strings.ToLower(t.value) {
+		case "contains":
 			p.next()
 			val, err := p.parseValue()
 			if err != nil {
 				return nil, err
 			}
 			return &Node{Kind: KindTerm, Field: field, Op: OpContains, Value: val}, nil
+		case "insubnet", "in_subnet", "cidr":
+			p.next()
+			val, err := p.parseCIDRValue()
+			if err != nil {
+				return nil, err
+			}
+			return &Node{Kind: KindTerm, Field: field, Op: OpInSubnet, Value: val}, nil
+		case "notinsubnet", "not_insubnet", "notin_subnet":
+			p.next()
+			val, err := p.parseCIDRValue()
+			if err != nil {
+				return nil, err
+			}
+			return &Node{Kind: KindTerm, Field: field, Op: OpNotInSubnet, Value: val}, nil
 		}
 	}
 	return nil, errString("Ожидался оператор сравнения после поля: " + string(field))
@@ -386,13 +452,16 @@ func (p *parser) parsePrimary() (*Node, error) {
 	}
 	head := p.next()
 	if head.typ == tokWord {
-		field, ok := fieldAliases[normalize(head.value)]
-		if ok && field != FieldAll && p.peek() != nil {
-			next := p.peek()
-			if next.typ == tokColon || next.typ == tokEq || next.typ == tokNe ||
-				(next.typ == tokWord && strings.EqualFold(next.value, "contains")) {
+		if nxt := p.peek(); nxt != nil && nxt.typ == tokWord && p.idx+1 < len(p.tokens) {
+			compound := normalize(head.value) + " " + normalize(nxt.value)
+			if field, ok := compoundFieldAliases[compound]; ok && isFieldOpToken(&p.tokens[p.idx+1]) {
+				p.next() // second word of compound field
 				return p.parseFieldTerm(field)
 			}
+		}
+		field, ok := fieldAliases[normalize(head.value)]
+		if ok && field != FieldAll && isFieldOpToken(p.peek()) {
+			return p.parseFieldTerm(field)
 		}
 		if !ok {
 			return nil, errString("Неизвестное поле: " + head.value)

@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+## [2.8.23] — 2026-12-16
+
+Патч: Impeccable Operate tour — Access (Users/Security/API tokens), TLS health, ChangePassword/Profile + прочий polish.
+
+### Changed
+- **Access**: Users / Security / API-токены — polish квитанций, env-деталей, never-expiry (border-not-dot), nav «Сертификаты».
+- **TLS / System**: health-strip и badges; system alert `tls_missing_cert` при отсутствии сертификата.
+- **ChangePassword / Profile**: пароль только на `/change-password`; Profile — ссылка с `?next=/profile`; prefs timeout; toast / Cancel / SESSION_END_WARN.
+- **Прочий Operate polish** с тура (Map/Anomalies/Parsers/System и связанные backend/map/parsers правки).
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.25.0**
+- Продуктовая версия: **2.8.23**
+
 ## [2.8.22] — 2026-12-09
 
 Патч: Impeccable Operate leftovers — API-токены, HTTPS, резервные копии + Access polish.
@@ -486,6 +501,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.23]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.23
 [2.8.22]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.22
 [2.8.21]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.21
 [2.8.20]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.20

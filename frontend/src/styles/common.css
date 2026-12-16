@@ -218,6 +218,11 @@ body.page-admin .admin-main {
   color: var(--on-red);
   border: 1px solid var(--red);
 }
+.side-btn-badge.is-warn {
+  background: var(--panel);
+  color: var(--orange);
+  border: 1px solid color-mix(in srgb, var(--orange) 55%, var(--border));
+}
 .side-btn-badge.is-muted {
   background: var(--panel-3);
   color: var(--text);
@@ -401,8 +406,8 @@ body.page-admin .topbar {
 body.page-admin .topbar .topbar-title,
 body.page-admin .topbar .title {
   margin: 0;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -442,18 +447,16 @@ body.page-admin .topbar-actions .btn {
 }
 body.page-map .topbar .topbar-spacer { flex: 1; min-width: 8px; }
 
-/* Индикатор состояния системы (карта + админ-страницы). */
-a.status-pill { transition: background var(--duration-fast); color: var(--text-dim); }
-a.status-pill:hover { background: var(--panel-3); color: var(--text); }
+/* Индикатор состояния системы (карта + админ-страницы) — один компонент Shell.SystemHealthPill. */
+a.status-pill { transition: background var(--duration-fast), border-color var(--duration-fast); }
 .status-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   min-height: 28px;
-  padding: 0 var(--space-3) 0 var(--space-2);
+  padding: 0 var(--space-3);
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--text-muted);
   border-radius: 8px;
   font-size: 12px;
   font-weight: 500;
@@ -461,11 +464,36 @@ a.status-pill:hover { background: var(--panel-3); color: var(--text); }
   flex-shrink: 0;
   user-select: none;
 }
-/* State via border + type colour — no status dots (gate 63). */
-.status-pill.ok { border-left-color: var(--green); color: var(--text); }
-.status-pill.warn { border-left-color: var(--orange); color: var(--orange); }
-.status-pill.bad { border-left-color: var(--red); color: var(--red); }
-.status-pill .status-pill-icon { margin-left: 2px; opacity: 0.6; flex-shrink: 0; }
+/* Full-fill tint by level (not a side stripe). */
+.status-pill.ok {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+  background: color-mix(in srgb, var(--green) 16%, var(--panel-2));
+}
+.status-pill.warn {
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--border));
+  background: color-mix(in srgb, var(--orange) 16%, var(--panel-2));
+}
+.status-pill.bad {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+  background: color-mix(in srgb, var(--red) 16%, var(--panel-2));
+}
+a.status-pill.ok:hover {
+  background: color-mix(in srgb, var(--green) 24%, var(--panel-2));
+}
+a.status-pill.warn:hover {
+  background: color-mix(in srgb, var(--orange) 24%, var(--panel-2));
+}
+a.status-pill.bad:hover {
+  background: color-mix(in srgb, var(--red) 24%, var(--panel-2));
+}
+a.status-pill:not(.ok):not(.warn):not(.bad):hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.status-pill .status-pill-icon { margin-left: 2px; opacity: 0.7; flex-shrink: 0; }
 .status-pill:not(a) { cursor: default; }
 
 .page-content {
@@ -905,6 +933,19 @@ tbody tr:hover { background: var(--panel-2); }
   gap: 8px;
   pointer-events: none;
   align-items: flex-end;
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+}
+.toast-stack {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  pointer-events: none;
 }
 .toast {
   position: relative;
@@ -924,6 +965,21 @@ tbody tr:hover { background: var(--panel-2); }
 }
 .toast-body {
   min-width: 0;
+}
+.toast-action {
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.toast-action:hover {
+  color: var(--text);
 }
 .toast-close {
   position: absolute;
@@ -946,6 +1002,23 @@ tbody tr:hover { background: var(--panel-2); }
 }
 .toast-close:hover {
   color: var(--text);
+  background: var(--neutral-hover);
+}
+.toast-dismiss-all {
+  flex: 0 0 auto;
+  pointer-events: auto;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-dismiss-all:hover {
   background: var(--neutral-hover);
 }
 .toast.success { border-color: var(--green); }

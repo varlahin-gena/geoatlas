@@ -15,10 +15,11 @@ import (
 
 // MapSelect — LIMIT + action-фильтр + опциональный country/q (bind-args).
 type MapSelect struct {
-	Limit   int
-	Filter  string
-	Country string
-	Query   string
+	Limit      int
+	Filter     string
+	Country    string
+	Query      string
+	SubnetMask int // group_by=subnet only; 0 → default /24
 }
 
 func (s MapSelect) scope() sqlclause.MapScope {
@@ -227,7 +228,7 @@ func scanGeoFromLogsRelative(
 	default:
 		return nil, fmt.Errorf("unsupported geo relative mode %q", mode)
 	}
-	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs(groupBy)
+	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs(groupBy, sel.SubnetMask)
 	scopeSQL, scopeArgs := sel.scope().LogsWhere()
 	where := fmt.Sprintf("timestamp >= now() - INTERVAL ? %s%s%s", unit, sqlclause.ActionWhereSQL(sel.Filter), scopeSQL)
 	logsTable := TablesOf(ctx).Logs
@@ -255,7 +256,7 @@ func scanGeoFromLogsAbsolute(
 	sel MapSelect,
 	timeout time.Duration,
 ) ([]model.GeoEdgeAgg, error) {
-	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs(groupBy)
+	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs(groupBy, sel.SubnetMask)
 	scopeSQL, scopeArgs := sel.scope().LogsWhere()
 	where := fmt.Sprintf("timestamp >= ? AND timestamp < ?%s%s", sqlclause.ActionWhereSQL(sel.Filter), scopeSQL)
 	logsTable := TablesOf(ctx).Logs

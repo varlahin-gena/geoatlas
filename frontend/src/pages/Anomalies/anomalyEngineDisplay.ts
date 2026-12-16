@@ -7,12 +7,16 @@ function isAsciiMessage(s: string): boolean {
   return true;
 }
 
+/** Capacity install profiles (small/medium/large) → RU size labels. */
 export function installProfileRu(profile: string | undefined | null): string {
   const p = (profile || 'medium').trim().toLowerCase();
-  if (p === 'low' || p === 'низкая') return 'низкая';
-  if (p === 'high' || p === 'высокая') return 'высокая';
-  if (p === 'medium' || p === 'med' || p === 'средняя') return 'средняя';
-  return profile?.trim() || 'средняя';
+  if (p === 'small' || p === 'малый' || p === 'малая') return 'малый';
+  if (p === 'large' || p === 'большой' || p === 'большая') return 'большой';
+  if (p === 'medium' || p === 'med' || p === 'средний' || p === 'средняя') return 'средний';
+  // Legacy sensitivity aliases still seen in older fixtures
+  if (p === 'low' || p === 'низкая') return 'малый';
+  if (p === 'high' || p === 'высокая') return 'большой';
+  return profile?.trim() || 'средний';
 }
 
 export function anomalyOperatorError(e: unknown, fallback: string): string {
@@ -81,6 +85,91 @@ export function humanizeExclusionQuery(query: string): string {
     .replace(/\bAND\b/g, 'и')
     .replace(/\bOR\b/g, 'или')
     .replace(/\bNOT\b/g, 'не');
+}
+
+/** Relative to profile defaults: higher min/ratio thresholds → fewer alerts (softer). */
+export function thresholdToneVsDefault(
+  current: number,
+  def: number,
+): 'same' | 'softer' | 'stricter' {
+  if (!Number.isFinite(current) || !Number.isFinite(def) || current === def) return 'same';
+  return current > def ? 'softer' : 'stricter';
+}
+
+export function thresholdImpactSummary(
+  current: Record<string, number>,
+  defaults: Record<string, number> | null | undefined,
+  keys: string[],
+): string | null {
+  if (!defaults) return null;
+  let softer = 0;
+  let stricter = 0;
+  for (const key of keys) {
+    const c = current[key];
+    const d = defaults[key];
+    if (c == null || d == null) continue;
+    const tone = thresholdToneVsDefault(c, d);
+    if (tone === 'softer') softer += 1;
+    if (tone === 'stricter') stricter += 1;
+  }
+  if (!softer && !stricter) return null;
+  if (softer && !stricter) return 'Относительно профиля: мягче (меньше алертов).';
+  if (stricter && !softer) return 'Относительно профиля: строже (больше алертов).';
+  return 'Относительно профиля: смешанно (часть порогов строже, часть мягче).';
+}
+
+export type EngineDirtyParts = {
+  engine: boolean;
+  schedule: boolean;
+  thresholds: boolean;
+  exclusions: boolean;
+};
+
+export function engineDirtyParts(
+  cur: {
+    enabled: boolean;
+    scan_interval_min: number;
+    learning_days: number;
+    suppress_hours: number;
+    include_private?: boolean;
+    exclusions?: Record<string, string>;
+    fanout_exclude?: string[];
+  },
+  base: {
+    enabled: boolean;
+    scan_interval_min: number;
+    learning_days: number;
+    suppress_hours: number;
+    include_private?: boolean;
+    exclusions?: Record<string, string>;
+    fanout_exclude?: string[];
+  },
+  thresholdsDirty: boolean,
+): EngineDirtyParts {
+  const exCur = JSON.stringify(cur.exclusions ?? {});
+  const exBase = JSON.stringify(base.exclusions ?? {});
+  const fanCur = JSON.stringify([...(cur.fanout_exclude ?? [])].slice().sort());
+  const fanBase = JSON.stringify([...(base.fanout_exclude ?? [])].slice().sort());
+  return {
+    engine: cur.enabled !== base.enabled,
+    schedule:
+      cur.scan_interval_min !== base.scan_interval_min ||
+      cur.learning_days !== base.learning_days ||
+      cur.suppress_hours !== base.suppress_hours ||
+      Boolean(cur.include_private) !== Boolean(base.include_private),
+    thresholds: thresholdsDirty,
+    exclusions: exCur !== exBase || fanCur !== fanBase,
+  };
+}
+
+export function engineDirtySummaryRu(parts: EngineDirtyParts): string {
+  const bits: string[] = [];
+  if (parts.engine) bits.push('движок');
+  if (parts.schedule) bits.push('расписание');
+  if (parts.thresholds) bits.push('пороги');
+  if (parts.exclusions) bits.push('исключения');
+  if (!bits.length) return 'Есть несохранённые правки';
+  return `Не сохранено: ${bits.join(', ')}`;
 }
 
 export function clampNumber(

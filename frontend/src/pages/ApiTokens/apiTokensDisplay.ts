@@ -1,5 +1,5 @@
 import type { TokenEnvStatus, TokenRow, TokenScope } from '@/api/tokens';
-import { scopeLabel, scopeOptionLabel } from '@/lib/glossary';
+import { scopeLabel } from '@/lib/glossary';
 
 export const TOKEN_NAME_HINT = '2–64 символа: латиница, цифры, пробел, точка, _ и -';
 
@@ -8,13 +8,23 @@ export const EMPTY_TOKENS_COPY = 'Создайте токен для интег�
 export const SCOPE_LADDER_HINT =
   'Админ включает операции и чтение; операции включают чтение. По умолчанию — только чтение карты на 90 дней.';
 
-export const RISK_ACK_LABEL =
-  'Понимаю: область шире чтения или срок без ограничения — токен останется сильным, пока его не отзовут.';
+export const RISK_ACK_LABEL = 'Подтверждаю повышенный риск (шире чтения или без срока).';
+
+export const RISK_ACK_DETAILS =
+  'Такой токен останется сильным, пока его не отзовут. Храните секрет вне репозитория и журналов.';
 
 export const SECRET_ONCE_HINT =
   'Секрет показывается один раз. Скопируйте его сейчас — после закрытия восстановить нельзя.';
 
 export const SECRET_WAIVE_LABEL = 'Закрыть без копирования';
+
+export const ENV_TOKENS_SUMMARY = 'Служебные токены окружения';
+
+export const ENV_TOKENS_NEXT_STEPS = [
+  'Уберите переменную из окружения службы',
+  'Перезапустите backend',
+  'Проверьте, что предупреждение здесь исчезло',
+] as const;
 
 const ENV_ADMIN_VARS = 'API_AUTH_TOKEN';
 const ENV_OPS_VARS = 'API_OPS_TOKEN';
@@ -58,6 +68,25 @@ export function formatTokenExpiry(expiresAt: string | undefined | null): {
   return { label: raw, never: false };
 }
 
+/** Directory timestamp without seconds. */
+export function formatTokenDate(iso: unknown): string {
+  if (!iso) return 'н/д';
+  try {
+    const d = new Date(String(iso));
+    if (Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1970) return 'н/д';
+    return d.toLocaleString('ru-RU', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+  } catch {
+    return String(iso);
+  }
+}
+
 export function formatLastUsed(iso: string | undefined | null, now = Date.now()): string {
   const raw = (iso || '').trim();
   if (!raw) return 'ещё не использовался';
@@ -85,8 +114,9 @@ export function scopePowers(scope: TokenScope | string): string {
   }
 }
 
+/** Option text only — powers live in the field hint (avoid duplicating option labels). */
 export function scopeSelectHint(scope: TokenScope): string {
-  return scopeOptionLabel(scope);
+  return scopeLabel(scope);
 }
 
 export function needsRiskAck(scope: TokenScope, expiryNever: boolean): boolean {

@@ -10,12 +10,36 @@ export function AnomalyStrip({
   open: boolean;
   onToggle: () => void;
 }) {
-  if (!summary?.enabled) return null;
-  if (summary.learning && !summary.total) return null;
+  if (!summary) return null;
+
+  if (!summary.enabled) {
+    return (
+      <div className="anomaly-strip is-off" role="status">
+        Детектор аномалий выключен
+      </div>
+    );
+  }
+
+  if (summary.learning && !summary.total) {
+    return (
+      <div className="anomaly-strip is-quiet" role="status">
+        Обучение базовой линии аномалий…
+      </div>
+    );
+  }
+
   const high = summary.high || 0;
   const warn = summary.warn || 0;
   const total = summary.total || 0;
-  if (!total) return null;
+
+  if (!total) {
+    return (
+      <div className="anomaly-strip is-quiet" role="status">
+        Нет аномалий
+      </div>
+    );
+  }
+
   const parts: string[] = [];
   if (high) parts.push(`${high} критично`);
   if (warn) parts.push(`${warn} предупреждения`);

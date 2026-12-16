@@ -10,11 +10,14 @@ import {
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { ReauthModal } from '@/components/ReauthModal';
 import { useToast } from '@/components/Toast';
+import { copyText } from '@/lib/clipboard';
 import { fmtDate } from '@/lib/format';
 import {
   APPLY_CONFIRM,
+  FULLCHAIN_TIP,
   RECOVERY_HINT,
   SAVE_CONFIRM,
+  SAVE_DISABLED_HINT,
   UPLOAD_LEAD,
   canApplyTls,
   certSummaryLines,
@@ -62,6 +65,7 @@ export default function TlsPage() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [lastAction, setLastAction] = useState('');
   const [endState, setEndState] = useState<{ backupSaved: boolean; href: string } | null>(null);
+  const [fpExpanded, setFpExpanded] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -201,8 +205,8 @@ export default function TlsPage() {
     <SettingsLayout title="HTTPS-сертификаты" plainTitle>
       <div className="page-content-inner narrow">
         <p className="page-lead">
-          Загрузите пару PEM в каталог <code>certs</code> на сервере и примените её к веб-прокси.
-          Режим HTTPS задаётся при установке.
+          Выберите пару PEM ниже — она запишется в <code>certs/</code> и прокси перезапустится.
+          Режим HTTPS задаётся при установке; положить файлы на хост вручную тоже можно.
         </p>
 
         <div className="page-actions">
@@ -227,20 +231,13 @@ export default function TlsPage() {
 
         {httpsOff ? (
           <p className="tls-banner" role="status">
-            Сейчас только HTTP. Загрузить сертификат можно; чтобы открыть HTTPS, включите auto или
+            Сейчас только HTTP. Загрузить сертификат можно; чтобы открыть HTTPS, включите авто или
             «вкл» в конфигурации установки и перезапустите стек.
           </p>
         ) : null}
 
-        {missingWarn ? (
-          <p className="tls-banner" role="status">
-            HTTPS в конфигурации включён, а сертификат на диске отсутствует или не читается. Сначала
-            загрузите пару PEM. «Перезапустить прокси» недоступен, пока оба файла не на месте.
-          </p>
-        ) : null}
-
         <section
-          className="card tls-card"
+          className={`card tls-card${loading && status ? ' is-refreshing' : ''}`}
           aria-labelledby="tls-status-title"
           aria-busy={loading || undefined}
         >
@@ -278,9 +275,39 @@ export default function TlsPage() {
                   </div>
                   <div>
                     <span className="hint">Отпечаток SHA-256</span>
-                    <strong className="tls-fingerprint" title={status.cert.fingerprint_sha256}>
-                      {shortFingerprint(status.cert.fingerprint_sha256)}
-                    </strong>
+                    <div className="tls-fp-row">
+                      <strong className="tls-fingerprint">
+                        {fpExpanded
+                          ? status.cert.fingerprint_sha256 || 'н/д'
+                          : shortFingerprint(status.cert.fingerprint_sha256)}
+                      </strong>
+                      {status.cert.fingerprint_sha256 ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            onClick={() => setFpExpanded((v) => !v)}
+                          >
+                            {fpExpanded ? 'Свернуть' : 'Показать'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            onClick={() => {
+                              void (async () => {
+                                const ok = await copyText(status.cert?.fingerprint_sha256 || '');
+                                toast(
+                                  ok ? 'Отпечаток скопирован' : 'Не удалось скопировать',
+                                  ok ? 'success' : 'error',
+                                );
+                              })();
+                            }}
+                          >
+                            Копировать
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
                   {status.cert.self_signed ? (
                     <p className="tls-banner tls-banner-inline">Самоподписанный сертификат</p>
@@ -299,10 +326,18 @@ export default function TlsPage() {
               <div className="tls-files-row">
                 <span className="hint">Файлы на диске</span>
                 <span className="tls-files">
-                  <span className={`tls-file-chip${status?.cert_present ? ' is-present' : ''}`}>
+                  <span
+                    className={`tls-file-chip${
+                      status?.cert_present ? ' is-present' : ' is-missing'
+                    }`}
+                  >
                     fullchain.pem — {filePresenceLabel(Boolean(status?.cert_present))}
                   </span>
-                  <span className={`tls-file-chip${status?.key_present ? ' is-present' : ''}`}>
+                  <span
+                    className={`tls-file-chip${
+                      status?.key_present ? ' is-present' : ' is-missing'
+                    }`}
+                  >
                     privkey.pem — {filePresenceLabel(Boolean(status?.key_present))}
                   </span>
                   {status?.backup_present ? (
@@ -408,24 +443,25 @@ export default function TlsPage() {
               Загрузить сертификат
             </h2>
             <p className="tls-upload-lead">{UPLOAD_LEAD}</p>
+            <p className="hint tls-fullchain-tip">{FULLCHAIN_TIP}</p>
 
             <input
               ref={certInputRef}
+              id="tls-cert-file"
               type="file"
               accept=".pem,.crt,.cer,.txt"
-              className="visually-hidden"
+              hidden
               tabIndex={-1}
-              aria-hidden="true"
               disabled={busy}
               onChange={(e) => void onPickCert(e.target.files?.[0] || null)}
             />
             <input
               ref={keyInputRef}
+              id="tls-key-file"
               type="file"
               accept=".pem,.key,.txt"
-              className="visually-hidden"
+              hidden
               tabIndex={-1}
-              aria-hidden="true"
               disabled={busy}
               onChange={(e) => void onPickKey(e.target.files?.[0] || null)}
             />
@@ -489,9 +525,15 @@ export default function TlsPage() {
             ) : null}
 
             <div className="tls-card-actions">
-              <button type="submit" className="btn primary" disabled={!canSave}>
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={!canSave}
+                title={!canSave ? SAVE_DISABLED_HINT : undefined}
+              >
                 {busy ? 'Сохранение…' : 'Сохранить и применить…'}
               </button>
+              {!canSave && !busy ? <span className="hint">{SAVE_DISABLED_HINT}</span> : null}
             </div>
           </form>
         ) : null}

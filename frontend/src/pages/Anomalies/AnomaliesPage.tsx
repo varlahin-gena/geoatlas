@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ackAnomaly,
   assignAnomaly,
   fetchAnomalies,
   fetchAnomalyEpisodes,
+  type AnomalyEpisode,
   type AnomalyEvent,
   type AnomalySummary,
 } from '@/api/anomalies';
@@ -17,61 +18,104 @@ import { COPY } from '@/lib/glossary';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import {
   ANOMALY_CODE_OPTIONS,
-  ANOMALY_SINCE_OPTIONS,
   anomalyCodeLabel,
   anomalyEndpointLabel,
   anomalyMapHref,
   compareAnomalies,
+  episodeLeadLabel,
   eventCodeLabel,
+  formatAlertCountRu,
   formatAnomalyDescription,
   matchesAnomalySearch,
   nextAnomalySort,
   relTime,
   severityLabel,
-  sinceIsoHoursAgo,
   type AnomalySortDir,
   type AnomalySortKey,
 } from './anomalyDisplay';
+import {
+  ANOMALY_PERIOD_DEFAULT,
+  anomalyPeriodChipLabel,
+  anomalyPeriodSinceIso,
+  isPeriodPreset,
+  periodSelectSections,
+} from './anomalyPeriods';
 import { AnomalyPeersPanel } from './AnomalyPeersPanel';
 import { rememberMapAlert } from '@/pages/Map/AnomalyActiveBanner';
 import './anomalies.css';
 
+function episodePlace(ep: AnomalyEpisode, rows: AnomalyEvent[]): string {
+  const fps = new Set((ep.fingerprints || []).filter(Boolean));
+  const row = rows.find((r) => r.fingerprint && fps.has(r.fingerprint));
+  if (!row) return '';
+  return (
+    [row.src_city, row.dst_city, row.src_country, row.dst_country]
+      .map((part) => (part || '').trim())
+      .find(Boolean) || ''
+  );
+}
+
 function EpisodesPanel({
-  sinceHours,
+  sinceIso,
   includeAcked,
+  severity,
+  code,
+  rows,
+  onPick,
 }: {
-  sinceHours: string;
+  sinceIso: string;
   includeAcked: boolean;
+  severity: string;
+  code: string;
+  rows: AnomalyEvent[];
+  onPick: (ep: AnomalyEpisode) => void;
 }) {
-  const [episodes, setEpisodes] = useState<import('@/api/anomalies').AnomalyEpisode[]>([]);
+  const [episodes, setEpisodes] = useState<AnomalyEpisode[]>([]);
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    setLoading(true);
     void fetchAnomalyEpisodes({
-      since: sinceIsoHoursAgo(Number(sinceHours) || 24),
+      since: sinceIso,
       include_acked: includeAcked ? '1' : undefined,
+      severity: severity || undefined,
+      code: code || undefined,
     })
       .then((data) => {
         if (!cancelled) setEpisodes(data.episodes || []);
       })
       .catch((e) => {
         if (!cancelled) toast(e instanceof Error ? e.message : COPY.episodesLoadFailed, 'error');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [open, sinceHours, includeAcked, toast]);
+  }, [open, sinceIso, includeAcked, severity, code, toast]);
 
   if (!open) {
     return (
-      <button type="button" className="btn sm ghost anomaly-episodes-toggle" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="btn sm ghost anomaly-episodes-toggle"
+        title="Группы алертов, склеенные движком (несколько fingerprint в одном эпизоде)"
+        onClick={() => {
+          setLoading(true);
+          setOpen(true);
+        }}
+      >
         Связанные алерты
       </button>
     );
   }
+
+  const linked = episodes.filter((ep) => (ep.alert_count ?? 0) > 1);
 
   return (
     <section className="card card-compact anomaly-episodes-panel">
@@ -81,20 +125,32 @@ function EpisodesPanel({
           Скрыть
         </button>
       </div>
-      {!episodes.length ? (
-        <p className="hint">За этот период связанных алертов нет.</p>
+      {loading ? <p className="hint">Загрузка…</p> : null}
+      {!loading && linked.length === 0 ? (
+        <p className="hint">
+          Нет связанных групп: склейка появляется, когда у эпизода больше одного fingerprint.
+        </p>
       ) : null}
-      {episodes.map((ep) => (
-        <div key={ep.episode_id || ep.anchor_ip} className="anomaly-episode-row">
-          <strong>{ep.anchor_ip || ep.episode_id?.slice(0, 8) || 'н/д'}</strong>
-          <span className={`sev-${ep.max_severity}`}>{severityLabel(ep.max_severity)}</span>
-          <span>{fmtNumber(ep.alert_count ?? 0)} алертов</span>
-          <span className="hint">
-            {(ep.codes || []).map(anomalyCodeLabel).filter(Boolean).join(', ')}
-          </span>
-          <span className="hint">{relTime(ep.updated_at)}</span>
-        </div>
-      ))}
+      {linked.map((ep) => {
+        const lead = episodeLeadLabel(ep, episodePlace(ep, rows));
+        return (
+          <button
+            key={ep.episode_id || ep.anchor_ip || lead.label}
+            type="button"
+            className="anomaly-episode-row"
+            title={lead.title || undefined}
+            onClick={() => onPick(ep)}
+          >
+            <strong>{lead.label}</strong>
+            <span className={`sev-${ep.max_severity}`}>{severityLabel(ep.max_severity)}</span>
+            <span>{formatAlertCountRu(ep.alert_count ?? 0)}</span>
+            <span className="hint">
+              {(ep.codes || []).map(anomalyCodeLabel).filter(Boolean).join(', ')}
+            </span>
+            <span className="hint">{relTime(ep.updated_at)}</span>
+          </button>
+        );
+      })}
     </section>
   );
 }
@@ -122,84 +178,85 @@ function AnomalyRowActions({
   onTogglePeers: () => void;
   onClose: () => void;
 }) {
-  const mapPrimary = item.severity === 'high' && !acked;
   const moreRef = useRef<HTMLDetailsElement>(null);
+  const cancelRef = useRef(onCancelConfirm);
+  cancelRef.current = onCancelConfirm;
+  const [left, setLeft] = useState(5);
 
   useEffect(() => {
     if (!confirmClose) return;
-    const t = window.setTimeout(() => onCancelConfirm(), 5000);
-    return () => window.clearTimeout(t);
-  }, [confirmClose, onCancelConfirm]);
+    setLeft(5);
+    const tick = window.setInterval(() => {
+      setLeft((n) => Math.max(0, n - 1));
+    }, 1000);
+    const stop = window.setTimeout(() => cancelRef.current(), 5000);
+    return () => {
+      window.clearInterval(tick);
+      window.clearTimeout(stop);
+    };
+  }, [confirmClose]);
+
+  if (confirmClose && !acked) {
+    return (
+      <div className="anomaly-row-actions is-armed">
+        <button
+          type="button"
+          className="btn sm anomaly-confirm-close"
+          disabled={acking}
+          title={COPY.closeConfirmHint}
+          onClick={onClose}
+        >
+          Подтвердить
+        </button>
+        <button type="button" className="btn sm ghost" onClick={onCancelConfirm}>
+          Отмена
+        </button>
+        <span className="hint anomaly-confirm-timer">{left} с</span>
+      </div>
+    );
+  }
 
   return (
     <div className="anomaly-row-actions">
       {item.fingerprint ? (
         <Link
           to={anomalyMapHref(item)}
-          className={`btn sm${mapPrimary ? ' primary' : ''}`}
+          className="btn sm"
           title={COPY.investigateHint}
           onClick={() => rememberMapAlert(item)}
         >
           Разбор
         </Link>
       ) : null}
-      {canPeers || !acked ? (
-        <details
-          ref={moreRef}
-          className="anomaly-more"
-          onToggle={(e) => {
-            if (!(e.currentTarget as HTMLDetailsElement).open) onCancelConfirm();
-          }}
+      {!acked ? (
+        <button
+          type="button"
+          className="btn sm ghost"
+          disabled={acking}
+          title={COPY.closeConfirmHint}
+          onClick={onConfirmClose}
         >
-          <summary className="btn sm ghost" title="Ещё действия">
+          Закрыть
+        </button>
+      ) : null}
+      {canPeers ? (
+        <details ref={moreRef} className="anomaly-more">
+          <summary className="btn sm ghost" title="Связи по алерту">
             Ещё
           </summary>
           <div className="anomaly-more-menu" role="menu">
-            {canPeers ? (
-              <button
-                type="button"
-                className="anomaly-more-item"
-                role="menuitem"
-                title={COPY.peersActionHint}
-                onClick={() => {
-                  onTogglePeers();
-                  moreRef.current?.removeAttribute('open');
-                }}
-              >
-                {expanded ? 'Скрыть связи' : 'Связи'}
-              </button>
-            ) : null}
-            {!acked ? (
-              <>
-                {canPeers ? <div className="anomaly-more-sep" /> : null}
-                {!confirmClose ? (
-                  <button
-                    type="button"
-                    className="anomaly-more-item"
-                    role="menuitem"
-                    disabled={acking}
-                    title={COPY.closeConfirmHint}
-                    onClick={onConfirmClose}
-                  >
-                    Закрыть
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="anomaly-more-item anomaly-more-item--danger"
-                    role="menuitem"
-                    disabled={acking}
-                    title={COPY.closeConfirmHint}
-                    onClick={() => {
-                      onClose();
-                      moreRef.current?.removeAttribute('open');
-                    }}
-                  >
-                    Подтвердить закрытие
-                  </button>
-                )}
-              </>
-            ) : null}
+            <button
+              type="button"
+              className="anomaly-more-item"
+              role="menuitem"
+              title={COPY.peersActionHint}
+              onClick={() => {
+                onTogglePeers();
+                moreRef.current?.removeAttribute('open');
+              }}
+            >
+              {expanded ? 'Скрыть связи' : 'Связи'}
+            </button>
           </div>
         </details>
       ) : null}
@@ -212,18 +269,21 @@ function SortHeader({
   sortKey,
   activeKey,
   dir,
+  className,
   onSort,
 }: {
   label: string;
   sortKey: AnomalySortKey;
   activeKey: AnomalySortKey;
   dir: AnomalySortDir;
+  className?: string;
   onSort: (key: AnomalySortKey) => void;
 }) {
   const active = activeKey === sortKey;
   return (
     <th
       scope="col"
+      className={className}
       aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
       <button
@@ -243,6 +303,7 @@ function SortHeader({
 export default function AnomaliesPage() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<AnomalyEvent[]>([]);
   const [summary, setSummary] = useState<AnomalySummary | null>(null);
   const [directory, setDirectory] = useState<UserDirectoryEntry[]>([]);
@@ -250,10 +311,14 @@ export default function AnomaliesPage() {
   const [loadError, setLoadError] = useState('');
   const [severity, setSeverity] = useState('');
   const [code, setCode] = useState('');
-  const [sinceHours, setSinceHours] = useState('24');
+  const [period, setPeriod] = useState(ANOMALY_PERIOD_DEFAULT);
+  const [periodFrom, setPeriodFrom] = useState('');
+  const [sinceIso, setSinceIso] = useState(() => anomalyPeriodSinceIso(ANOMALY_PERIOD_DEFAULT));
   const [includeAcked, setIncludeAcked] = useState(false);
   const [limit, setLimit] = useState('100');
   const [search, setSearch] = useState('');
+  const [mineOnly, setMineOnly] = useState(false);
+  const periodSections = periodSelectSections();
   const [sortKey, setSortKey] = useState<AnomalySortKey>('detected_at');
   const [sortDir, setSortDir] = useState<AnomalySortDir>('desc');
   const [acking, setAcking] = useState<string | null>(null);
@@ -271,9 +336,8 @@ export default function AnomaliesPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const hours = Number(sinceHours) || 24;
       const data = await fetchAnomalies({
-        since: sinceIsoHoursAgo(hours),
+        since: sinceIso,
         severity: severity || undefined,
         code: code || undefined,
         include_acked: includeAcked ? '1' : undefined,
@@ -291,7 +355,18 @@ export default function AnomaliesPage() {
     } finally {
       setLoading(false);
     }
-  }, [code, includeAcked, limit, sinceHours, severity, toast]);
+  }, [code, includeAcked, limit, sinceIso, severity, toast]);
+
+  function selectPeriod(next: string) {
+    setPeriod(next);
+    if (next === 'custom') return;
+    setSinceIso(anomalyPeriodSinceIso(next));
+  }
+
+  function applyCustomPeriod() {
+    if (period !== 'custom') return;
+    setSinceIso(anomalyPeriodSinceIso('custom', periodFrom));
+  }
 
   useEffect(() => {
     document.title = 'ГеоАтлас: Аномалии';
@@ -322,23 +397,30 @@ export default function AnomaliesPage() {
   }, []);
 
   const filtersActive =
-    Boolean(severity || code || search) ||
+    Boolean(severity || code || search || mineOnly) ||
     includeAcked ||
-    sinceHours !== '24' ||
+    period !== ANOMALY_PERIOD_DEFAULT ||
     limit !== '100';
 
   function resetFilters() {
     setSeverity('');
     setCode('');
-    setSinceHours('24');
+    setPeriod(ANOMALY_PERIOD_DEFAULT);
+    setPeriodFrom('');
+    setSinceIso(anomalyPeriodSinceIso(ANOMALY_PERIOD_DEFAULT));
     setIncludeAcked(false);
     setLimit('100');
     setSearch('');
+    setMineOnly(false);
   }
 
   const filtered = useMemo(
-    () => rows.filter((row) => matchesAnomalySearch(row, search)),
-    [rows, search],
+    () =>
+      rows.filter((row) => {
+        if (mineOnly && (row.assigned_to || '') !== (user?.username || '')) return false;
+        return matchesAnomalySearch(row, search);
+      }),
+    [mineOnly, rows, search, user?.username],
   );
 
   const sorted = useMemo(() => {
@@ -350,6 +432,35 @@ export default function AnomaliesPage() {
   useEffect(() => {
     setFocusIdx((i) => Math.min(i, Math.max(0, sorted.length - 1)));
   }, [sorted.length]);
+
+  useEffect(() => {
+    const row = tableRef.current?.querySelector<HTMLElement>(`tr[data-focus-idx="${focusIdx}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [focusIdx]);
+
+  const openEpisode = useCallback(
+    (ep: AnomalyEpisode) => {
+      const fps = (ep.fingerprints || []).filter(Boolean);
+      const wanted = new Set(fps);
+      if (!wanted.size) return;
+      const idx = sorted.findIndex((r) => r.fingerprint && wanted.has(r.fingerprint));
+      if (idx >= 0) {
+        setFocusIdx(idx);
+        tableRef.current
+          ?.querySelector<HTMLElement>(`tr[data-focus-idx="${idx}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      const hit = rows.find((r) => r.fingerprint && wanted.has(r.fingerprint));
+      if (hit) {
+        navigate(anomalyMapHref(hit));
+        return;
+      }
+      const fp = fps[0];
+      if (fp) navigate(`/?alert=${encodeURIComponent(fp)}`);
+    },
+    [navigate, rows, sorted],
+  );
 
   function onSort(nextKey: AnomalySortKey) {
     const next = nextAnomalySort(sortKey, sortDir, nextKey);
@@ -410,9 +521,9 @@ export default function AnomaliesPage() {
   }
 
   const closeAlert = useCallback(
-    async (item: AnomalyEvent) => {
+    async (item: AnomalyEvent, opts?: { silent?: boolean }): Promise<boolean> => {
       const fp = item.fingerprint;
-      if (!fp || acking) return;
+      if (!fp || acking) return false;
       setAcking(fp);
       setConfirmCloseFp(null);
       try {
@@ -448,14 +559,20 @@ export default function AnomaliesPage() {
             item.severity === 'warn' ? Math.max(0, (prev.warn || 0) - 1) : prev.warn || 0;
           return { ...prev, high, warn, total: Math.max(0, (prev.total || 0) - 1) };
         });
-        toast(
-          closer
-            ? `Алерт закрыт (${personLabel(closer) || closer})`
-            : 'Алерт закрыт',
-          'success',
-        );
+        if (!opts?.silent) {
+          toast(
+            closer
+              ? `Алерт закрыт (${personLabel(closer) || closer})`
+              : 'Алерт закрыт',
+            'success',
+          );
+        }
+        return true;
       } catch (e) {
-        toast(e instanceof Error ? e.message : 'Не удалось закрыть алерт', 'error');
+        if (!opts?.silent) {
+          toast(e instanceof Error ? e.message : 'Не удалось закрыть алерт', 'error');
+        }
+        return false;
       } finally {
         setAcking(null);
       }
@@ -466,19 +583,19 @@ export default function AnomaliesPage() {
   async function onAssign(
     item: AnomalyEvent,
     assignedTo: string,
-    opts?: { skipConfirm?: boolean },
-  ) {
+    opts?: { skipConfirm?: boolean; silent?: boolean },
+  ): Promise<boolean> {
     const fp = item.fingerprint;
-    if (!fp || assigning) return;
+    if (!fp || assigning) return false;
     const prev = (item.assigned_to || '').trim();
-    if (prev === assignedTo) return;
+    if (prev === assignedTo) return true;
     if (!opts?.skipConfirm && prev && prev !== assignedTo) {
       const ok = window.confirm(
         assignedTo
           ? `Сменить ответственного с «${personLabel(prev) || prev}» на «${personLabel(assignedTo) || assignedTo}»?`
           : `Снять назначение с «${personLabel(prev) || prev}»?`,
       );
-      if (!ok) return;
+      if (!ok) return false;
     }
     setAssigning(fp);
     try {
@@ -488,43 +605,84 @@ export default function AnomaliesPage() {
           r.fingerprint === fp ? { ...r, assigned_to: assignedTo || undefined } : r,
         ),
       );
-      toast(
-        assignedTo
-          ? `Назначено на ${personLabel(assignedTo) || assignedTo}`
-          : 'Назначение снято',
-        'success',
-      );
+      if (!opts?.silent) {
+        toast(
+          assignedTo
+            ? `Назначено на ${personLabel(assignedTo) || assignedTo}`
+            : 'Назначение снято',
+          'success',
+        );
+      }
+      return true;
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Не удалось назначить исполнителя', 'error');
+      if (!opts?.silent) {
+        toast(e instanceof Error ? e.message : 'Не удалось назначить исполнителя', 'error');
+      }
+      return false;
     } finally {
       setAssigning(null);
     }
   }
 
-  const openSelected = useMemo(
-    () => sorted.filter((r) => r.fingerprint && selected.has(r.fingerprint) && !r.acknowledged),
+  const selectedRows = useMemo(
+    () => sorted.filter((r) => r.fingerprint && selected.has(r.fingerprint)),
     [sorted, selected],
   );
+  const openSelected = useMemo(
+    () => selectedRows.filter((r) => !r.acknowledged),
+    [selectedRows],
+  );
+  const skippedClosed = selectedRows.length - openSelected.length;
 
   async function bulkClose() {
     if (!openSelected.length) return;
+    const skippedNote =
+      skippedClosed > 0 ? ` Закрытые пропущены: ${fmtNumber(skippedClosed)}.` : '';
+    const samples = openSelected
+      .slice(0, 3)
+      .map((item) => {
+        const place =
+          [item.dst_country, item.src_country, item.dst_ip, item.src_ip]
+            .map((p) => (p || '').trim())
+            .find(Boolean) || eventCodeLabel(item);
+        return place;
+      })
+      .filter(Boolean);
+    const sampleNote = samples.length
+      ? ` Например: ${samples.join(', ')}${openSelected.length > samples.length ? '…' : ''}.`
+      : '';
     const ok = window.confirm(
-      `Закрыть ${openSelected.length} алерт(ов)? Действие необратимо.`,
+      `Закрыть ${formatAlertCountRu(openSelected.length)}?${sampleNote}${skippedNote} Действие необратимо.`,
     );
     if (!ok) return;
+    let closed = 0;
     for (const item of openSelected) {
-      await closeAlert(item);
+      if (await closeAlert(item, { silent: true })) closed += 1;
     }
+    const failed = openSelected.length - closed;
+    if (closed > 0 && failed === 0) toast(`Закрыто: ${formatAlertCountRu(closed)}`, 'success');
+    else if (closed > 0) toast(`Закрыто: ${formatAlertCountRu(closed)}. Ошибок: ${failed}.`, 'error');
+    else toast('Не удалось закрыть алерты', 'error');
   }
 
   async function bulkAssign(assignedTo: string) {
     if (!openSelected.length || !assignedTo) return;
     const ok = window.confirm(
-      `Назначить ${openSelected.length} алерт(ов) на «${personLabel(assignedTo) || assignedTo}»?`,
+      `Назначить ${formatAlertCountRu(openSelected.length)} на «${personLabel(assignedTo) || assignedTo}»?`,
     );
     if (!ok) return;
+    let assigned = 0;
     for (const item of openSelected) {
-      await onAssign(item, assignedTo, { skipConfirm: true });
+      if (await onAssign(item, assignedTo, { skipConfirm: true, silent: true })) assigned += 1;
+    }
+    const failed = openSelected.length - assigned;
+    const who = personLabel(assignedTo) || assignedTo;
+    if (assigned > 0 && failed === 0) {
+      toast(`Назначено на ${who}: ${formatAlertCountRu(assigned)}`, 'success');
+    } else if (assigned > 0) {
+      toast(`Назначено на ${who}: ${formatAlertCountRu(assigned)}. Ошибок: ${failed}.`, 'error');
+    } else {
+      toast('Не удалось назначить исполнителя', 'error');
     }
   }
 
@@ -556,11 +714,24 @@ export default function AnomaliesPage() {
         return;
       }
       if (e.key === 'Escape') {
-        setConfirmCloseFp(null);
-        setSelected(new Set());
-        document.querySelectorAll('details.anomaly-more[open]').forEach((el) => {
-          el.removeAttribute('open');
-        });
+        // Map-like: one layer per Esc (confirm → menus → peers → selection).
+        e.preventDefault();
+        if (confirmCloseFp) {
+          setConfirmCloseFp(null);
+          return;
+        }
+        const openMore = document.querySelector('details.anomaly-more[open]');
+        if (openMore) {
+          openMore.removeAttribute('open');
+          return;
+        }
+        if (expandedFp) {
+          setExpandedFp(null);
+          return;
+        }
+        if (selected.size) {
+          setSelected(new Set());
+        }
         return;
       }
       if (typing) return;
@@ -594,12 +765,17 @@ export default function AnomaliesPage() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [closeAlert, confirmCloseFp, focusIdx, load, sorted]);
+  }, [closeAlert, confirmCloseFp, expandedFp, focusIdx, load, selected, sorted]);
 
   const moduleOff = summary?.module_loaded === false;
   const scanPaused = !moduleOff && summary?.enabled === false;
   const searchActive = Boolean(search.trim());
   const colCount = denseCols ? 8 : 11;
+  const limitN = Number(limit) || 100;
+  const shownOf =
+    rows.length === limitN && (summary?.total || 0) > rows.length
+      ? { n: rows.length, m: summary?.total || 0 }
+      : null;
   void nowTick;
 
   const filterChips: { key: string; label: string; clear: () => void }[] = [];
@@ -624,6 +800,13 @@ export default function AnomaliesPage() {
       clear: () => setSearch(''),
     });
   }
+  if (mineOnly) {
+    filterChips.push({
+      key: 'mine',
+      label: 'Мои',
+      clear: () => setMineOnly(false),
+    });
+  }
   if (includeAcked) {
     filterChips.push({
       key: 'acked',
@@ -631,11 +814,15 @@ export default function AnomaliesPage() {
       clear: () => setIncludeAcked(false),
     });
   }
-  if (sinceHours !== '24') {
+  if (period !== ANOMALY_PERIOD_DEFAULT) {
     filterChips.push({
-      key: 'since',
-      label: ANOMALY_SINCE_OPTIONS.find((o) => o.value === sinceHours)?.label || sinceHours,
-      clear: () => setSinceHours('24'),
+      key: 'period',
+      label: anomalyPeriodChipLabel(period, periodFrom),
+      clear: () => {
+        setPeriod(ANOMALY_PERIOD_DEFAULT);
+        setPeriodFrom('');
+        setSinceIso(anomalyPeriodSinceIso(ANOMALY_PERIOD_DEFAULT));
+      },
     });
   }
   if (limit !== '100') {
@@ -679,7 +866,14 @@ export default function AnomaliesPage() {
 
         {showEpisodes ? (
           <div className="anomaly-episodes-wrap">
-            <EpisodesPanel sinceHours={sinceHours} includeAcked={includeAcked} />
+            <EpisodesPanel
+              sinceIso={sinceIso}
+              includeAcked={includeAcked}
+              severity={severity}
+              code={code}
+              rows={rows}
+              onPick={openEpisode}
+            />
           </div>
         ) : null}
 
@@ -708,15 +902,16 @@ export default function AnomaliesPage() {
               className={`anomaly-summary-chip${severity === 'info' ? ' is-active' : ''}`}
               aria-pressed={severity === 'info'}
               onClick={() => toggleSeverityFilter('info')}
-              title="Справочные алерты (severity=info)"
+              title="Справочные сигналы без срочности"
             >
               <span className="anomaly-summary-label">Справка</span>
               <strong className="sev-info">{fmtNumber(infoCount)}</strong>
             </button>
             <button
               type="button"
-              className={`anomaly-summary-chip${!severity ? ' is-active' : ''}`}
-              aria-pressed={!severity}
+              className={`anomaly-summary-chip${!severity ? ' is-clear' : ''}`}
+              aria-pressed={false}
+              title={severity ? 'Сбросить фильтр важности' : 'Все открытые'}
               onClick={() => setSeverity('')}
             >
               <span className="anomaly-summary-label">Открытые</span>
@@ -731,15 +926,15 @@ export default function AnomaliesPage() {
               ref={searchRef}
               type="search"
               className="anomaly-toolbar-control"
-              placeholder="Поиск по загруженным…"
-              aria-label="Поиск по загруженным алертам"
+              placeholder="Среди показанных…"
+              aria-label="Поиск среди показанных алертов"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
           {searchActive ? (
             <span className="hint anomaly-search-count" role="status">
-              В загруженных: {fmtNumber(filtered.length)}
+              Среди показанных: {fmtNumber(filtered.length)}
             </span>
           ) : null}
           <div className="anomaly-toolbar-filters">
@@ -755,18 +950,68 @@ export default function AnomaliesPage() {
                 </option>
               ))}
             </select>
-            <select
-              className="anomaly-toolbar-control"
-              value={sinceHours}
-              onChange={(e) => setSinceHours(e.target.value)}
-              aria-label="Период"
-            >
-              {ANOMALY_SINCE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="period-control anomaly-period-control">
+              <div className="period-tabs" role="group" aria-label="Период">
+                {periodSections.presets.map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className={period === v ? 'active' : undefined}
+                    aria-pressed={period === v}
+                    onClick={() => selectPeriod(v)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <select
+                className="period-more anomaly-toolbar-control"
+                title="Другой период"
+                aria-label="Другой период"
+                value={isPeriodPreset(period) ? '' : period}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (next) selectPeriod(next);
+                }}
+              >
+                <option value="">{isPeriodPreset(period) ? 'Ещё…' : 'Сменить…'}</option>
+                <optgroup label="Короткие">
+                  {periodSections.moreShort.map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Длинные">
+                  {periodSections.moreLong.map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
+                <option value={periodSections.custom[0]}>{periodSections.custom[1]}</option>
+              </select>
+              {period === 'custom' ? (
+                <div className="period-custom visible anomaly-period-custom">
+                  <label htmlFor="anomalyPeriodFrom">От</label>
+                  <input
+                    type="datetime-local"
+                    id="anomalyPeriodFrom"
+                    className="anomaly-toolbar-control"
+                    value={periodFrom}
+                    onChange={(e) => setPeriodFrom(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn sm period-apply-btn"
+                    onClick={applyCustomPeriod}
+                    disabled={!periodFrom.trim()}
+                  >
+                    Применить
+                  </button>
+                </div>
+              ) : null}
+            </div>
             <select
               className="anomaly-toolbar-control"
               value={limit}
@@ -789,6 +1034,16 @@ export default function AnomaliesPage() {
             </label>
           </div>
           <div className="anomaly-toolbar-actions">
+            {user?.username ? (
+              <button
+                type="button"
+                className={`btn sm anomaly-mine-toggle${mineOnly ? ' is-on' : ''}`}
+                aria-pressed={mineOnly}
+                onClick={() => setMineOnly((v) => !v)}
+              >
+                Мои
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn sm"
@@ -826,27 +1081,35 @@ export default function AnomaliesPage() {
           </div>
         ) : null}
 
-        <div className="anomaly-meta-row">
-          {lastUpdated ? (
-            <span className="hint" role="status">
-              Обновлено {relTime(lastUpdated) || fmtDate(lastUpdated)}
-            </span>
-          ) : null}
-          <details className="anomaly-shortcuts hint">
-            <summary>Клавиши</summary>
-            <p>
-              <kbd>/</kbd> поиск · <kbd>j</kbd>/<kbd>k</kbd> строка · <kbd>x</kbd> выбор ·{' '}
-              <kbd>c</kbd> закрыть (дважды) · <kbd>r</kbd> обновить · <kbd>Esc</kbd> сброс
-            </p>
-          </details>
-        </div>
+        {shownOf || lastUpdated ? (
+          <div className="anomaly-meta-row">
+            {shownOf ? (
+              <span className="hint" role="status">
+                Показаны {fmtNumber(shownOf.n)} из {fmtNumber(shownOf.m)}
+              </span>
+            ) : null}
+            {lastUpdated ? (
+              <span className="hint" role="status">
+                Обновлено {relTime(lastUpdated) || fmtDate(lastUpdated)}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
-        {openSelected.length > 0 ? (
+        {selectedRows.length > 0 ? (
           <div className="anomaly-bulk-bar" role="toolbar" aria-label="Массовые действия">
             <span>
-              Выбрано: {fmtNumber(openSelected.length)}
+              Открытых: {fmtNumber(openSelected.length)}
+              {skippedClosed > 0 ? (
+                <span className="hint"> · закрытые пропущены: {fmtNumber(skippedClosed)}</span>
+              ) : null}
             </span>
-            <button type="button" className="btn sm" onClick={() => void bulkClose()}>
+            <button
+              type="button"
+              className="btn sm"
+              disabled={!openSelected.length}
+              onClick={() => void bulkClose()}
+            >
               Закрыть выбранные
             </button>
             <select
@@ -877,13 +1140,13 @@ export default function AnomaliesPage() {
             <table className="anomalies-table">
               <thead>
                 <tr>
-                  <th scope="col">Важность</th>
-                  <th scope="col">Обнаружено</th>
-                  <th scope="col">Тип</th>
-                  <th scope="col">Описание</th>
-                  <th scope="col">Ответственный</th>
-                  <th scope="col">Статус</th>
-                  <th scope="col">
+                  <th scope="col" className="anomaly-col-sev">Важность</th>
+                  <th scope="col" className="anomaly-col-detected">Обнаружено</th>
+                  <th scope="col" className="anomaly-col-type">Тип</th>
+                  <th scope="col" className="anomaly-col-desc">Описание</th>
+                  <th scope="col" className="anomaly-col-assignee">Ответственный</th>
+                  <th scope="col" className="anomaly-col-status">Статус</th>
+                  <th scope="col" className="anomaly-col-actions">
                     <span className="visually-hidden">Действия</span>
                   </th>
                 </tr>
@@ -903,16 +1166,28 @@ export default function AnomaliesPage() {
 
         {!loading && !loadError && sorted.length === 0 ? (
           <EmptyState
-            title="Нет алертов по текущим фильтрам"
+            title={
+              filtersActive
+                ? 'Нет алертов по текущим фильтрам'
+                : period === ANOMALY_PERIOD_DEFAULT
+                  ? 'За 1 день алертов нет'
+                  : 'Нет алертов за выбранный период'
+            }
             description={
               filtersActive
                 ? 'Сбросьте фильтры или расширьте период: возможно, события уже есть за другое окно.'
-                : 'Когда движок зафиксирует аномалию, она появится здесь.'
+                : period === ANOMALY_PERIOD_DEFAULT
+                  ? 'Попробуйте 7 дней или откройте карту — движок мог ещё не накопить сигналы за сутки.'
+                  : 'Когда движок зафиксирует аномалию, она появится здесь.'
             }
             action={
               filtersActive ? (
                 <button type="button" className="btn" onClick={resetFilters}>
                   Сбросить фильтры
+                </button>
+              ) : period === ANOMALY_PERIOD_DEFAULT ? (
+                <button type="button" className="btn primary" onClick={() => selectPeriod('7d')}>
+                  Показать за 7 дней
                 </button>
               ) : (
                 <Link className="btn primary" to="/">
@@ -936,7 +1211,7 @@ export default function AnomaliesPage() {
             <table className={`anomalies-table${denseCols ? ' is-dense' : ''}`}>
               <thead>
                 <tr>
-                  <th scope="col" className="anomaly-select-col">
+                  <th scope="col" className="anomaly-col-select">
                     <input
                       type="checkbox"
                       aria-label="Выбрать все"
@@ -952,6 +1227,7 @@ export default function AnomaliesPage() {
                     sortKey="severity"
                     activeKey={sortKey}
                     dir={sortDir}
+                    className="anomaly-col-sev"
                     onSort={onSort}
                   />
                   <SortHeader
@@ -959,6 +1235,7 @@ export default function AnomaliesPage() {
                     sortKey="detected_at"
                     activeKey={sortKey}
                     dir={sortDir}
+                    className="anomaly-col-detected"
                     onSort={onSort}
                   />
                   <SortHeader
@@ -966,23 +1243,25 @@ export default function AnomaliesPage() {
                     sortKey="code"
                     activeKey={sortKey}
                     dir={sortDir}
+                    className="anomaly-col-type"
                     onSort={onSort}
                   />
-                  <th scope="col">Описание</th>
-                  {!denseCols ? <th scope="col">Источник</th> : null}
-                  {!denseCols ? <th scope="col">Цель</th> : null}
-                  <th scope="col">Ответственный</th>
+                  <th scope="col" className="anomaly-col-desc">Описание</th>
+                  {!denseCols ? <th scope="col" className="anomaly-col-src">Источник</th> : null}
+                  {!denseCols ? <th scope="col" className="anomaly-col-dst">Цель</th> : null}
+                  <th scope="col" className="anomaly-col-assignee">Ответственный</th>
                   {!denseCols ? (
                     <SortHeader
                       label="Событий"
                       sortKey="event_count"
                       activeKey={sortKey}
                       dir={sortDir}
+                      className="anomaly-col-count"
                       onSort={onSort}
                     />
                   ) : null}
-                  <th scope="col">Статус</th>
-                  <th scope="col">
+                  <th scope="col" className="anomaly-col-status">Статус</th>
+                  <th scope="col" className="anomaly-col-actions">
                     <span className="visually-hidden">Действия</span>
                   </th>
                 </tr>
@@ -1021,6 +1300,9 @@ export default function AnomaliesPage() {
                   return (
                     <Fragment key={fp}>
                       <tr
+                        data-focus-idx={idx}
+                        tabIndex={focused ? 0 : undefined}
+                        aria-current={focused ? 'true' : undefined}
                         className={[
                           acked ? 'is-acked' : '',
                           expanded ? 'is-expanded' : '',
@@ -1030,7 +1312,7 @@ export default function AnomaliesPage() {
                           .join(' ') || undefined}
                         onClick={() => setFocusIdx(idx)}
                       >
-                        <td className="anomaly-select-col" data-label="Выбор">
+                        <td className="anomaly-col-select" data-label="Выбор">
                           {item.fingerprint ? (
                             <input
                               type="checkbox"
@@ -1040,21 +1322,26 @@ export default function AnomaliesPage() {
                             />
                           ) : null}
                         </td>
-                        <td data-label="Важность">
+                        <td className="anomaly-col-sev" data-label="Важность">
                           <span className={`anomaly-sev-badge sev-${item.severity || 'warn'}`}>
                             {severityLabel(item.severity)}
                           </span>
                         </td>
                         <td
+                          className="anomaly-col-detected"
                           data-label="Обнаружено"
                           title={item.detected_at ? fmtDate(item.detected_at) : undefined}
                         >
                           {relTime(item.detected_at)}
                         </td>
-                        <td className="anomaly-type-cell" data-label="Тип" title={eventCodeLabel(item)}>
+                        <td
+                          className="anomaly-col-type anomaly-type-cell"
+                          data-label="Тип"
+                          title={`${eventCodeLabel(item)}${item.code ? ` (${item.code})` : ''}`}
+                        >
                           {eventCodeLabel(item)}
                         </td>
-                        <td className="anomaly-title-cell" data-label="Описание">
+                        <td className="anomaly-col-desc anomaly-title-cell" data-label="Описание">
                           <AnomalyDescriptionCell item={item} />
                           {denseCols ? (
                             <div className="anomaly-desc-endpoints hint">
@@ -1065,6 +1352,7 @@ export default function AnomaliesPage() {
                         {!denseCols ? (
                           <td
                             className={[
+                              'anomaly-col-src',
                               'anomaly-endpoint-cell',
                               item.src_ip || (networkFallback && srcLabel === networkFallback)
                                 ? 'mono'
@@ -1080,7 +1368,7 @@ export default function AnomaliesPage() {
                         ) : null}
                         {!denseCols ? (
                           <td
-                            className={['anomaly-endpoint-cell', item.dst_ip ? 'mono' : undefined]
+                            className={['anomaly-col-dst', 'anomaly-endpoint-cell', item.dst_ip ? 'mono' : undefined]
                               .filter(Boolean)
                               .join(' ')}
                             data-label="Цель"
@@ -1089,7 +1377,7 @@ export default function AnomaliesPage() {
                             {dstLabel ? dstLabel : <span className="anomaly-empty-cell">н/д</span>}
                           </td>
                         ) : null}
-                        <td data-label="Ответственный">
+                        <td className="anomaly-col-assignee" data-label="Ответственный">
                           {acked ? (
                             <span
                               title={
@@ -1120,18 +1408,18 @@ export default function AnomaliesPage() {
                           )}
                         </td>
                         {!denseCols ? (
-                          <td className="mono" data-label="Событий">
+                          <td className="anomaly-col-count mono" data-label="Событий">
                             {fmtNumber(item.event_count || 0)}
                           </td>
                         ) : null}
-                        <td data-label="Статус">
+                        <td className="anomaly-col-status" data-label="Статус">
                           <span
                             className={`anomaly-status-chip${acked ? ' is-closed' : ' is-open'}`}
                           >
                             {statusText}
                           </span>
                         </td>
-                        <td className="actions" data-label="Действия">
+                        <td className="anomaly-col-actions actions" data-label="Действия">
                           <AnomalyRowActions
                             item={item}
                             acked={acked}

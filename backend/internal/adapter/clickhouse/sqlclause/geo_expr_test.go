@@ -51,19 +51,20 @@ func TestGeoKeyExprsContainValidUTF8Unknown(t *testing.T) {
 }
 
 func TestGeoGroupExprsIPAndSubnet(t *testing.T) {
-	sk, dk, sl, dl := GeoGroupExprs("ip")
+	sk, dk, sl, dl := GeoGroupExprs("ip", 0)
 	if sk != "toString(src_ip)" || dk != "toString(dst_ip)" || sl != "toString(src_ip)" || dl != "toString(dst_ip)" {
 		t.Fatalf("ip exprs: %s %s %s %s", sk, dk, sl, dl)
 	}
-	sk, dk, _, _ = GeoGroupExprs("subnet")
-	if !strings.Contains(sk, "toUInt32(src_ip)") || !strings.Contains(dk, "toUInt32(dst_ip)") {
-		t.Fatalf("subnet exprs: %s / %s", sk, dk)
+	sk, dk, _, _ = GeoGroupExprs("subnet", 24)
+	if !strings.Contains(sk, "toUInt32(src_ip)") || !strings.Contains(sk, "/24") {
+		t.Fatalf("subnet /24: %s", sk)
 	}
-	if strings.Contains(sk, "isIPv4String") || strings.Contains(sk, "IPv4StringToNum") {
-		t.Fatalf("subnet must not use String IP helpers: %s", sk)
+	if !strings.Contains(sk, "4294967040") {
+		t.Fatalf("subnet /24 mask missing: %s", sk)
 	}
-	if !strings.Contains(sk, "/24") {
-		t.Fatalf("subnet missing /24: %s", sk)
+	sk8, _, _, _ := GeoGroupExprs("subnet", 8)
+	if !strings.Contains(sk8, "/8") || !strings.Contains(sk8, "4278190080") {
+		t.Fatalf("subnet /8: %s", sk8)
 	}
 }
 
@@ -89,7 +90,7 @@ func TestGeoGroupExprsPrefixedQualifiesCityCols(t *testing.T) {
 	if strings.Contains(sk, "trimBoth(src_country)") {
 		t.Fatalf("bare src_country in country key: %s", sk)
 	}
-	sk, dk, sl, dl = GeoGroupExprs("continent")
+	sk, dk, sl, dl = GeoGroupExprs("continent", 0)
 	if !strings.Contains(sk, "transform(") || sk != sl || dk != dl {
 		t.Fatalf("continent exprs: %s %s %s %s", sk, dk, sl, dl)
 	}

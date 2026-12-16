@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ГеоАтлас API
-  version: "1.24.0"
+  version: "1.25.0"
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -1735,6 +1735,43 @@ paths:
           description: unauthorized
 
   /api/reputation/feeds/{name}:
+    patch:
+      tags: [reputation]
+      summary: Изменить URL-фид (url/category/format/enabled)
+      description: |
+        administrator или Bearer (ops). Частичное обновление. `enabled: false` снимает диапазоны
+        с карты, но оставляет фид в расписании (пауза без удаления конфига).
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReputationFeedUpdateRequest"
+      responses:
+        "200":
+          description: updated feed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  feed:
+                    $ref: "#/components/schemas/ReputationFeed"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: unauthorized
+        "404":
+          description: feed not found
     delete:
       tags: [reputation]
       summary: Удалить URL-фид и его диапазоны
@@ -1784,6 +1821,7 @@ paths:
       summary: Принудительно обновить URL-фиды
       description: |
         administrator или Bearer (ops). `?force=1` — игнорировать If-None-Match.
+        `?name=<feed>` — обновить только один фид.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -1794,6 +1832,11 @@ paths:
           schema:
             type: string
             enum: ["1", "true"]
+        - name: name
+          in: query
+          required: false
+          schema: { type: string }
+          description: Имя одного фида для точечного обновления
       responses:
         "200":
           description: refresh result
@@ -2981,6 +3024,18 @@ components:
         format:
           type: string
           enum: [netset, plain, spamhaus_json, csv_ip]
+        enabled: { type: boolean }
+
+    ReputationFeedUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        url: { type: string, maxLength: 2048, format: uri }
+        category: { type: string, maxLength: 64 }
+        format:
+          type: string
+          enum: [netset, plain, spamhaus_json, csv_ip]
+        enabled: { type: boolean }
 
     TlsCertUploadRequest:
       type: object

@@ -9,16 +9,31 @@
 }
 
 .connectors-summary {
-  margin: 0 0 14px;
+  margin: 0 0 10px;
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
+}
+
+.connectors-model-callout {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.connectors-model-callout a {
+  color: var(--accent);
+  text-underline-offset: 3px;
 }
 
 .connectors-stale {
   margin: 0 0 8px;
   font-size: 14px;
   color: var(--text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
 .connectors-dirty {
@@ -47,7 +62,7 @@
 }
 
 .connectors-clean {
-  margin: 0;
+  margin: 0 0 14px;
   font-size: 14px;
   color: var(--text-dim);
 }
@@ -211,6 +226,12 @@
   border-radius: 8px;
   background: var(--panel);
   box-shadow: var(--shadow);
+}
+
+/* Prefer opening upward so the menu does not cover the add form (F18). */
+.connectors-more.is-open .connectors-more-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .connectors-table tbody tr:has(.connectors-more.is-open) {

@@ -48,12 +48,13 @@ type securityPosture struct {
 }
 
 type securitySummaryResponse struct {
-	FailedLogins []loginthrottle.FailedLoginEvent `json:"failed_logins"`
-	LoginPolicy  LoginPolicyFile                  `json:"login_policy"`
-	Sessions     []auth.SessionRecord             `json:"sessions"`
-	AuthRecent   []usecaseaudit.AuditEvent        `json:"auth_recent"`
-	ThreatCounts securityThreatCounts             `json:"threat_counts"`
-	Posture      securityPosture                  `json:"posture"`
+	FailedLogins     []loginthrottle.FailedLoginEvent `json:"failed_logins"`
+	LoginPolicy      LoginPolicyFile                  `json:"login_policy"`
+	Sessions         []auth.SessionRecord             `json:"sessions"`
+	CurrentSessionID string                           `json:"current_session_id,omitempty"`
+	AuthRecent       []usecaseaudit.AuditEvent        `json:"auth_recent"`
+	ThreatCounts     securityThreatCounts             `json:"threat_counts"`
+	Posture          securityPosture                  `json:"posture"`
 }
 
 var authRecentActions = []string{
@@ -89,6 +90,9 @@ func (h *SystemHandler) GetSecuritySummary(w http.ResponseWriter, r *http.Reques
 	}
 	if h.sessionRegistry != nil {
 		out.Sessions = h.sessionRegistry.List()
+	}
+	if sess, ok := SessionFromContext(r.Context()); ok {
+		out.CurrentSessionID = strings.TrimSpace(sess.SID)
 	}
 
 	if h.logs != nil && h.logs.Enabled() {

@@ -22,6 +22,14 @@ describe('fmtDate', () => {
     expect(got).not.toBe('н/д');
     expect(got).toMatch(/2026/);
   });
+
+  it('can omit repeated zone name when zone is given once in UI', () => {
+    const withZone = fmtDate('2026-09-08T10:00:00Z', 'Europe/Moscow');
+    const plain = fmtDate('2026-09-08T10:00:00Z', 'Europe/Moscow', { zoneName: false });
+    expect(plain).toMatch(/2026/);
+    expect(withZone).toMatch(/GMT|UTC|MSK/i);
+    expect(plain).not.toMatch(/GMT|UTC|MSK/i);
+  });
 });
 
 describe('safeNext', () => {

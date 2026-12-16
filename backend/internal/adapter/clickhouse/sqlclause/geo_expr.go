@@ -173,28 +173,48 @@ func ipKeyExpr(side, table string) string {
 	return fmt.Sprintf("toString(%s)", colRef(table, side+"_ip"))
 }
 
-func subnetKeyExpr(side, table string) string {
+const (
+	DefaultSubnetMask = 24
+	MinSubnetMask     = 8
+	MaxSubnetMask     = 32
+)
+
+// NormalizeSubnetMask clamps prefix length for dynamic subnet grouping.
+func NormalizeSubnetMask(bits int) int {
+	if bits < MinSubnetMask || bits > MaxSubnetMask {
+		return DefaultSubnetMask
+	}
+	return bits
+}
+
+func subnetIPv4Mask(prefixLen int) uint32 {
+	prefixLen = NormalizeSubnetMask(prefixLen)
+	return ^uint32(0) << (32 - prefixLen)
+}
+
+func subnetKeyExpr(side, table string, prefixLen int) string {
+	prefixLen = NormalizeSubnetMask(prefixLen)
 	ip := colRef(table, side+"_ip")
-	// 4294967040 = 0xFFFFFF00
 	return fmt.Sprintf(
-		`concat(IPv4NumToString(bitAnd(toUInt32(%[1]s), toUInt32(4294967040))), '/24')`,
-		ip,
+		`concat(IPv4NumToString(bitAnd(toUInt32(%[1]s), toUInt32(%[2]d))), '/%[3]d')`,
+		ip, subnetIPv4Mask(prefixLen), prefixLen,
 	)
 }
 
 // GeoGroupExprs возвращает SQL-выражения ключей/лейблов для GROUP BY карты.
-func GeoGroupExprs(groupBy string) (srcKey, dstKey, srcLabel, dstLabel string) {
-	return geoGroupExprs(groupBy, "")
+// subnetMask используется только при groupBy=subnet (иначе игнорируется).
+func GeoGroupExprs(groupBy string, subnetMask int) (srcKey, dstKey, srcLabel, dstLabel string) {
+	return geoGroupExprs(groupBy, "", subnetMask)
 }
 
 // GeoGroupExprsPrefixed — как GeoGroupExprs, но колонки квалифицированы table.
 // Нужно для MV/INSERT SELECT, где anyState(src_city) AS src_city иначе
 // подставляет AggregateFunction в trimBoth(src_city) (CH code 43).
 func GeoGroupExprsPrefixed(table, groupBy string) (srcKey, dstKey, srcLabel, dstLabel string) {
-	return geoGroupExprs(groupBy, table)
+	return geoGroupExprs(groupBy, table, DefaultSubnetMask)
 }
 
-func geoGroupExprs(groupBy, table string) (srcKey, dstKey, srcLabel, dstLabel string) {
+func geoGroupExprs(groupBy, table string, subnetMask int) (srcKey, dstKey, srcLabel, dstLabel string) {
 	switch groupBy {
 	case "city":
 		return cityKeyExpr("src", table), cityKeyExpr("dst", table),
@@ -204,8 +224,8 @@ func geoGroupExprs(groupBy, table string) (srcKey, dstKey, srcLabel, dstLabel st
 		d := ipKeyExpr("dst", table)
 		return k, d, k, d
 	case "subnet":
-		k := subnetKeyExpr("src", table)
-		d := subnetKeyExpr("dst", table)
+		k := subnetKeyExpr("src", table, subnetMask)
+		d := subnetKeyExpr("dst", table, subnetMask)
 		return k, d, k, d
 	case "continent":
 		sk := continentKeyExpr("src", table)

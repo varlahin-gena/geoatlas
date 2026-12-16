@@ -87,7 +87,7 @@ func scanIPEdges(
 
 	enriched := ipEdgesEnrichOverlaySQL(inner, aggstate.AggFromContext(ctx).PreferGeoEnrichOverlay())
 
-	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs(groupBy)
+	srcKey, dstKey, srcLabel, dstLabel := sqlclause.GeoGroupExprs(groupBy, sel.SubnetMask)
 	scopeHaving, scopeArgs := sel.scope().GeoAggHavingExpr()
 	having := sqlclause.JoinHaving(sqlclause.HavingAggFilterSQL(sel.Filter), scopeHaving)
 	order := sqlclause.OrderByGeoAggFilterSQL(sel.Filter)

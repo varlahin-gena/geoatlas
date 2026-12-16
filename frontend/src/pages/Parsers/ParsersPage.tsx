@@ -1,6 +1,7 @@
-import { FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
+import { listParseErrors } from '@/api/parseErrors';
 import {
   createParser,
   deleteParser,
@@ -33,12 +34,16 @@ import {
   FIELD_DEFS,
   fieldMapOccupied,
   fieldsToJSON,
+  isUserGateDraft,
   kindLabel,
   loadFailureText,
   matchSummary,
   newDraft,
+  parserMatchesQuery,
   saveConsequence,
   sourceLabel,
+  unparsedCountLabel,
+  USERGATE_BYTE_HINT,
   transformsToJSON,
   type Draft,
   type FieldErrors,
@@ -53,15 +58,51 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const DRY_COLUMNS = [
-  { key: 'src_ip', label: 'Src IP' },
-  { key: 'dst_ip', label: 'Dst IP' },
-  { key: 'action', label: 'Action' },
-  { key: 'proto', label: 'Proto' },
-  { key: 'rule', label: 'Rule' },
-  { key: 'src_zone', label: 'Src zone' },
-  { key: 'dst_zone', label: 'Dst zone' },
+  { key: 'src_ip', label: 'Источник' },
+  { key: 'dst_ip', label: 'Назначение' },
+  { key: 'action', label: 'Действие' },
+  { key: 'proto', label: 'Протокол' },
+  { key: 'rule', label: 'Правило' },
+  { key: 'src_zone', label: 'Зона источника' },
+  { key: 'dst_zone', label: 'Зона назначения' },
   { key: 'reason', label: 'Причина' },
 ] as const;
+
+/** True once parsers.css has painted `.parsers-name` as a block. */
+function parsersStylesApplied(): boolean {
+  if (typeof document === 'undefined') return true;
+  // Imported CSS is not applied in jsdom. The race this guards is a real browser stylesheet.
+  if (typeof navigator !== 'undefined' && navigator.userAgent.includes('jsdom')) return true;
+  const probe = document.createElement('span');
+  probe.className = 'parsers-name';
+  document.body.appendChild(probe);
+  const applied = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return applied;
+}
+
+function useParsersStyles(): 'ready' | 'pending' | 'missing' {
+  const [state, setState] = useState<'ready' | 'pending' | 'missing'>('pending');
+  useLayoutEffect(() => {
+    if (parsersStylesApplied()) {
+      setState('ready');
+      return;
+    }
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      if (parsersStylesApplied()) {
+        setState('ready');
+        window.clearInterval(timer);
+      } else if (tries >= 30) {
+        setState('missing');
+        window.clearInterval(timer);
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, []);
+  return state;
+}
 
 function useDialogA11y<T extends HTMLElement>(
   open: boolean,
@@ -206,6 +247,64 @@ function DeleteParserDialog({
   );
 }
 
+function DisableParserDialog({
+  item,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  item: ParserItem;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useDialogA11y<HTMLDivElement>(
+    true,
+    () => {
+      if (!busy) onClose();
+    },
+    '#parser-disable-confirm',
+  );
+
+  return createPortal(
+    <div
+      className="modal-backdrop show"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="modal parsers-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+      >
+        <h3 id={titleId}>Отключить парсер?</h3>
+        <p className="parsers-dialog-lead">«{item.name}» перестанет разбирать строки.</p>
+        <div className="modal-actions">
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
+            Отмена
+          </button>
+          <button
+            id="parser-disable-confirm"
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy ? 'Отключение…' : 'Отключить'}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function ParsersPage() {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -217,6 +316,13 @@ export default function ParsersPage() {
   const [isCreate, setIsCreate] = useState(false);
   const [builtinId, setBuiltinId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ParserItem | null>(null);
+  const [pendingOff, setPendingOff] = useState<ParserItem | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [unparsedCount, setUnparsedCount] = useState<number | null>(null);
+  const [listOverflows, setListOverflows] = useState(false);
+  const styles = useParsersStyles();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const [rowBusy, setRowBusy] = useState<{
@@ -255,7 +361,71 @@ export default function ParsersPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    let cancel = false;
+    listParseErrors({ limit: 100 })
+      .then((res) => {
+        if (!cancel) setUnparsedCount((res.errors || []).length);
+      })
+      .catch(() => {
+        if (!cancel) setUnparsedCount(null);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [items]);
+
+  useEffect(() => {
+    if (!menuId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuId(null);
+    };
+    const onPointer = (e: MouseEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      const root = document.getElementById(`parser-menu-${menuId}`);
+      if (root && !root.contains(target)) setMenuId(null);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointer);
+    };
+  }, [menuId]);
+
+  useEffect(() => {
+    const el = tableWrapRef.current;
+    if (!el || loading || styles !== 'ready') return;
+    const scroller = el.closest('.page-content');
+    const measure = () => {
+      if (!(scroller instanceof HTMLElement)) {
+        const rect = el.getBoundingClientRect();
+        setListOverflows(rect.height > 0 && rect.bottom > window.innerHeight + 1);
+        return;
+      }
+      const tableTop =
+        el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      setListOverflows(tableTop + el.offsetHeight > scroller.clientHeight + 1);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (scroller instanceof HTMLElement) observer.observe(scroller);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [loading, styles, items, editing, builtinId]);
+
   const sorted = [...items].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
+  const visible = sorted.filter((item) => parserMatchesQuery(item, query));
+  const showQuery = listOverflows || query.trim().length > 0;
+  const unparsedLabel = unparsedCount == null ? null : unparsedCountLabel(unparsedCount);
   const dirty = editing != null && draftSignature(editing) !== baseline;
   useDirtyNavigationGuard(dirty, DIRTY_LEAVE);
   const editorOpen = editing != null;
@@ -332,18 +502,28 @@ export default function ParsersPage() {
     toast(explained.toast, 'error');
   }
 
-  async function toggleEnabled(item: ParserItem) {
-    if (!item.editable || rowBusy) return;
+  async function setEnabled(item: ParserItem, enabled: boolean) {
+    if (!item.editable || rowBusy || item.enabled === enabled) return;
     setRowBusy({ action: 'toggle', id: item.id });
     try {
-      await updateParser(item.id, { enabled: !item.enabled });
-      toast(item.enabled ? 'Парсер отключён' : 'Парсер включён', 'success');
+      await updateParser(item.id, { enabled });
+      toast(enabled ? 'Парсер включён' : 'Парсер отключён', 'success');
+      setPendingOff(null);
       await load();
     } catch (e) {
       fail(e, 'Не удалось обновить парсер.');
     } finally {
       setRowBusy(null);
     }
+  }
+
+  function onToggle(item: ParserItem) {
+    if (!item.editable || rowBusy) return;
+    if (item.enabled) {
+      setPendingOff(item);
+      return;
+    }
+    void setEnabled(item, true);
   }
 
   async function confirmDelete() {
@@ -481,8 +661,8 @@ export default function ParsersPage() {
       >
         Добавить парсер
       </button>
-      <button type="button" className="btn" disabled={loading} onClick={() => void load()}>
-        Обновить
+      <button type="button" className="btn" onClick={() => void load()}>
+        {loading ? 'Обновление…' : 'Обновить'}
       </button>
     </>
   );
@@ -490,8 +670,13 @@ export default function ParsersPage() {
   return (
     <SettingsLayout title="Парсеры" actions={toolbar}>
       <p className="page-lead parsers-lead">
-        Порядок проб, что из строки попадает на карту и что можно изменить.
+        Какой парсер пробуется раньше, какая строка его включает и что из неё попадёт на карту.
       </p>
+      {unparsedLabel ? (
+        <p className="parsers-unparsed">
+          <Link to="/parse-errors">{unparsedLabel}</Link>
+        </p>
+      ) : null}
 
       <details className="hint-more parsers-details">
         <summary>Подробнее</summary>
@@ -506,7 +691,7 @@ export default function ParsersPage() {
             <Link to="/parse-errors">ошибок парсинга</Link> или с устройства.
           </li>
           <li>
-            Нажмите «Добавить парсер». Для CEF укажите производителя из заголовка (
+            Нажмите «Добавить парсер». Для CEF укажите имя из заголовка (
             <code>CEF:0|Vendor|…</code>). Для ключ=значение — ключи, которые обязаны быть в строке.
           </li>
           <li>Сопоставьте поля карты с ключами в логе. Источник и назначение обязательны.</li>
@@ -531,9 +716,33 @@ export default function ParsersPage() {
         </div>
       ) : null}
 
+      {styles === 'missing' ? (
+        <div className="parsers-banner" role="alert">
+          <div>
+            <strong>Стили страницы не применились</strong>
+            <p>Список нельзя читать без оформления. Перезагрузите страницу.</p>
+          </div>
+          <button type="button" className="btn" onClick={() => window.location.reload()}>
+            Перезагрузить
+          </button>
+        </div>
+      ) : null}
+
+      {showQuery ? (
+        <label className="parsers-query">
+          Имя или совпадение
+          <input
+            value={query}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      ) : null}
+
       <div className="card">
-        <div className="table-wrap table-wrap--dense table-wrap--sticky-col">
-          <table className="parsers-table" aria-busy={loading || undefined}>
+        <div ref={tableWrapRef} className="table-wrap table-wrap--dense table-wrap--sticky-col">
+          <table className="parsers-table" aria-busy={loading || styles === 'pending' || undefined}>
             <thead>
               <tr>
                 <th className="sticky-col" scope="col">
@@ -543,7 +752,9 @@ export default function ParsersPage() {
                   Порядок
                   <span className="parsers-col-hint">меньше — раньше</span>
                 </th>
-                <th scope="col">Совпадение</th>
+                <th className="parsers-match" scope="col">
+                  Совпадение
+                </th>
                 <th scope="col">Тип</th>
                 <th scope="col">Источник</th>
                 <th scope="col">Вкл.</th>
@@ -553,8 +764,18 @@ export default function ParsersPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <TableLoadRows cols={TABLE_COLS} rows={5} loading stuckAfterMs={0} />
+              {styles === 'missing' ? (
+                <tr>
+                  <td colSpan={TABLE_COLS} className="empty">
+                    <EmptyState
+                      compact
+                      title="Стили страницы не применились"
+                      description="Перезагрузите страницу, чтобы увидеть имена отдельно от идентификаторов."
+                    />
+                  </td>
+                </tr>
+              ) : loading || styles === 'pending' ? (
+                <TableLoadRows cols={TABLE_COLS} rows={5} loading onRetry={() => void load()} />
               ) : loadError ? (
                 <tr>
                   <td colSpan={TABLE_COLS} className="empty">
@@ -575,8 +796,23 @@ export default function ParsersPage() {
                     />
                   </td>
                 </tr>
+              ) : visible.length === 0 ? (
+                <tr>
+                  <td colSpan={TABLE_COLS} className="empty">
+                    <EmptyState
+                      compact
+                      title="Ничего не найдено"
+                      description="Нет парсера с таким именем или совпадением."
+                      action={
+                        <button type="button" className="btn" onClick={() => setQuery('')}>
+                          Сбросить
+                        </button>
+                      }
+                    />
+                  </td>
+                </tr>
               ) : (
-                sorted.map((item) => {
+                visible.map((item) => {
                   const locked = rowBusy?.id === item.id || saving;
                   const open = editorOpen && !isCreate && editing?.id === item.id;
                   return (
@@ -589,21 +825,29 @@ export default function ParsersPage() {
                         </span>
                       </td>
                       <td className="mono">{item.priority}</td>
-                      <td>{matchSummary(item)}</td>
+                      <td className="parsers-match">{matchSummary(item)}</td>
                       <td>{kindLabel(item)}</td>
                       <td>
                         <span className="parsers-badge">{sourceLabel(item)}</span>
                       </td>
                       <td>
-                        <input
-                          type="checkbox"
-                          className="parsers-check"
-                          checked={item.enabled}
-                          disabled={!item.editable || locked || rowBusy != null}
-                          aria-label={`Включён: ${item.name}`}
-                          title={item.editable ? undefined : 'Встроенный парсер всегда включён'}
-                          onChange={() => void toggleEnabled(item)}
-                        />
+                        <label className="parsers-receive">
+                          <input
+                            type="checkbox"
+                            className="parsers-check"
+                            checked={item.enabled}
+                            disabled={!item.editable || locked || rowBusy != null}
+                            aria-label={
+                              item.editable
+                                ? `${item.enabled ? 'В приёме' : 'Выключен'}: ${item.name}`
+                                : `Всегда включён: ${item.name}`
+                            }
+                            onChange={() => onToggle(item)}
+                          />
+                          <span aria-hidden="true">
+                            {item.editable ? (item.enabled ? 'в приёме' : 'выключен') : 'всегда включён'}
+                          </span>
+                        </label>
                       </td>
                       <td>
                         <div className="parsers-actions">
@@ -617,24 +861,52 @@ export default function ParsersPage() {
                               >
                                 Редактировать
                               </button>
-                              {item.seed ? (
+                              <div
+                                className={`parsers-more${menuId === item.id ? ' is-open' : ''}`}
+                                id={`parser-menu-${item.id}`}
+                              >
                                 <button
                                   type="button"
                                   className="btn"
+                                  aria-haspopup="menu"
+                                  aria-expanded={menuId === item.id}
+                                  aria-label={`Ещё: ${item.name}`}
                                   disabled={locked}
-                                  onClick={() => openDraft(duplicateDraft(item), true)}
+                                  onClick={() => setMenuId(menuId === item.id ? null : item.id)}
                                 >
-                                  Дублировать
+                                  Ещё
                                 </button>
-                              ) : null}
-                              <button
-                                type="button"
-                                className="btn"
-                                disabled={locked}
-                                onClick={() => setPendingDelete(item)}
-                              >
-                                Удалить
-                              </button>
+                                {menuId === item.id ? (
+                                  <div className="parsers-more-menu" role="menu">
+                                    {item.seed ? (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="parsers-more-item"
+                                        disabled={locked}
+                                        onClick={() => {
+                                          setMenuId(null);
+                                          openDraft(duplicateDraft(item), true);
+                                        }}
+                                      >
+                                        Дублировать
+                                      </button>
+                                    ) : null}
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="parsers-more-item is-danger"
+                                      disabled={locked}
+                                      onClick={() => {
+                                        setMenuId(null);
+                                        setPendingDelete(item);
+                                      }}
+                                    >
+                                      Удалить
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </div>
                             </>
                           ) : (
                             <button type="button" className="btn" onClick={() => openBuiltin(item.id)}>
@@ -656,7 +928,7 @@ export default function ParsersPage() {
         <section className="card parsers-editor" aria-labelledby="parser-builtin-title">
           <h2 id="parser-builtin-title">{builtin.name}</h2>
           <p className="parsers-editor-lead">
-            Встроенный разбор. Сопоставление задано в коде, здесь его нельзя менять и нет редактора JSON.
+            Встроенный разбор. Сопоставление задано в коде, здесь его нельзя менять.
           </p>
           <p>{note.recognize}</p>
           <ul>
@@ -717,7 +989,7 @@ export default function ParsersPage() {
                     <FieldError>{errors.name}</FieldError>
                   </label>
                   <label className="parsers-label">
-                    Производитель
+                    Ярлык
                     <input
                       value={editing.vendor}
                       disabled={saving}
@@ -725,7 +997,7 @@ export default function ParsersPage() {
                       spellCheck={false}
                       onChange={(e) => setEditing({ ...editing, vendor: e.target.value })}
                     />
-                    <span className="field-hint">Короткий ярлык устройства, не путать с производителем в CEF.</span>
+                    <span className="field-hint">Короткий код устройства. Это не имя из заголовка CEF.</span>
                   </label>
                 </div>
               </fieldset>
@@ -763,7 +1035,7 @@ export default function ParsersPage() {
                       <option value="cef">CEF</option>
                       <option value="kv">Ключ=значение</option>
                     </select>
-                    <span className="field-hint">CEF — заголовок CEF:0|…. Ключ=значение — пары key=value.</span>
+                    <span className="field-hint">CEF — заголовок CEF:0|…. Ключ=значение — пары вида ключ=значение.</span>
                     <FieldError>{errors.kind}</FieldError>
                   </label>
                   <label className="parsers-check-label">
@@ -797,7 +1069,7 @@ export default function ParsersPage() {
                 </label>
               ) : (
                 <label className="parsers-label">
-                  Производитель в CEF
+                  Имя в заголовке CEF
                   <input
                     value={editing.cefVendor}
                     disabled={saving}
@@ -806,10 +1078,28 @@ export default function ParsersPage() {
                     aria-invalid={errors.cefVendor ? true : undefined}
                     onChange={(e) => setEditing({ ...editing, cefVendor: e.target.value })}
                   />
-                  <span className="field-hint">Точное имя из заголовка после первой «|», например Usergate или Fortinet.</span>
+                  <span className="field-hint">
+                    Точное имя после первой «|». В строке это{' '}
+                    <code>CEF:0|{editing.cefVendor.trim() || 'Usergate'}|</code>.
+                  </span>
                   <FieldError>{errors.cefVendor}</FieldError>
                 </label>
               )}
+
+              <label className="parsers-label">
+                Образец строки
+                <textarea
+                  rows={4}
+                  value={editing.samplesText}
+                  disabled={saving}
+                  spellCheck={false}
+                  placeholder="CEF:0|Vendor|Product|… src=… dst=… act=…"
+                  onChange={(e) => setEditing({ ...editing, samplesText: e.target.value })}
+                />
+                <span className="field-hint">
+                  По одной строке. Эти же строки сохраняются с парсером и уходят в проверку.
+                </span>
+              </label>
 
               <div>
                 <div className="parsers-fields">
@@ -833,6 +1123,7 @@ export default function ParsersPage() {
                   ))}
                 </div>
                 <FieldError>{errors.fields}</FieldError>
+                {isUserGateDraft(editing) ? <p className="field-hint">{USERGATE_BYTE_HINT}</p> : null}
                 <details className="parsers-advanced">
                   <summary>JSON полей</summary>
                   <textarea
@@ -990,26 +1281,11 @@ export default function ParsersPage() {
                 </div>
               </details>
 
-              <label className="parsers-label">
-                Образец строки
-                <textarea
-                  rows={4}
-                  value={editing.samplesText}
-                  disabled={saving}
-                  spellCheck={false}
-                  placeholder="CEF:0|Vendor|Product|… src=… dst=… act=…"
-                  onChange={(e) => setEditing({ ...editing, samplesText: e.target.value })}
-                />
-                <span className="field-hint">
-                  По одной строке. Эти же строки сохраняются с парсером и уходят в проверку.
-                </span>
-              </label>
-
               <div className="parsers-dry-run">
                 <h3>Проверка</h3>
                 <button
                   type="button"
-                  className="btn"
+                  className="btn parsers-check-btn"
                   disabled={saving || checking || !editing.samplesText.trim()}
                   onClick={() => void onDryRun()}
                 >
@@ -1072,8 +1348,8 @@ export default function ParsersPage() {
                 ) : null}
               </div>
 
-              <p className="parsers-save-note">{saveConsequence(editing.enabled)}</p>
-              <div className="parsers-actions">
+              <div className="parsers-savebar">
+                <p className="parsers-save-note">{saveConsequence(editing.enabled)}</p>
                 <button type="submit" className="btn primary" disabled={saving}>
                   {saving ? 'Сохранение…' : 'Сохранить'}
                 </button>
@@ -1101,6 +1377,18 @@ export default function ParsersPage() {
           }}
           onDelete={() => void confirmDelete()}
           onDisable={() => void confirmDisable()}
+        />
+      ) : null}
+
+      {pendingOff ? (
+        <DisableParserDialog
+          item={pendingOff}
+          busy={rowBusy?.id === pendingOff.id && rowBusy.action === 'toggle'}
+          onClose={() => {
+            if (rowBusy?.id === pendingOff.id) return;
+            setPendingOff(null);
+          }}
+          onConfirm={() => void setEnabled(pendingOff, false)}
         />
       ) : null}
     </SettingsLayout>

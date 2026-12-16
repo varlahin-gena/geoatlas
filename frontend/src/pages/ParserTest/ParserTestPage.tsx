@@ -9,9 +9,12 @@ import {
   actionPresentation,
   bytesTitle,
   DRAFT_KEY,
+  errorsChipLabel,
+  formatByteMeasure,
   formatMeasure,
   formatParseCell,
   geoField,
+  humanizeSkipReason,
   normalizeParseSamples,
   parseRowStatus,
   parseRowStatusLabel,
@@ -20,11 +23,13 @@ import {
   parserLinkId,
   PREFILL_ACK_KEY,
   PREFILL_KEY,
+  PRESET_REPLACE_CONFIRM,
   presetLabel,
   readParserTestEditor,
   resultIsStale,
   sampleDescLine,
   skipIsWarn,
+  vendorDisplayName,
   type ParseSample,
   type ParseTestRow,
 } from './parserTestDisplay';
@@ -39,6 +44,12 @@ interface ParseTestResult {
   max_lines?: number;
   results?: ParseTestRow[];
 }
+
+type UndoSnapshot = {
+  text: string;
+  result: ParseTestResult | null;
+  ranText: string | null;
+};
 
 function initialEditor() {
   try {
@@ -81,7 +92,7 @@ export default function ParserTestPage() {
   const [ranText, setRanText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [activePreset, setActivePreset] = useState<string | null>(null);
-  const [undoText, setUndoText] = useState('');
+  const [undo, setUndo] = useState<UndoSnapshot | null>(null);
 
   const loadSamples = useCallback(() => {
     setSamplesState('loading');
@@ -129,6 +140,9 @@ export default function ParserTestPage() {
   const stale = resultIsStale(ranText, text, result != null);
   const activeDesc =
     activePreset && activePreset !== '__all__' ? sampleDescLine(samples[activePreset]) : '';
+  const parsedCount = result?.parsed || 0;
+  const skippedCount = result?.skipped || 0;
+  const errorCount = result?.errors || 0;
 
   function dismissPrefill() {
     setFromParseErrors(false);
@@ -139,6 +153,14 @@ export default function ParserTestPage() {
     } catch {
       /* ignore */
     }
+  }
+
+  function rememberUndo() {
+    if (!text.trim() && !result) {
+      setUndo(null);
+      return;
+    }
+    setUndo({ text, result, ranText });
   }
 
   async function run() {
@@ -162,17 +184,27 @@ export default function ParserTestPage() {
   }
 
   function applyLines(key: string, lines: string[]) {
-    setText(lines.join('\n'));
+    const next = lines.join('\n');
+    if (text.trim() && text !== next) {
+      if (!window.confirm(PRESET_REPLACE_CONFIRM)) return;
+      rememberUndo();
+    } else {
+      setUndo(null);
+    }
+    setText(next);
     setActivePreset(key);
     setResult(null);
     setRanText(null);
-    setUndoText('');
     dismissPrefill();
   }
 
   function clearAll() {
     const prev = text;
-    setUndoText(prev.trim() ? prev : '');
+    if (prev.trim() || result) {
+      setUndo({ text: prev, result, ranText });
+    } else {
+      setUndo(null);
+    }
     setText('');
     setResult(null);
     setRanText(null);
@@ -186,12 +218,21 @@ export default function ParserTestPage() {
     if (prev.trim()) toast('Текст очищен');
   }
 
+  function restoreUndo() {
+    if (!undo) return;
+    setText(undo.text);
+    setResult(undo.result);
+    setRanText(undo.ranText);
+    setUndo(null);
+    setActivePreset(null);
+  }
+
   async function copyLine(line: string) {
     try {
       await navigator.clipboard.writeText(line);
       toast('Строка скопирована', 'success');
     } catch {
-      toast('Не удалось скопировать строку', 'error');
+      toast('Не удалось скопировать. Откройте «Подробности» и скопируйте сырую строку вручную.', 'error');
     }
   }
 
@@ -288,23 +329,16 @@ export default function ParserTestPage() {
               type="button"
               className="btn primary"
               disabled={!canRun}
-              title="Ctrl+Enter"
               onClick={() => void run()}
             >
               {busy ? 'Проверяю…' : 'Проверить'}
             </button>
+            <span className="parser-test-hotkey">Ctrl+Enter</span>
             <button type="button" className="btn" disabled={busy || (!text && !result)} onClick={clearAll}>
               Очистить
             </button>
-            {undoText ? (
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => {
-                  setText(undoText);
-                  setUndoText('');
-                }}
-              >
+            {undo ? (
+              <button type="button" className="btn ghost" onClick={restoreUndo}>
                 Вернуть
               </button>
             ) : null}
@@ -312,29 +346,32 @@ export default function ParserTestPage() {
         </div>
 
         <div className="card parser-test-card">
-          <h2>Результат</h2>
+          <div className="parser-test-result-head">
+            <h2>Результат</h2>
+            <p className="parser-test-result-note">Сухой прогон — в приём и на карту ничего не пишется.</p>
+          </div>
           {!result ? (
             <div className="parser-test-empty">
               <p>{text.trim() ? 'Нажмите «Проверить».' : 'Нет результатов. Вставьте строки или выберите пример.'}</p>
             </div>
           ) : (
             <>
-              <div className="parser-test-summary" role="status">
+              <div className={`parser-test-summary${stale ? ' is-stale' : ''}`} role="status">
                 <span className="parser-test-chip">
                   <strong>{fmtNumber(result.received)}</strong>
                   получено
                 </span>
-                <span className="parser-test-chip is-ok">
+                <span className={`parser-test-chip${parsedCount > 0 ? ' is-ok' : ''}`}>
                   <strong>{fmtNumber(result.parsed)}</strong>
                   разобрано
                 </span>
-                <span className={`parser-test-chip${(result.skipped || 0) > 0 ? ' is-warn' : ''}`}>
+                <span className={`parser-test-chip${skippedCount > 0 ? ' is-warn' : ''}`}>
                   <strong>{fmtNumber(result.skipped)}</strong>
                   пропущено
                 </span>
-                <span className={`parser-test-chip${(result.errors || 0) > 0 ? ' is-bad' : ''}`}>
+                <span className={`parser-test-chip${errorCount > 0 ? ' is-bad' : ''}`}>
                   <strong>{fmtNumber(result.errors)}</strong>
-                  ошибок
+                  {errorsChipLabel(errorCount)}
                 </span>
                 {result.truncated ? (
                   <span className="parser-test-chip is-warn">
@@ -390,6 +427,7 @@ function ResultCard({
   const linkId = parserLinkId(row);
   const sentTitle = bytesTitle(row.bytes_sent_key);
   const recvTitle = bytesTitle(row.bytes_recv_key);
+  const reasonText = humanizeSkipReason(row.reason, row, names);
 
   return (
     <article className={`parser-test-row is-${tone}`}>
@@ -399,8 +437,8 @@ function ResultCard({
         {name ? <span className="parser-test-name">{name}</span> : null}
       </header>
       <p className="parser-test-sentence">{parseTestSentence(row)}</p>
-      {status !== 'parsed' && row.reason ? (
-        <p className={`parser-test-reason${warn ? ' is-warn' : ''}`}>{row.reason}</p>
+      {status !== 'parsed' && reasonText ? (
+        <p className={`parser-test-reason${warn ? ' is-warn' : ''}`}>{reasonText}</p>
       ) : null}
       {status === 'parsed' ? (
         <div className="parser-test-fields">
@@ -409,27 +447,29 @@ function ResultCard({
           </Field>
           <Field label="Протокол">{formatParseCell(row.proto)}</Field>
           <Field label="Устройство">{formatParseCell(row.device)}</Field>
-          <Field label="Страна GeoIP источника">{geoField(row.src_country)}</Field>
-          <Field label="Страна GeoIP назначения">{geoField(row.dst_country)}</Field>
-          <Field label="Байты src→dst" title={sentTitle}>
-            {formatMeasure(row.bytes_sent)}
+          <Field label="Страна по адресу источника">{geoField(row.src_country)}</Field>
+          <Field label="Страна по адресу назначения">{geoField(row.dst_country)}</Field>
+          <Field label="Байты источник → назначение" title={sentTitle}>
+            {formatByteMeasure(row.bytes_sent, row.bytes_sent_key)}
           </Field>
-          <Field label="Байты dst→src" title={recvTitle}>
-            {formatMeasure(row.bytes_recv)}
+          <Field label="Байты назначение → источник" title={recvTitle}>
+            {formatByteMeasure(row.bytes_recv, row.bytes_recv_key)}
           </Field>
-          <Field label="Пакеты src→dst">{formatMeasure(row.packets_sent)}</Field>
-          <Field label="Пакеты dst→src">{formatMeasure(row.packets_recv)}</Field>
+          <Field label="Пакеты источник → назначение">{formatMeasure(row.packets_sent)}</Field>
+          <Field label="Пакеты назначение → источник">{formatMeasure(row.packets_recv)}</Field>
         </div>
       ) : null}
       <div className="parser-test-row-actions">
         {linkId ? (
-          <Link className="btn sm primary" to={`/parsers?parser=${encodeURIComponent(linkId)}`}>
+          <Link className="btn sm ghost" to={`/parsers?parser=${encodeURIComponent(linkId)}`}>
             Открыть правило
           </Link>
         ) : null}
-        <Link className="btn sm ghost" to="/parse-errors">
-          К ошибкам
-        </Link>
+        {status === 'error' ? (
+          <Link className="btn sm ghost" to="/parse-errors">
+            К ошибкам
+          </Link>
+        ) : null}
         <button type="button" className="btn sm" onClick={() => onCopy(row.line || '')}>
           Копировать строку
         </button>
@@ -437,34 +477,9 @@ function ResultCard({
       <details className="parser-test-details">
         <summary>Подробности</summary>
         <div className="parser-test-fields">
-          <Field label="Вендор">{formatParseCell(row.vendor)}</Field>
+          <Field label="Вендор">{vendorDisplayName(row.vendor)}</Field>
           <Field label="Правило">{formatParseCell(row.rule)}</Field>
-          <Field label="Источник">{formatParseCell(row.src_ip)}</Field>
-          <Field label="Порт источника">{formatParseCell(row.src_port)}</Field>
-          <Field label="Назначение">{formatParseCell(row.dst_ip)}</Field>
-          <Field label="Порт назначения">{formatParseCell(row.dst_port)}</Field>
-          <Field label="Зона источника">{formatParseCell(row.src_zone)}</Field>
-          <Field label="Зона назначения">{formatParseCell(row.dst_zone)}</Field>
-          <Field label="Действие">
-            <ActionValue raw={row.action} />
-          </Field>
-          <Field label="Протокол">{formatParseCell(row.proto)}</Field>
-          <Field label="Устройство">{formatParseCell(row.device)}</Field>
-          <Field label="Страна GeoIP источника">{geoField(row.src_country)}</Field>
-          <Field label="Страна GeoIP назначения">{geoField(row.dst_country)}</Field>
-          <Field label="Байты src→dst" title={sentTitle}>
-            {status === 'parsed' ? formatMeasure(row.bytes_sent) : formatParseCell(row.bytes_sent)}
-          </Field>
-          <Field label="Байты dst→src" title={recvTitle}>
-            {status === 'parsed' ? formatMeasure(row.bytes_recv) : formatParseCell(row.bytes_recv)}
-          </Field>
-          <Field label="Пакеты src→dst">
-            {status === 'parsed' ? formatMeasure(row.packets_sent) : formatParseCell(row.packets_sent)}
-          </Field>
-          <Field label="Пакеты dst→src">
-            {status === 'parsed' ? formatMeasure(row.packets_recv) : formatParseCell(row.packets_recv)}
-          </Field>
-          <Field label="Причина">{formatParseCell(row.reason)}</Field>
+          {reasonText ? <Field label="Причина">{reasonText}</Field> : null}
         </div>
         <pre className="parser-test-raw">{row.line || ''}</pre>
       </details>

@@ -11,6 +11,7 @@ type RateSampler struct {
 	mu sync.Mutex
 
 	prevRecv    int64
+	prevIns     int64
 	prevUDP     int64
 	prevTCP     int64
 	prevDrop    int64
@@ -37,16 +38,18 @@ func (r *RateSampler) ObserveRates(snap IngestSnapshot) map[string]float64 {
 		"tcp_events_per_sec":   0,
 		"drops_per_sec":        0,
 		"buffer_drops_per_sec": 0,
+		"db_events_per_sec":    0,
 	}
 	if r == nil {
 		return rate
 	}
 	now := time.Now()
 	r.mu.Lock()
-	prevTS, prevRecv := r.prevTS, r.prevRecv
+	prevTS, prevRecv, prevIns := r.prevTS, r.prevRecv, r.prevIns
 	prevUDP, prevTCP, prevDrop := r.prevUDP, r.prevTCP, r.prevDrop
 	prevBufDrop := r.prevBufDrop
-	r.prevRecv, r.prevUDP, r.prevTCP = snap.ReceivedTotal, snap.UDPReceived, snap.TCPReceived
+	r.prevRecv, r.prevIns = snap.ReceivedTotal, snap.InsertedTotal
+	r.prevUDP, r.prevTCP = snap.UDPReceived, snap.TCPReceived
 	r.prevDrop, r.prevBufDrop, r.prevTS = snap.DroppedTotal, snap.BufferDropsTotal, now
 	r.mu.Unlock()
 
@@ -66,6 +69,7 @@ func (r *RateSampler) ObserveRates(snap IngestSnapshot) map[string]float64 {
 	}
 	rate["events_per_sec"] = delta(snap.ReceivedTotal, prevRecv)
 	rate["input_events_per_sec"] = rate["events_per_sec"]
+	rate["db_events_per_sec"] = delta(snap.InsertedTotal, prevIns)
 	rate["udp_events_per_sec"] = delta(snap.UDPReceived, prevUDP)
 	rate["tcp_events_per_sec"] = delta(snap.TCPReceived, prevTCP)
 	rate["drops_per_sec"] = delta(snap.DroppedTotal, prevDrop)

@@ -33,6 +33,19 @@ describe('assessMapQueryCost', () => {
     expect(cost.tier).toBe('heavy');
   });
 
+  it('marks ip+3d without filter as medium (not scare-banner heavy)', () => {
+    const cost = assessMapQueryCost({
+      period: '3d',
+      periodFrom: '',
+      periodTo: '',
+      groupBy: 'ip',
+      search: '',
+      focusedCountry: null,
+      repActive: false,
+    });
+    expect(cost.tier).toBe('medium');
+  });
+
   it('raises cap when filter present on heavy query', () => {
     const cost = assessMapQueryCost({
       period: '7d',
@@ -97,14 +110,35 @@ describe('mapQueryWarning', () => {
       source: 'ip_live_ip',
       groupBy: 'ip',
     });
-    expect(msg).toMatch(/Тяжёлый запрос/);
+    expect(msg).toMatch(/Лимит дуг снижен/);
     expect(msg).toMatch(/группировка по IP/);
     expect(msg).toMatch(/3.?000/);
     expect(msg).toMatch(/«Город» или «Страна»/);
-    expect(msg).not.toMatch(/город»\/«страна/i);
   });
 
-  it('warns medium when requested limit is high', () => {
+  it('stays quiet for ip+3d when limit was not capped', () => {
+    const cost = assessMapQueryCost({
+      period: '3d',
+      periodFrom: '',
+      periodTo: '',
+      groupBy: 'ip',
+      search: '',
+      focusedCountry: null,
+      repActive: false,
+    });
+    expect(cost.tier).toBe('medium');
+    expect(
+      mapQueryWarning({
+        cost,
+        requestedLimit: 5000,
+        effectiveLimit: 5000,
+        limitCapped: false,
+        groupBy: 'ip',
+      }),
+    ).toBeNull();
+  });
+
+  it('does not scare on uncapped medium high limit', () => {
     const cost = assessMapQueryCost({
       period: '6h',
       periodFrom: '',
@@ -115,39 +149,37 @@ describe('mapQueryWarning', () => {
       repActive: false,
     });
     expect(cost.tier).toBe('medium');
-    const msg = mapQueryWarning({
-      cost,
-      requestedLimit: 10000,
-      effectiveLimit: 10000,
-      limitCapped: false,
-      groupBy: 'city',
-    });
-    expect(msg).toMatch(/высоком лимите дуг/);
+    expect(
+      mapQueryWarning({
+        cost,
+        requestedLimit: 10000,
+        effectiveLimit: 10000,
+        limitCapped: false,
+        groupBy: 'city',
+      }),
+    ).toBeNull();
   });
 
-  it('does not suggest city_country when already on city_country', () => {
+  it('warns extreme heavy even without cap', () => {
     const cost = assessMapQueryCost({
-      period: '6h',
+      period: '7d',
       periodFrom: '',
       periodTo: '',
-      groupBy: 'city_country',
-      search: 'src:10.0.0.1',
+      groupBy: 'ip',
+      search: '',
       focusedCountry: null,
       repActive: false,
     });
+    expect(cost.tier).toBe('heavy');
     const msg = mapQueryWarning({
       cost,
-      requestedLimit: 5000,
-      effectiveLimit: 8000,
+      requestedLimit: 3000,
+      effectiveLimit: 3000,
       limitCapped: false,
-      groupBy: 'city_country',
-      search: 'src:10.0.0.1',
+      groupBy: 'ip',
     });
     expect(msg).toMatch(/Тяжёлый запрос/);
-    expect(msg).toMatch(/сузьте период/);
-    expect(msg).toMatch(/«Город» или «Страна»/);
-    expect(msg).not.toMatch(/добавьте фильтр/);
-    expect(msg).not.toMatch(/город»\/«страна/i);
+    expect(msg).toMatch(/7\+ дней/);
   });
 
   it('returns null for light city day', () => {

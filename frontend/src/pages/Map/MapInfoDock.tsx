@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { fmtNumber } from '@/lib/format';
 
 export type InfoDockTab = 'legend' | 'stats';
@@ -114,14 +113,7 @@ export function MapInfoDock({
   const tabs: { id: InfoDockTab; label: string }[] = [];
   if (showLegendTab) tabs.push({ id: 'legend', label: 'Легенда' });
   if (showStatsTab) tabs.push({ id: 'stats', label: 'Статистика' });
-  useEffect(() => {
-    if (!onClose) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Esc: MapPage capture stack closes the dock when it is the topmost layer.
 
   if (!tabs.length) return null;
 

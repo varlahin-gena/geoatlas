@@ -12,6 +12,11 @@ import (
 	"geoatlas/internal/model"
 )
 
+// TLSLive supplies HTTPS/cert posture for system alerts (optional).
+type TLSLive interface {
+	Snapshot() (TLSSnapshot, error)
+}
+
 type Dependencies struct {
 	Metrics            MetricsStore
 	Edges              EdgesAggReader
@@ -21,6 +26,7 @@ type Dependencies struct {
 	Profiles           ProfileLoader
 	Maintenance        MaintenanceScheduler
 	HTTPSchema         *HTTPSchemaGate
+	TLS                TLSLive
 	InstallProfilePath string
 	InstallMetaPath    string
 	StartupTime        time.Time
@@ -36,6 +42,7 @@ type Service struct {
 	profiles           ProfileLoader
 	maintenance        MaintenanceScheduler
 	httpSchema         *HTTPSchemaGate
+	tls                TLSLive
 	installProfilePath string
 	installMetaPath    string
 	startupTime        time.Time
@@ -64,6 +71,7 @@ func New(deps Dependencies) *Service {
 		profiles:           deps.Profiles,
 		maintenance:        deps.Maintenance,
 		httpSchema:         deps.HTTPSchema,
+		tls:                deps.TLS,
 		installProfilePath: deps.InstallProfilePath,
 		installMetaPath:    deps.InstallMetaPath,
 		startupTime:        startupTime,
@@ -161,6 +169,11 @@ func (s *Service) CollectStats(ctx context.Context) (SystemStatsResponse, error)
 
 	resp.EdgesAgg = s.EdgesAgg(ctx)
 	resp.IngestSLO = s.slo
+	if s.tls != nil {
+		if snap, err := s.tls.Snapshot(); err == nil {
+			resp.TLS = snap
+		}
+	}
 	resp.Alerts = s.acks.Filter(computeAlerts(resp), resp)
 	return resp, nil
 }
@@ -397,6 +410,10 @@ func mergeLiveIngestStats(resp *SystemStatsResponse, ingestStats IngestSnapshot,
 	rate := resp.Pipeline["rate"]
 	for key, value := range rates.ObserveRates(ingestStats) {
 		rate[key] = value
+	}
+	// Live insert rate for the ClickHouse stage (/с), same window as Приём.
+	if dbRate, ok := rate["db_events_per_sec"]; ok {
+		p["events_per_sec_db"] = dbRate
 	}
 	if eventRate := rate["events_per_sec"]; eventRate > 0 {
 		backlog := float64(ingestStats.BufferedLines + ingestStats.QueueDepth)

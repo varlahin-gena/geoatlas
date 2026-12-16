@@ -54,12 +54,14 @@ function NavLinkItem({
   item,
   active,
   badge,
+  badges,
   nested,
   onNavigate,
 }: {
   item: NavItem;
   active: boolean;
   badge?: string | null;
+  badges?: NavBadges;
   nested?: boolean;
   onNavigate?: () => void;
 }) {
@@ -71,7 +73,7 @@ function NavLinkItem({
       <NavIcon kind={NAV_ICONS[item.href] || 'map'} />
       <span className="label">{item.label}</span>
       {badge ? (
-        <span className={`side-btn-badge is-${navBadgeTone(item.href)}`}>{badge}</span>
+        <span className={`side-btn-badge is-${navBadgeTone(item.href, badges)}`}>{badge}</span>
       ) : null}
     </>
   );
@@ -179,6 +181,7 @@ function SectionFlyout({
           item={item}
           active={isNavActive(item, pathname)}
           badge={badges[item.href]}
+          badges={badges}
           nested
           onNavigate={onClose}
         />
@@ -247,6 +250,7 @@ function NavSubgroupBlock({
             item={item}
             active={isNavActive(item, pathname)}
             badge={badges[item.href]}
+            badges={badges}
             nested
           />
         ))}
@@ -325,6 +329,7 @@ function NavSectionBlock({
           item={item}
           active={isNavActive(item, pathname)}
           badge={badges[item.href]}
+          badges={badges}
         />
       ))}
       {ops ? <NavSubgroupBlock subgroup={ops} badges={badges} pathname={pathname} /> : null}
@@ -383,6 +388,7 @@ export function NavSections({
               item={item}
               active={isNavActive(item, location.pathname)}
               badge={badges[item.href]}
+              badges={badges}
             />
           ))}
         </div>

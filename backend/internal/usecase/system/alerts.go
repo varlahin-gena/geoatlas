@@ -2,6 +2,7 @@ package system
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -178,7 +179,33 @@ func computeAlertsWithSLO(stats SystemStatsResponse, slo IngestSLO) []Alert {
 		}
 	}
 	alerts = append(alerts, edgesAggAlerts(stats.EdgesAgg, time.Now().UTC())...)
+	alerts = append(alerts, tlsAlerts(stats.TLS)...)
 	return alerts
+}
+
+func httpsModeIsOff(raw string) bool {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "0", "false", "no", "off":
+		return true
+	default:
+		return false
+	}
+}
+
+// tlsAlerts: HTTPS configured on (or auto) but cert/key missing or unreadable.
+func tlsAlerts(tls TLSSnapshot) []Alert {
+	if !tls.Configured || httpsModeIsOff(tls.HTTPSEnabled) {
+		return nil
+	}
+	if tls.CertPresent && tls.KeyPresent && tls.CertParsed {
+		return nil
+	}
+	return []Alert{{
+		Level:   "warn",
+		Code:    "tls_missing_cert",
+		Target:  "tls",
+		Message: "HTTPS включён, а сертификат на диске отсутствует или не читается — откройте Доступ → HTTPS",
+	}}
 }
 
 func edgesAggAlerts(edges EdgesAggView, now time.Time) []Alert {

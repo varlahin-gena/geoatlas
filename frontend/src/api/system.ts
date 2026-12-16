@@ -92,6 +92,8 @@ export type SystemSecuritySummary = {
   failed_logins?: FailedLogin[];
   login_policy?: LoginPolicy;
   sessions?: AuthSessionRecord[];
+  /** Registry id of the caller's cookie session (this browser). */
+  current_session_id?: string;
   auth_recent?: AuditEvent[];
   threat_counts?: {
     last_24h?: SecurityThreatWindow;
@@ -190,4 +192,10 @@ export function ackSystemAlert(code: string, target?: string): Promise<{ ok?: bo
   return apiPost('/api/system/alerts/ack', { code, target: target || '' }) as Promise<{
     ok?: boolean;
   }>;
+}
+
+export function unackSystemAlert(code: string, target?: string): Promise<{ ok?: boolean }> {
+  return apiDelete('/api/system/alerts/ack', {
+    body: JSON.stringify({ code, target: target || '' }),
+  }) as Promise<{ ok?: boolean }>;
 }

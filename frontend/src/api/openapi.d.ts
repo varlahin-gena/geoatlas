@@ -3529,7 +3529,55 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Изменить URL-фид (url/category/format/enabled)
+         * @description administrator или Bearer (ops). Частичное обновление. `enabled: false` снимает диапазоны
+         *     с карты, но оставляет фид в расписании (пауза без удаления конфига).
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReputationFeedUpdateRequest"];
+                };
+            };
+            responses: {
+                /** @description updated feed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok?: boolean;
+                            feed?: components["schemas"]["ReputationFeed"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                /** @description unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description feed not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/api/reputation/catalog": {
@@ -3593,11 +3641,14 @@ export interface paths {
         /**
          * Принудительно обновить URL-фиды
          * @description administrator или Bearer (ops). `?force=1` — игнорировать If-None-Match.
+         *     `?name=<feed>` — обновить только один фид.
          */
         post: {
             parameters: {
                 query?: {
                     force?: "1" | "true";
+                    /** @description Имя одного фида для точечного обновления */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5572,6 +5623,15 @@ export interface components {
             category?: string;
             /** @enum {string} */
             format?: "netset" | "plain" | "spamhaus_json" | "csv_ip";
+            enabled?: boolean;
+        };
+        ReputationFeedUpdateRequest: {
+            /** Format: uri */
+            url?: string;
+            category?: string;
+            /** @enum {string} */
+            format?: "netset" | "plain" | "spamhaus_json" | "csv_ip";
+            enabled?: boolean;
         };
         TlsCertUploadRequest: {
             cert_pem: string;

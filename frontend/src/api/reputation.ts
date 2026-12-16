@@ -7,6 +7,7 @@ export type ReputationRefreshResult = components['schemas']['ReputationRefreshRe
 export type ReputationSettings = components['schemas']['ReputationSettings'];
 export type ReputationSettingsUpdateRequest =
   components['schemas']['ReputationSettingsUpdateRequest'];
+export type ReputationFeedUpdateRequest = components['schemas']['ReputationFeedUpdateRequest'];
 
 export function listReputationFeeds(): Promise<{ feeds?: ReputationFeed[] }> {
   return apiGet('/api/reputation/feeds');
@@ -33,13 +34,28 @@ export function createReputationFeed(body: {
 export function refreshReputation(
   force = true,
   init?: RequestInit,
+  opts?: { name?: string },
 ): Promise<ReputationRefreshResult> {
-  const path = force ? '/api/reputation/refresh?force=1' : '/api/reputation/refresh';
+  const q = new URLSearchParams();
+  if (force) q.set('force', '1');
+  if (opts?.name) q.set('name', opts.name);
+  const qs = q.toString();
+  const path = qs ? `/api/reputation/refresh?${qs}` : '/api/reputation/refresh';
   return apiFetch<ReputationRefreshResult>(path, { method: 'POST', body: '{}', ...init });
 }
 
 export function deleteReputationList(name: string): Promise<unknown> {
   return apiDelete(apiPath('/api/reputation/lists/{name}', { name }));
+}
+
+export function updateReputationFeed(
+  name: string,
+  body: ReputationFeedUpdateRequest,
+): Promise<{ feed?: ReputationFeed }> {
+  return apiFetch<{ feed?: ReputationFeed }>(apiPath('/api/reputation/feeds/{name}', { name }), {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
 }
 
 export function getReputationSettings(): Promise<{ settings?: ReputationSettings }> {

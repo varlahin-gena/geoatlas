@@ -17,7 +17,7 @@ const FILTER_LABELS: Record<string, string> = {
 
 const GROUP_PREP: Record<string, string> = {
   ip: 'по IP',
-  subnet: 'по /24',
+  subnet: 'по подсети',
   city: 'по городам',
   country: 'по странам',
   continent: 'по континентам',

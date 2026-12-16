@@ -85,16 +85,23 @@ export function reputationDetailRows(
   if (!hits || !hits.length) return [];
   const rows: DetailRow[] = [];
   hits.forEach((h, i) => {
-    const prefix = hits.length > 1 ? `${sideLabel} #${i + 1}` : sideLabel;
+    const tagged = sideLabel
+      ? hits.length > 1
+        ? `${sideLabel} #${i + 1}`
+        : sideLabel
+      : hits.length > 1
+        ? `#${i + 1}`
+        : '';
+    const keyOf = (field: string) => (tagged ? `${tagged}, ${field}` : field);
     rows.push({
-      key: `${prefix}, список`,
+      key: keyOf('список'),
       value: (h.list || '') + (h.category ? `: ${categoryLabel(h.category)}` : ''),
     });
     if (h.network) {
-      rows.push({ key: `${prefix}, диапазон`, value: h.network });
+      rows.push({ key: keyOf('диапазон'), value: h.network });
     }
-    if (ip) {
-      rows.push({ key: `${prefix}, IP`, value: ip });
+    if (ip && sideLabel) {
+      rows.push({ key: keyOf('IP'), value: ip });
     }
   });
   return rows;

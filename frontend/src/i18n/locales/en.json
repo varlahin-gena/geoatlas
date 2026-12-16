@@ -14,7 +14,9 @@
     "password": "Password",
     "submit": "Sign in",
     "submitting": "Signing in…",
+    "waitHint": "Enter username and password",
     "sessionExpired": "Your session expired. Sign in again to continue.",
+    "sessionExpiredTo": "Your session expired. Sign in again to open “{{page}}”.",
     "sessionEnded": "You ended this sign-in.",
     "sessionNoticeLabel": "Session notice",
     "checkingSession": "Checking session…"

@@ -14,13 +14,9 @@ export function AnomalyInvestigateDrawer({ fingerprint, onClose }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
+    // Esc: MapPage capture stack closes investigate as the topmost layer.
     panelRef.current?.querySelector<HTMLElement>('button, a')?.focus();
-    return () => document.removeEventListener('keydown', onKey);
-  }, [fingerprint, onClose]);
+  }, [fingerprint]);
 
   return (
     <aside

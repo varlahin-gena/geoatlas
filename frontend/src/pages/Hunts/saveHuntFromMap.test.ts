@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { huntSnapshotLines, suggestHuntName } from './saveHuntFromMap';
 
 describe('suggestHuntName', () => {
-  it('uses period label by default', () => {
+  it('uses group · period by default', () => {
     expect(
       suggestHuntName({
         period: '1d',
         group_by: 'city',
         filter: 'all',
       }),
-    ).toBe('1 день');
+    ).toBe('Город · 1 день');
   });
 
   it('puts city from query first', () => {
@@ -20,7 +20,7 @@ describe('suggestHuntName', () => {
         filter: 'blocked',
         query: 'city:Новосибирск',
       }),
-    ).toBe('Новосибирск, заблокированные');
+    ).toBe('Новосибирск · 1 час · заблокированные');
   });
 
   it('uses country when query has no place key', () => {
@@ -32,7 +32,7 @@ describe('suggestHuntName', () => {
         query: '10.0.0.1',
         country: 'RU',
       }),
-    ).toBe('RU, заблокированные');
+    ).toBe('RU · 1 час · заблокированные');
   });
 });
 

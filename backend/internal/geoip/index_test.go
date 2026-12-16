@@ -47,11 +47,11 @@ func TestFindContainingRange(t *testing.T) {
 func TestLookupIPv4HitMiss(t *testing.T) {
 	idx := New()
 	idx.ReplaceRanges([]model.GeoRange{
-		{StartIP: IPToUint32("10.0.0.0"), EndIP: IPToUint32("10.0.0.255"), Country: "RU", City: "MSK", Lat: 55, Lon: 37},
-		{StartIP: IPToUint32("192.168.1.0"), EndIP: IPToUint32("192.168.1.255"), Country: "RU", City: "SPB", Lat: 59, Lon: 30},
+		{StartIP: IPToUint32("203.0.113.0"), EndIP: IPToUint32("203.0.113.255"), Country: "RU", City: "MSK", Lat: 55, Lon: 37},
+		{StartIP: IPToUint32("198.51.100.0"), EndIP: IPToUint32("198.51.100.255"), Country: "RU", City: "SPB", Lat: 59, Lon: 30},
 	})
 
-	got := idx.Lookup("10.0.0.42")
+	got := idx.Lookup("203.0.113.42")
 	if !got.Found || got.City != "MSK" {
 		t.Fatalf("lookup hit: %+v", got)
 	}
@@ -61,25 +61,43 @@ func TestLookupIPv4HitMiss(t *testing.T) {
 	}
 }
 
+func TestLookupRejectsPrivate(t *testing.T) {
+	idx := New()
+	idx.ReplaceRanges([]model.GeoRange{
+		{StartIP: IPToUint32("10.0.0.0"), EndIP: IPToUint32("10.0.0.255"), Country: "RU", City: "MSK", Lat: 55, Lon: 37},
+		{StartIP: IPToUint32("192.168.1.0"), EndIP: IPToUint32("192.168.1.255"), Country: "RU", City: "SPB", Lat: 59, Lon: 30},
+	})
+	for _, ip := range []string{"10.0.0.42", "192.168.1.10", "127.0.0.1", "169.254.1.1"} {
+		got := idx.Lookup(ip)
+		if got.Found || got.Country != "Неизвестно" {
+			t.Fatalf("%s should not enrich: %+v", ip, got)
+		}
+	}
+	// Range still stored for admin/CSV; only Lookup skips private.
+	if g, ok := FindContainingRange(idx.Snapshot(), "10.0.0.42"); !ok || g.City != "MSK" {
+		t.Fatalf("stored range: ok=%v %+v", ok, g)
+	}
+}
+
 func TestLookupInclusiveBoundaries(t *testing.T) {
 	idx := New()
-	start := IPToUint32("10.0.0.0")
-	end := IPToUint32("10.0.0.255")
+	start := IPToUint32("203.0.113.0")
+	end := IPToUint32("203.0.113.255")
 	idx.ReplaceRanges([]model.GeoRange{
 		{StartIP: start, EndIP: end, Country: "RU", City: "A", Lat: 1, Lon: 2},
 	})
 
-	for _, ip := range []string{"10.0.0.0", "10.0.0.255"} {
+	for _, ip := range []string{"203.0.113.0", "203.0.113.255"} {
 		got := idx.Lookup(ip)
 		if !got.Found || got.City != "A" {
 			t.Fatalf("%s: %+v", ip, got)
 		}
 	}
-	before := idx.Lookup("9.255.255.255")
+	before := idx.Lookup("203.0.112.255")
 	if before.Found {
 		t.Fatalf("before range: %+v", before)
 	}
-	after := idx.Lookup("10.0.1.0")
+	after := idx.Lookup("203.0.114.0")
 	if after.Found {
 		t.Fatalf("after range: %+v", after)
 	}
@@ -88,18 +106,18 @@ func TestLookupInclusiveBoundaries(t *testing.T) {
 func TestLookupSparseGapBetweenRanges(t *testing.T) {
 	idx := New()
 	idx.ReplaceRanges([]model.GeoRange{
-		{StartIP: IPToUint32("10.0.0.0"), EndIP: IPToUint32("10.0.0.10"), Country: "A", City: "low"},
-		{StartIP: IPToUint32("10.0.0.20"), EndIP: IPToUint32("10.0.0.30"), Country: "B", City: "high"},
+		{StartIP: IPToUint32("203.0.113.0"), EndIP: IPToUint32("203.0.113.10"), Country: "A", City: "low"},
+		{StartIP: IPToUint32("203.0.113.20"), EndIP: IPToUint32("203.0.113.30"), Country: "B", City: "high"},
 	})
-	gap := idx.Lookup("10.0.0.15")
+	gap := idx.Lookup("203.0.113.15")
 	if gap.Found {
 		t.Fatalf("gap should miss: %+v", gap)
 	}
-	low := idx.Lookup("10.0.0.5")
+	low := idx.Lookup("203.0.113.5")
 	if !low.Found || low.City != "low" {
 		t.Fatalf("low: %+v", low)
 	}
-	high := idx.Lookup("10.0.0.25")
+	high := idx.Lookup("203.0.113.25")
 	if !high.Found || high.City != "high" {
 		t.Fatalf("high: %+v", high)
 	}
@@ -186,8 +204,8 @@ func TestReadCSVAcceptsAdjacent(t *testing.T) {
 
 func TestReadCSVSnapshotBuildsCompactIndex(t *testing.T) {
 	csv := `Network,Country,Region,City,Latitude,Longitude
-10.0.1.0-10.0.1.255,RU,X,B,55,37
-10.0.0.0-10.0.0.255,RU,X,A,55,37
+203.0.113.0-203.0.113.255,RU,X,B,55,37
+198.51.100.0-198.51.100.255,RU,X,A,55,37
 `
 	ranges, built, err := ReadCSVSnapshot(strings.NewReader(csv))
 	if err != nil {
@@ -201,7 +219,7 @@ func TestReadCSVSnapshotBuildsCompactIndex(t *testing.T) {
 	}
 	idx := New()
 	idx.ReplaceBuiltSnapshot(built)
-	if got := idx.Lookup("10.0.1.1"); !got.Found || got.City != "B" {
+	if got := idx.Lookup("203.0.113.1"); !got.Found || got.City != "B" {
 		t.Fatalf("lookup=%+v", got)
 	}
 }

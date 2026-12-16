@@ -91,6 +91,34 @@ export function NavIcon({ kind }: { kind: string }) {
           <path d="M128,136a8,8,0,0,1-8,8H72a8,8,0,0,1,0-16h48A8,8,0,0,1,128,136Zm-8-40H72a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Zm112,65.47V224A8,8,0,0,1,220,231l-24-13.74L172,231A8,8,0,0,1,160,224V200H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216a16,16,0,0,1,16,16V86.53a51.88,51.88,0,0,1,0,74.94ZM160,184V161.47A52,52,0,0,1,216,76V56H40V184Zm56-12a51.88,51.88,0,0,1-40,0v38.22l16-9.16a8,8,0,0,1,7.94,0l16,9.16Zm16-48a36,36,0,1,0-36,36A36,36,0,0,0,232,124Z" />
         </svg>
       );
+    case 'pulse':
+      // Phosphor Pulse Regular — anomaly engine / live signal
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M240,128a8,8,0,0,1-8,8H204.94l-37.78,75.58A8,8,0,0,1,160,216h-.4a8,8,0,0,1-7.08-5.14L95.35,60.76,63.28,131.31A8,8,0,0,1,56,136H24a8,8,0,0,1,0-16H50.85L88.72,36.69a8,8,0,0,1,14.76.46l57.51,151,31.85-63.71A8,8,0,0,1,200,120h32A8,8,0,0,1,240,128Z" />
+        </svg>
+      );
+    case 'backup':
+      // Phosphor HardDrives Regular
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208Zm-16-24a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z" />
+        </svg>
+      );
+    case 'parsers':
+      // Phosphor TreeStructure Regular
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56Zm104,16h48v48H160Zm0-112h48V96H160Z" />
+        </svg>
+      );
+    case 'shield':
+      // Phosphor ShieldCheck Regular
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112V56H208ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56A8,8,0,0,1,82.34,141.66Z" />
+        </svg>
+      );
     case 'settings':
       return (
         <svg {...common} aria-hidden="true">
@@ -117,12 +145,13 @@ export function NavIcon({ kind }: { kind: string }) {
 export const NAV_ICONS: Record<string, string> = {
   '/': 'map',
   '/system': 'system',
-  '/system/backup': 'system',
-  '/system/security': 'settings',
+  '/system/backup': 'backup',
+  '/system/security': 'shield',
   '/dozzle/': 'logs',
   '/anomalies': 'anomalies',
   '/hunts': 'hunt',
-  '/anomalies/engine': 'settings',
+  '/anomalies/engine': 'pulse',
+  '/parsers': 'parsers',
   '/parser-test': 'parser',
   '/parse-errors': 'errors',
   '/geo-missing': 'geo-missing',

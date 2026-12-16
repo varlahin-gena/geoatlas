@@ -7,6 +7,7 @@ import {
   parseErrorReasonCounts,
   parseErrorReasonLabel,
   parseErrorTriageHint,
+  parserDisplayName,
   shortParseErrorRaw,
   sortParseErrorRows,
   stripBom,
@@ -18,7 +19,13 @@ describe('parseErrorDisplay', () => {
       parseErrorReasonLabel(
         'формат распознан парсером(ами) [generic], но строку не удалось разобрать',
       ),
-    ).toBe('Не разобрано · generic');
+    ).toBe('Не разобрано · Ключ=значение');
+    expect(
+      parseErrorReasonLabel(
+        'формат распознан парсером(ами) [generic], но строку не удалось разобрать',
+        new Map([['generic', 'Свой шаблон']]),
+      ),
+    ).toBe('Не разобрано · Свой шаблон');
     expect(parseErrorReasonLabel('ни один парсер не подошёл (неизвестный формат)')).toBe(
       'Формат не распознан',
     );
@@ -36,14 +43,18 @@ describe('parseErrorDisplay', () => {
     expect(parseErrorFilterQuery('ни один парсер не подошёл (неизвестный формат)')).toBe(
       'неизвестный формат',
     );
-    expect(parseErrorTriageHint('unparsed', ['generic'])).toMatch(/generic/);
+    expect(parserDisplayName('generic')).toBe('Ключ=значение');
+    expect(parserDisplayName('cisco-asa')).toBe('Cisco ASA');
+    expect(parseErrorTriageHint('unparsed', ['generic'])).toMatch(/проверочный разбор/);
+    expect(parseErrorTriageHint('unparsed', ['generic'])).toMatch(/Ключ=значение/);
   });
 
   it('truncates raw lines, strips BOM, and aggregates reason counts', () => {
     expect(shortParseErrorRaw('src=1.2.3.4 dst=5.6.7.8')).toBe('src=1.2.3.4 dst=5.6.7.8');
     expect(shortParseErrorRaw('a'.repeat(80)).endsWith('…')).toBe(true);
     expect(stripBom('\uFEFFsrc=1')).toBe('src=1');
-    expect(invisibleRawNotes('\uFEFFsrc=1')).toEqual(['BOM (U+FEFF) в начале строки']);
+    expect(invisibleRawNotes('\uFEFFsrc=1')[0]).toMatch(/BOM/);
+    expect(invisibleRawNotes('\uFEFFsrc=1')[0]).toMatch(/ломает разбор/);
     expect(
       parseErrorReasonCounts([
         { reason: 'формат распознан парсером(ами) [generic], но строку не удалось разобрать' },
@@ -52,7 +63,7 @@ describe('parseErrorDisplay', () => {
       ]),
     ).toEqual([
       {
-        label: 'Не разобрано · generic',
+        label: 'Не разобрано · Ключ=значение',
         count: 2,
         kind: 'unparsed',
         filter: 'generic',

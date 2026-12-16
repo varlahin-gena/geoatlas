@@ -49,7 +49,17 @@ export function alignSeries(
   return { xs, ys };
 }
 
-export type ChartFormatOpts = { isBytes?: boolean; isPercent?: boolean; isInt?: boolean };
+export type ChartFormatOpts = {
+  isBytes?: boolean;
+  isPercent?: boolean;
+  isInt?: boolean;
+  /** Rate charts: flat zero looks like a broken scale — show empty instead. */
+  emptyIfAllZero?: boolean;
+  emptyTitle?: string;
+  emptyDesc?: string;
+};
+
+export { seriesAllZero } from './systemFormat';
 
 function formatSeriesValue(v: number | null | undefined, opts?: ChartFormatOpts): string {
   if (v == null || Number.isNaN(Number(v))) return 'н/д';
@@ -62,6 +72,7 @@ function formatSeriesValue(v: number | null | undefined, opts?: ChartFormatOpts)
   return fmtNumber(Math.round(n));
 }
 
+/** Color marker + text label (never color-only). */
 function buildChartLegend(labels: string[], colors: string[]): HTMLDivElement {
   const legend = document.createElement('div');
   legend.className = 'chart-legend';
@@ -72,6 +83,7 @@ function buildChartLegend(labels: string[], colors: string[]): HTMLDivElement {
     const marker = document.createElement('span');
     marker.className = 'chart-legend-marker';
     marker.style.background = color;
+    marker.setAttribute('aria-hidden', 'true');
     const labelEl = document.createElement('span');
     labelEl.className = 'chart-legend-label';
     labelEl.textContent = label;

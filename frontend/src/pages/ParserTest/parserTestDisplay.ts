@@ -44,7 +44,8 @@ const PRESET_LABELS: Record<string, string> = {
 
 const ALLOW = new Set(['allow', 'accept', 'permit', 'permitted', 'pass', 'passed']);
 const BLOCK = new Set(['deny', 'denied', 'drop', 'dropped', 'block', 'blocked', 'reject', 'rejected']);
-const IPV4ISH = /\b\d{1,3}(?:\.\d{1,3}){3}\b/;
+const IPV4_TOKEN = /\b\d{1,3}(?:\.\d{1,3}){3}\b/;
+const IPV4_ALL = /\b\d{1,3}(?:\.\d{1,3}){3}\b/g;
 const NO_IPV4_PAIR = 'нет пары IPv4';
 
 export function parseRowStatus(row: {
@@ -86,6 +87,12 @@ export function formatMeasure(value?: number | null): string {
   return String(value);
 }
 
+/** Bytes without a key in the line are absent, not measured zero. */
+export function formatByteMeasure(value?: number | null, key?: string): string {
+  if (!(key || '').trim()) return '—';
+  return formatMeasure(value);
+}
+
 export function actionPresentation(raw?: string): { label: string; raw: string } {
   const rawText = (raw || '').trim();
   const key = rawText.toLowerCase();
@@ -95,9 +102,10 @@ export function actionPresentation(raw?: string): { label: string; raw: string }
   return { label: 'Неизвестно', raw: rawText };
 }
 
+/** Country from address lookup. Empty → short «нет» (label already says GeoIP/по адресу). */
 export function geoField(value?: string): string {
   const text = (value || '').trim();
-  return text || 'GeoIP: нет';
+  return text || 'нет';
 }
 
 export function bytesTitle(key?: string): string | undefined {
@@ -105,10 +113,27 @@ export function bytesTitle(key?: string): string | undefined {
   return text ? `Ключ в строке: ${text}` : undefined;
 }
 
+export function ipv4CountInLine(line?: string): number {
+  return (line || '').match(IPV4_ALL)?.length ?? 0;
+}
+
+export function skipMissingIpv4Pair(row: {
+  skipped?: boolean;
+  reason?: string;
+  line?: string;
+}): boolean {
+  if (!row.skipped) return false;
+  if ((row.reason || '').includes(NO_IPV4_PAIR)) return true;
+  // Older ShouldSkip left Reason empty; infer from the line only then.
+  if ((row.reason || '').trim()) return false;
+  return ipv4CountInLine(row.line) < 2;
+}
+
 export function skipIsWarn(row: { skipped?: boolean; reason?: string; line?: string }): boolean {
   if (!row.skipped) return false;
-  if ((row.reason || '').includes(NO_IPV4_PAIR)) return false;
-  return IPV4ISH.test(row.line || '');
+  const n = ipv4CountInLine(row.line);
+  if (skipMissingIpv4Pair(row)) return n > 0;
+  return IPV4_TOKEN.test(row.line || '');
 }
 
 export function presetLabel(vendor: string): string {
@@ -145,14 +170,55 @@ export function parserLinkId(row: Pick<ParseTestRow, 'parser_id' | 'vendor'>): s
   return row.parser_id?.trim() || row.vendor?.trim() || '';
 }
 
+export function vendorDisplayName(vendor?: string): string {
+  const text = (vendor || '').trim();
+  if (!text) return '—';
+  return PRESET_LABELS[text] || text;
+}
+
 export function resultIsStale(ranText: string | null, text: string, hasResult: boolean): boolean {
   return hasResult && ranText !== null && ranText !== text;
+}
+
+export function errorsChipLabel(count: number): string {
+  const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  return `${ruNoun(n, 'ошибка', 'ошибки', 'ошибок')}`;
+}
+
+function ruNoun(n: number, one: string, few: string, many: string): string {
+  const n10 = Math.abs(n) % 10;
+  const n100 = Math.abs(n) % 100;
+  if (n10 === 1 && n100 !== 11) return one;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+  return many;
+}
+
+export function humanizeSkipReason(
+  reason: string | undefined,
+  row: Pick<ParseTestRow, 'parser_id' | 'parser_name' | 'vendor'>,
+  names?: ReadonlyMap<string, string>,
+): string {
+  const text = (reason || '').trim();
+  if (!text) return '';
+  const name = parserDisplayName(row, names);
+  if (!name) return text;
+  const ids = [row.parser_id, row.vendor]
+    .map((v) => (v || '').trim())
+    .filter(Boolean)
+    .filter((id, i, arr) => arr.indexOf(id) === i);
+  let out = text;
+  for (const id of ids) {
+    if (id === name) continue;
+    out = out.split(`«${id}»`).join(`«${name}»`);
+    out = out.split(`[${id}]`).join(`[${name}]`);
+  }
+  return out;
 }
 
 export function parseTestSentence(row: ParseTestRow): string {
   const status = parseRowStatus(row);
   if (status === 'skipped') {
-    if ((row.reason || '').includes(NO_IPV4_PAIR)) {
+    if (skipMissingIpv4Pair(row)) {
       return 'Пропущено: нет пары IPv4 (источник и назначение).';
     }
     return 'Пропущено.';
@@ -206,6 +272,9 @@ export function normalizeParseSamples(data: unknown): Record<string, ParseSample
 export const PREFILL_KEY = 'nm.parserTest.prefill';
 export const DRAFT_KEY = 'nm.parserTest.draft';
 export const PREFILL_ACK_KEY = 'nm.parserTest.prefillAck';
+
+export const PRESET_REPLACE_CONFIRM =
+  'Заменить текст в поле примером? Текущий текст можно будет вернуть кнопкой «Вернуть».';
 
 export function readParserTestEditor(storage: Pick<Storage, 'getItem' | 'setItem'> | null): {
   text: string;

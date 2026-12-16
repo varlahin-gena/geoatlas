@@ -13,7 +13,11 @@ export function fmtBytes(bytes: unknown): string {
 }
 
 /** ISO → локаль ru-RU. timeZone — IANA (напр. Europe/Moscow); иначе пояс браузера. */
-export function fmtDate(iso: unknown, timeZone?: string): string {
+export function fmtDate(
+  iso: unknown,
+  timeZone?: string,
+  options?: { zoneName?: boolean },
+): string {
   if (!iso) return 'н/д';
   try {
     const d = new Date(String(iso));
@@ -24,7 +28,7 @@ export function fmtDate(iso: unknown, timeZone?: string): string {
     const tz = typeof timeZone === 'string' ? timeZone.trim() : '';
     if (tz) {
       opts.timeZone = tz;
-      opts.timeZoneName = 'short';
+      if (options?.zoneName !== false) opts.timeZoneName = 'short';
     }
     return d.toLocaleString('ru-RU', { ...opts, hourCycle: 'h23' });
   } catch {

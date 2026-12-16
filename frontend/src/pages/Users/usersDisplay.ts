@@ -4,13 +4,12 @@ export const LOGIN_HINT = '2–64 символа: латиница, цифры, 
 
 export const EMPTY_USERS_COPY = 'Создайте учётку оператору или на видеостену.';
 
-export const FIRST_LOGIN_LABEL = 'Сброс пароля при первом входе';
+export const FIRST_LOGIN_LABEL = 'Смена пароля при первом входе';
 
 export const NEXT_LOGIN_LABEL = 'Потребовать смену при следующем входе';
 
-export const SELF_ROLE_HINT = 'Свою роль здесь не меняют';
-
-const SELF_ENABLE_HINT = 'Свою учётку не выключают';
+/** One line under the self row — role/enable are disabled separately. */
+export const SELF_ROW_HINT = 'Свою роль и включение здесь не меняют';
 
 const LAST_ADMIN_HINT = 'Последний активный администратор';
 
@@ -38,7 +37,7 @@ const USER_API_ERRORS: Record<string, { text: string; field: UserFormField | nul
   'invalid full name': { text: 'Некорректное ФИО', field: null },
   'cannot delete your own account': { text: 'Нельзя удалить собственную учётку', field: null },
   'cannot disable your own account': { text: 'Нельзя выключить собственную учётку', field: null },
-  'auth not configured': { text: 'Вход на appliance не настроен', field: null },
+  'auth not configured': { text: 'Вход на систему не настроен', field: null },
   'internal error': { text: 'Внутренняя ошибка. Повторите позже', field: null },
 };
 
@@ -52,19 +51,49 @@ export function userApiErrorField(message: string): UserFormField | null {
   return hit?.field ?? null;
 }
 
+export const USERS_OFFLINE = 'Нет связи с сервером. Повторите запрос.';
+
 export function userFacingError(err: unknown, fallback = 'Ошибка'): string {
-  const raw = err instanceof Error ? err.message : fallback;
+  const name = err instanceof Error ? err.name : '';
+  const raw = err instanceof Error ? err.message : '';
+  if (
+    name === 'TypeError' ||
+    name === 'TimeoutError' ||
+    /failed to fetch|networkerror|load failed|network request failed|timeout|timed out/i.test(raw)
+  ) {
+    return USERS_OFFLINE;
+  }
   return userApiErrorRu(raw || fallback);
 }
 
 export function enableBlockHint(isSelf: boolean, lastActiveAdmin: boolean): string | null {
-  if (isSelf) return SELF_ENABLE_HINT;
+  if (isSelf) return null;
   if (lastActiveAdmin) return LAST_ADMIN_HINT;
   return null;
 }
 
 export function disableConfirmTitle(username: string): string {
   return `${username} не сможет войти`;
+}
+
+/** True when changing to/from Администратор — needs an explicit confirm. */
+export function roleChangeNeedsConfirm(
+  from: string,
+  to: string,
+  adminRole = 'administrator',
+): boolean {
+  return from === adminRole || to === adminRole;
+}
+
+export function roleConfirmTitle(
+  username: string,
+  from: string,
+  to: string,
+  adminRole = 'administrator',
+): string {
+  if (to === adminRole) return `Сделать ${username} администратором?`;
+  if (from === adminRole) return `Снять админку с ${username}?`;
+  return `Сменить роль ${username}?`;
 }
 
 export function userCreatedToast(username: string): string {

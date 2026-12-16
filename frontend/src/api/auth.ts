@@ -13,8 +13,8 @@ export async function fetchMe(): Promise<AuthUser | null> {
   }
 }
 
-export function login(username: string, password: string): Promise<AuthUser> {
-  return apiPost('/api/auth/login', { username, password });
+export function login(username: string, password: string, init?: RequestInit): Promise<AuthUser> {
+  return apiPost('/api/auth/login', { username, password }, init);
 }
 
 export function logout(): Promise<void> {

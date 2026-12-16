@@ -343,6 +343,12 @@ func (i *Index) Lookup(ipStr string) model.GeoLookup {
 	if v4 == nil {
 		return model.GeoLookup{Country: "Неизвестно"}
 	}
+	// Same enrichment everywhere: RFC1918 / special addresses are not placeable
+	// on the map (see «IP без GEO»). Do not return a country from a polluted
+	// range that happens to cover private space.
+	if v4.IsPrivate() || v4.IsLoopback() || v4.IsLinkLocalUnicast() || v4.IsMulticast() || v4.IsUnspecified() {
+		return model.GeoLookup{Country: "Неизвестно"}
+	}
 	ip := IPv4ToUint32(v4)
 	snap := i.loadSnapshot()
 	if snap == nil {

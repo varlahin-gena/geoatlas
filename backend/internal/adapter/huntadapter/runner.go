@@ -28,6 +28,7 @@ func (r MapRunner) RunMap(ctx context.Context, st hunts.MapState, timeout time.D
 		TimeRange:  hunts.TimeRangeForState(st, now),
 		Limit:      limit,
 		GroupBy:    st.GroupBy,
+		SubnetMask: st.SubnetMask,
 		Filter:     st.Filter,
 		Country:    st.Country,
 		Query:      st.Query,

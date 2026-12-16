@@ -34,6 +34,7 @@ type MapState struct {
 	PeriodFrom string `json:"period_from,omitempty"`
 	PeriodTo   string `json:"period_to,omitempty"`
 	GroupBy    string `json:"group_by"`
+	SubnetMask int    `json:"subnet_mask,omitempty"`
 	Filter     string `json:"filter"`
 	Query      string `json:"query,omitempty"`
 	Country    string `json:"country,omitempty"`

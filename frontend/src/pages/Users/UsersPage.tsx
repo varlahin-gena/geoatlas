@@ -13,9 +13,10 @@ import {
 import { useAuth } from '@/auth/AuthContext';
 import type { UserRole } from '@/api/types';
 import { ROLE_ADMIN, ROLE_OPERATOR } from '@/api/types';
-import { ROLE_GLOSS_RU, USER_ROLE_OPTIONS, roleHintRu } from '@/auth/roles';
+import { ROLE_GLOSS_RU, USER_ROLE_OPTIONS, roleLabelRu } from '@/auth/roles';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { EmptyState, TableLoadRows } from '@/components/Skeleton';
+import { AuthPasswordField } from '@/components/AuthPasswordField';
 import { ReauthField, ReauthModal } from '@/components/ReauthModal';
 import { useDialogDismiss } from '@/components/useDialogDismiss';
 import { useToast } from '@/components/Toast';
@@ -26,11 +27,13 @@ import {
   LOGIN_HINT,
   NEXT_LOGIN_LABEL,
   SELF_DELETE_HINT,
-  SELF_ROLE_HINT,
+  SELF_ROW_HINT,
   disableConfirmTitle,
   enableBlockHint,
   fmtUserCreated,
   passwordResetToast,
+  roleChangeNeedsConfirm,
+  roleConfirmTitle,
   userApiErrorField,
   userApiErrorRu,
   userCreatedToast,
@@ -39,6 +42,9 @@ import {
   type UserFormField,
 } from './usersDisplay';
 import './users.css';
+
+/** Directory can take 15–20s on appliance; don't flash false «stuck» at 5s. */
+const USERS_TABLE_STUCK_MS = 25_000;
 
 type FieldError = { field: UserFormField; text: string } | null;
 
@@ -86,21 +92,43 @@ export default function UsersPage() {
   const [disablePrompt, setDisablePrompt] = useState<string | null>(null);
   const [disableError, setDisableError] = useState('');
   const [fioBusy, setFioBusy] = useState<string | null>(null);
+  const [fioDrafts, setFioDrafts] = useState<Record<string, string>>({});
   const [rolePending, setRolePending] = useState<{ username: string; role: UserRole } | null>(null);
+  const [rolePrompt, setRolePrompt] = useState<{
+    username: string;
+    from: UserRole;
+    to: UserRole;
+  } | null>(null);
+  const [rolePromptError, setRolePromptError] = useState('');
   const [roleError, setRoleError] = useState<{ username: string; text: string } | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
       const data = await listUsers();
-      setUsers(data.users || []);
+      if (seq !== loadSeq.current) return;
+      const nextUsers = data.users || [];
+      setUsers(nextUsers);
+      setFioDrafts((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const row of nextUsers) {
+          const draft = next[row.username];
+          if (draft !== undefined && draft === (row.full_name || '')) {
+            delete next[row.username];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
       setError('');
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       setError(userFacingError(e));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, []);
 
@@ -154,35 +182,23 @@ export default function UsersPage() {
     setDisableError('');
   }
 
+  function closeRolePrompt() {
+    if (rolePending) return;
+    setRolePrompt(null);
+    setRolePromptError('');
+  }
+
   const createRef = useDialogDismiss<HTMLFormElement>(createOpen, createBusy, closeCreate);
   const resetRef = useDialogDismiss<HTMLFormElement>(!!resetTarget, resetBusy, closeReset);
   const disableRef = useDialogDismiss<HTMLFormElement>(!!disablePrompt, !!enableBusy, closeDisable);
-
-  useEffect(() => {
-    if (!menuFor || createOpen || resetTarget || deleteTarget || disablePrompt) return;
-    function onPointer(e: MouseEvent) {
-      if (menuRef.current?.contains(e.target as Node)) return;
-      setMenuFor(null);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setMenuFor(null);
-    }
-    document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuFor, createOpen, resetTarget, deleteTarget, disablePrompt]);
+  const rolePromptRef = useDialogDismiss<HTMLFormElement>(!!rolePrompt, !!rolePending, closeRolePrompt);
 
   function openCreate() {
-    setMenuFor(null);
     resetCreateForm();
     setCreateOpen(true);
   }
 
   function openReset(name: string) {
-    setMenuFor(null);
     setResetTarget(name);
     setResetPass('');
     setResetMust(true);
@@ -261,9 +277,9 @@ export default function UsersPage() {
     }
   }
 
-  async function onRoleChange(u: UserRow, next: string) {
+  function onRoleChange(u: UserRow, next: string) {
     const opt = USER_ROLE_OPTIONS.find((item) => item.value === next);
-    if (!opt || opt.value === u.role || rolePending) return;
+    if (!opt || opt.value === u.role || rolePending || rolePrompt) return;
     if (u.role === ROLE_ADMIN && opt.value !== ROLE_ADMIN && isEnabled(u) && enabledAdminCount <= 1) {
       setRoleError({
         username: u.username,
@@ -272,19 +288,32 @@ export default function UsersPage() {
       return;
     }
     setRoleError(null);
-    setRolePending({ username: u.username, role: opt.value });
+    if (roleChangeNeedsConfirm(u.role, opt.value, ROLE_ADMIN)) {
+      setRolePromptError('');
+      setRolePrompt({ username: u.username, from: u.role, to: opt.value });
+      return;
+    }
+    void commitRole(u.username, opt.value);
+  }
+
+  async function commitRole(username: string, next: UserRole) {
+    setRolePending({ username, role: next });
+    setRolePromptError('');
     try {
-      await updateUserRole(u.username, opt.value);
+      await updateUserRole(username, next);
       setUsers((list) =>
-        list.map((row) => (row.username === u.username ? { ...row, role: opt.value } : row)),
+        list.map((row) => (row.username === username ? { ...row, role: next } : row)),
       );
-      toast(`Роль ${u.username} обновлена`, 'success');
+      toast(`Роль ${username} обновлена`, 'success');
+      setRolePrompt(null);
       void load();
     } catch (err) {
       const raw = err instanceof Error ? err.message : 'Ошибка';
       const text = userFacingError(err);
-      if (userApiErrorField(raw) === 'role') {
-        setRoleError({ username: u.username, text });
+      if (rolePrompt?.username === username) {
+        setRolePromptError(text);
+      } else if (userApiErrorField(raw) === 'role') {
+        setRoleError({ username, text });
       } else {
         toast(text, 'error');
       }
@@ -299,7 +328,6 @@ export default function UsersPage() {
     if (!next && isSelf) return;
     if (!next && u.role === ROLE_ADMIN && isEnabled(u) && enabledAdminCount <= 1) return;
     if (!next) {
-      setMenuFor(null);
       setDisableError('');
       setDisablePrompt(u.username);
       return;
@@ -326,16 +354,46 @@ export default function UsersPage() {
     }
   }
 
-  async function onFioCommit(u: UserRow, value: string, input: HTMLInputElement) {
-    if (value === (u.full_name || '')) return;
+  function onFioDraft(username: string, value: string, server: string) {
+    setFioDrafts((prev) => {
+      if (value === server) {
+        if (prev[username] === undefined) return prev;
+        const next = { ...prev };
+        delete next[username];
+        return next;
+      }
+      if (prev[username] === value) return prev;
+      return { ...prev, [username]: value };
+    });
+  }
+
+  async function onFioCommit(u: UserRow) {
+    const server = u.full_name || '';
+    const value = fioDrafts[u.username] !== undefined ? fioDrafts[u.username] : server;
+    if (value === server) {
+      setFioDrafts((prev) => {
+        if (prev[u.username] === undefined) return prev;
+        const next = { ...prev };
+        delete next[u.username];
+        return next;
+      });
+      return;
+    }
     setFioBusy(u.username);
     try {
       await updateUserFullName(u.username, value);
+      setUsers((list) =>
+        list.map((row) => (row.username === u.username ? { ...row, full_name: value } : row)),
+      );
+      setFioDrafts((prev) => {
+        const next = { ...prev };
+        delete next[u.username];
+        return next;
+      });
       if (sameUser(me?.username, u.username)) void refresh();
       toast(`ФИО ${u.username} сохранено`, 'success');
       void load();
     } catch (err) {
-      input.value = u.full_name || '';
       toast(userFacingError(err), 'error');
     } finally {
       setFioBusy(null);
@@ -357,9 +415,10 @@ export default function UsersPage() {
         </div>
 
         <div className="card users-card">
-          <p id="users-role-gloss" className="users-role-gloss">
-            {ROLE_GLOSS_RU}
-          </p>
+          <details className="users-role-gloss">
+            <summary>Что означают роли</summary>
+            <p id="users-role-gloss">{ROLE_GLOSS_RU}</p>
+          </details>
           <div className="table-wrap">
             <table className="users-table">
               <thead>
@@ -382,6 +441,7 @@ export default function UsersPage() {
                     loading={loading}
                     error={error || undefined}
                     onRetry={() => void load()}
+                    stuckAfterMs={USERS_TABLE_STUCK_MS}
                   />
                 ) : users.length === 0 ? (
                   <tr>
@@ -407,6 +467,11 @@ export default function UsersPage() {
                     const shownRole =
                       rolePending?.username === u.username ? rolePending.role : u.role;
                     const roleBusy = rolePending?.username === u.username;
+                    const serverFio = u.full_name || '';
+                    const fioValue =
+                      fioDrafts[u.username] !== undefined ? fioDrafts[u.username] : serverFio;
+                    const fioDirty = fioValue !== serverFio;
+                    const fioSaving = fioBusy === u.username;
                     const targeted = isUsersRowTarget(focusUser, u.username);
                     const rowClass =
                       [enabled ? '' : 'users-row-disabled', targeted ? 'users-row-target' : '']
@@ -419,21 +484,37 @@ export default function UsersPage() {
                         className={rowClass}
                       >
                         <td data-label="ФИО">
-                          <input
-                            className="users-fio-input"
-                            defaultValue={u.full_name || ''}
-                            maxLength={200}
-                            placeholder="ФИО"
-                            aria-label={`ФИО ${u.username}`}
-                            aria-busy={fioBusy === u.username || undefined}
-                            readOnly={fioBusy === u.username}
-                            onBlur={(e) => void onFioCommit(u, e.target.value, e.target)}
-                          />
-                          {fioBusy === u.username ? (
-                            <span className="users-save-status" role="status">
-                              Сохранение…
-                            </span>
-                          ) : null}
+                          <div className="users-fio-cell">
+                            <input
+                              className="users-fio-input"
+                              value={fioValue}
+                              maxLength={200}
+                              placeholder="ФИО"
+                              aria-label={`ФИО ${u.username}`}
+                              aria-busy={fioSaving || undefined}
+                              readOnly={fioSaving}
+                              onChange={(e) => onFioDraft(u.username, e.target.value, serverFio)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && fioDirty && !fioSaving) {
+                                  e.preventDefault();
+                                  void onFioCommit(u);
+                                }
+                              }}
+                            />
+                            {fioSaving ? (
+                              <span className="users-save-status" role="status">
+                                Сохранение…
+                              </span>
+                            ) : fioDirty ? (
+                              <button
+                                type="button"
+                                className="btn ghost users-fio-save"
+                                onClick={() => void onFioCommit(u)}
+                              >
+                                Сохранить
+                              </button>
+                            ) : null}
+                          </div>
                         </td>
                         <td data-label="Логин">
                           <span className="users-login-cell">
@@ -442,8 +523,13 @@ export default function UsersPage() {
                               <span className="users-login-badges">
                                 {isSelf ? <span className="badge">Вы</span> : null}
                                 {u.must_reset_password ? (
-                                  <span className="badge reset">сброс при входе</span>
+                                  <span className="badge reset">смена при входе</span>
                                 ) : null}
+                              </span>
+                            ) : null}
+                            {isSelf ? (
+                              <span id={`users-self-hint-${u.username}`} className="users-block-hint">
+                                {SELF_ROW_HINT}
                               </span>
                             ) : null}
                           </span>
@@ -451,14 +537,16 @@ export default function UsersPage() {
                         <td data-label="Роль">
                           <div className="users-role-cell">
                             <select
-                              disabled={isSelf || rolePending !== null}
+                              disabled={isSelf || rolePending !== null || rolePrompt !== null}
                               value={shownRole}
                               aria-label={`Роль ${u.username}`}
                               aria-busy={roleBusy || undefined}
                               aria-describedby={
-                                isSelf ? 'users-role-gloss users-self-role-hint' : 'users-role-gloss'
+                                isSelf
+                                  ? `users-role-gloss users-self-hint-${u.username}`
+                                  : 'users-role-gloss'
                               }
-                              onChange={(e) => void onRoleChange(u, e.target.value)}
+                              onChange={(e) => onRoleChange(u, e.target.value)}
                             >
                               {USER_ROLE_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -469,13 +557,6 @@ export default function UsersPage() {
                             {roleBusy ? (
                               <span className="users-save-status" role="status">
                                 Сохранение…
-                              </span>
-                            ) : (
-                              <span className="users-role-hint">{roleHintRu(shownRole)}</span>
-                            )}
-                            {isSelf ? (
-                              <span id="users-self-role-hint" className="users-block-hint">
-                                {SELF_ROLE_HINT}
                               </span>
                             ) : null}
                             {roleError?.username === u.username ? (
@@ -493,16 +574,30 @@ export default function UsersPage() {
                                   type="checkbox"
                                   role="switch"
                                   checked={enabled}
-                                  disabled={enableBusy === u.username || (enabled && !!blockHint)}
+                                  disabled={
+                                    enableBusy === u.username ||
+                                    isSelf ||
+                                    (enabled && !!blockHint)
+                                  }
                                   aria-label={
                                     enabled ? `Выключить ${u.username}` : `Включить ${u.username}`
                                   }
-                                  aria-describedby={blockHint ? `enable-hint-${u.username}` : undefined}
+                                  aria-describedby={
+                                    isSelf
+                                      ? `users-self-hint-${u.username}`
+                                      : blockHint
+                                        ? `enable-hint-${u.username}`
+                                        : undefined
+                                  }
                                   onChange={(e) => onToggleEnabled(u, e.target.checked)}
                                 />
                                 <span className="users-switch-ui" aria-hidden="true" />
                               </label>
-                              {!enabled ? <span className="users-off-label">Не входит</span> : null}
+                              <span
+                                className={`users-enable-label${enabled ? '' : ' is-off'}`}
+                              >
+                                {enabled ? 'Входит' : 'Не входит'}
+                              </span>
                             </div>
                             {blockHint ? (
                               <span id={`enable-hint-${u.username}`} className="users-block-hint">
@@ -523,42 +618,24 @@ export default function UsersPage() {
                             >
                               Сбросить пароль
                             </button>
-                            <div
-                              className={`users-more${menuFor === u.username ? ' is-open' : ''}`}
-                              ref={menuFor === u.username ? menuRef : undefined}
+                            <button
+                              type="button"
+                              className="btn ghost danger"
+                              disabled={isSelf}
+                              title={isSelf ? SELF_DELETE_HINT : undefined}
+                              aria-label={
+                                isSelf
+                                  ? `${SELF_DELETE_HINT} (${u.username})`
+                                  : `Удалить ${u.username}`
+                              }
+                              onClick={() => {
+                                setDeleteError('');
+                                setDeleteReauth('');
+                                setDeleteTarget(u.username);
+                              }}
                             >
-                              <button
-                                type="button"
-                                className="btn ghost users-more-trigger"
-                                aria-label={`Действия для ${u.username}`}
-                                aria-haspopup="menu"
-                                aria-expanded={menuFor === u.username}
-                                onClick={() =>
-                                  setMenuFor((cur) => (cur === u.username ? null : u.username))
-                                }
-                              >
-                                …
-                              </button>
-                              {menuFor === u.username ? (
-                                <div className="users-more-menu" role="menu">
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="users-more-item is-danger"
-                                    disabled={isSelf}
-                                    onClick={() => {
-                                      setMenuFor(null);
-                                      setDeleteError('');
-                                      setDeleteReauth('');
-                                      setDeleteTarget(u.username);
-                                    }}
-                                  >
-                                    Удалить
-                                  </button>
-                                  {isSelf ? <p className="users-menu-hint">{SELF_DELETE_HINT}</p> : null}
-                                </div>
-                              ) : null}
-                            </div>
+                              Удалить
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -595,6 +672,8 @@ export default function UsersPage() {
                 id="cFio"
                 maxLength={200}
                 value={fio}
+                autoFocus
+                data-autofocus=""
                 onChange={(e) => setFio(e.target.value)}
                 placeholder="Иванов Иван Иванович"
                 disabled={createBusy}
@@ -605,8 +684,6 @@ export default function UsersPage() {
               <input
                 id="cUser"
                 required
-                autoFocus
-                data-autofocus=""
                 aria-invalid={createError?.field === 'username' || undefined}
                 aria-describedby={
                   createError?.field === 'username' ? 'cUser-error' : 'cUser-hint'
@@ -627,31 +704,29 @@ export default function UsersPage() {
                 </span>
               ) : null}
             </div>
-            <div className="field">
-              <label htmlFor="cPass">Пароль</label>
-              <input
-                id="cPass"
-                type="password"
-                required
-                autoComplete="new-password"
-                aria-invalid={createError?.field === 'password' || undefined}
-                aria-describedby={createError?.field === 'password' ? 'cPass-error' : 'cPass-hint'}
-                value={password}
-                disabled={createBusy}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setCreateError((err) => clearField(err, 'password'));
-                }}
-              />
-              <span id="cPass-hint" className="field-hint">
-                {PASSWORD_RULE_HINT}
+            <AuthPasswordField
+              id="cPass"
+              label="Пароль"
+              variant="field"
+              required
+              autoComplete="new-password"
+              ariaInvalid={createError?.field === 'password'}
+              ariaDescribedBy={createError?.field === 'password' ? 'cPass-error' : 'cPass-hint'}
+              value={password}
+              disabled={createBusy}
+              onChange={(value) => {
+                setPassword(value);
+                setCreateError((err) => clearField(err, 'password'));
+              }}
+            />
+            <span id="cPass-hint" className="field-hint">
+              {PASSWORD_RULE_HINT}
+            </span>
+            {createError?.field === 'password' ? (
+              <span id="cPass-error" className="field-error" role="alert">
+                {createError.text}
               </span>
-              {createError?.field === 'password' ? (
-                <span id="cPass-error" className="field-error" role="alert">
-                  {createError.text}
-                </span>
-              ) : null}
-            </div>
+            ) : null}
             <div className="field">
               <label htmlFor="cRole">Роль</label>
               <select
@@ -672,7 +747,7 @@ export default function UsersPage() {
                 ))}
               </select>
               <span id="create-role-gloss" className="field-hint">
-                {ROLE_GLOSS_RU}
+                {USER_ROLE_OPTIONS.find((opt) => opt.value === role)?.hint ?? ''}
               </span>
               {createError?.field === 'role' ? (
                 <span className="field-error" role="alert">
@@ -721,33 +796,29 @@ export default function UsersPage() {
             <h3 id="reset-user-title">
               Сброс пароля: <span>{resetTarget}</span>
             </h3>
-            <div className="field">
-              <label htmlFor="rPass">Новый пароль</label>
-              <input
-                id="rPass"
-                type="password"
-                required
-                autoComplete="new-password"
-                autoFocus
-                data-autofocus=""
-                aria-invalid={resetError?.field === 'password' || undefined}
-                aria-describedby={resetError?.field === 'password' ? 'rPass-error' : 'rPass-hint'}
-                value={resetPass}
-                disabled={resetBusy}
-                onChange={(e) => {
-                  setResetPass(e.target.value);
-                  setResetError((err) => clearField(err, 'password'));
-                }}
-              />
-              <span id="rPass-hint" className="field-hint">
-                {PASSWORD_RULE_HINT}
+            <AuthPasswordField
+              id="rPass"
+              label="Новый пароль"
+              variant="field"
+              required
+              autoComplete="new-password"
+              ariaInvalid={resetError?.field === 'password'}
+              ariaDescribedBy={resetError?.field === 'password' ? 'rPass-error' : 'rPass-hint'}
+              value={resetPass}
+              disabled={resetBusy}
+              onChange={(value) => {
+                setResetPass(value);
+                setResetError((err) => clearField(err, 'password'));
+              }}
+            />
+            <span id="rPass-hint" className="field-hint">
+              {PASSWORD_RULE_HINT}
+            </span>
+            {resetError?.field === 'password' ? (
+              <span id="rPass-error" className="field-error" role="alert">
+                {resetError.text}
               </span>
-              {resetError?.field === 'password' ? (
-                <span id="rPass-error" className="field-error" role="alert">
-                  {resetError.text}
-                </span>
-              ) : null}
-            </div>
+            ) : null}
             <label className="checkbox">
               <input
                 type="checkbox"
@@ -815,8 +886,59 @@ export default function UsersPage() {
               >
                 Отмена
               </button>
-              <button type="submit" className="btn primary" disabled={!!enableBusy}>
+              <button type="submit" className="btn danger" disabled={!!enableBusy}>
                 {enableBusy ? 'Выключение…' : 'Выключить'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {rolePrompt ? (
+        <div
+          className="modal-backdrop show"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeRolePrompt();
+          }}
+        >
+          <form
+            ref={rolePromptRef}
+            className="modal users-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="role-confirm-title"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void commitRole(rolePrompt.username, rolePrompt.to);
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="role-confirm-title">
+              {roleConfirmTitle(rolePrompt.username, rolePrompt.from, rolePrompt.to, ROLE_ADMIN)}
+            </h3>
+            <p className="hint">
+              {rolePrompt.to === ROLE_ADMIN
+                ? 'Администратор настраивает систему и управляет доступом.'
+                : `Роль станет: ${roleLabelRu(rolePrompt.to)}.`}
+            </p>
+            {rolePromptError ? (
+              <p className="field-error" role="alert">
+                {rolePromptError}
+              </p>
+            ) : null}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                data-autofocus=""
+                disabled={!!rolePending}
+                onClick={closeRolePrompt}
+              >
+                Отмена
+              </button>
+              <button type="submit" className="btn primary" disabled={!!rolePending}>
+                {rolePending ? 'Сохранение…' : 'Подтвердить'}
               </button>
             </div>
           </form>

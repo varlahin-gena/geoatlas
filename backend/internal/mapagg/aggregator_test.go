@@ -41,6 +41,10 @@ func TestIPGroupMetaHintedSubnetUsesCountryCenter(t *testing.T) {
 	if m.Key != "192.168.1.0/24" {
 		t.Fatalf("key = %q", m.Key)
 	}
+	m8 := IPGroupMetaHintedMask(stubGeo{}, "192.168.1.10", "subnet", LogGeoHint{}, 8)
+	if m8.Key != "192.0.0.0/8" {
+		t.Fatalf("/8 key = %q", m8.Key)
+	}
 	cLat, cLon, ok := model.CountryCenter("Germany")
 	if !ok {
 		t.Fatal("Germany center missing")

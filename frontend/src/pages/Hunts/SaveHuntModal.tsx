@@ -104,8 +104,8 @@ export function SaveHuntModal({ mapState, onClose }: Props) {
         >
           <h3 id={titleId}>Охота сохранена</h3>
           <p className="save-hunt-lead">
-            Вид карты записан как «{(name || '').trim()}». Расписание и ручной запуск — на странице
-            Охоты; срабатывание порога появится в Аномалиях.
+            Вид карты записан как «{(name || '').trim()}». Настройки и расписание (по умолчанию
+            выкл.) — на странице Охоты; срабатывание порога появится в Аномалиях.
           </p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={onClose}>

@@ -15,9 +15,11 @@ import { useDialogDismiss } from '@/components/useDialogDismiss';
 import { useToast } from '@/components/Toast';
 import { copyText } from '@/lib/clipboard';
 import { scopeLabel, TERM } from '@/lib/glossary';
-import { fmtDate } from '@/lib/format';
 import {
   EMPTY_TOKENS_COPY,
+  ENV_TOKENS_NEXT_STEPS,
+  ENV_TOKENS_SUMMARY,
+  RISK_ACK_DETAILS,
   RISK_ACK_LABEL,
   SCOPE_LADDER_HINT,
   SECRET_ONCE_HINT,
@@ -26,6 +28,7 @@ import {
   canDismissSecret,
   envTokenWarning,
   formatLastUsed,
+  formatTokenDate,
   formatTokenExpiry,
   isReauthPasswordMessage,
   needsRiskAck,
@@ -51,7 +54,7 @@ function scopeClass(scope: string): string {
 }
 
 export default function ApiTokensPage() {
-  const { toast } = useToast();
+  const { toast, dismissAll } = useToast();
   const [tokens, setTokens] = useState<TokenRow[]>([]);
   const [env, setEnv] = useState<TokenEnvStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,6 +67,7 @@ export default function ApiTokensPage() {
   const [secretTitle, setSecretTitle] = useState('Токен создан');
   const [secretCopied, setSecretCopied] = useState(false);
   const [secretWaived, setSecretWaived] = useState(false);
+  const [secretVisible, setSecretVisible] = useState(false);
   const [error, setError] = useState('');
   const [createError, setCreateError] = useState<{ field: 'name' | 'password' | 'ack' | 'form'; text: string } | null>(
     null,
@@ -169,8 +173,9 @@ export default function ApiTokensPage() {
       setSecret(data.secret || '');
       setSecretCopied(false);
       setSecretWaived(false);
+      setSecretVisible(false);
       resetCreateForm();
-      toast('Токен создан', 'success');
+      // Receipt modal is the success signal — skip toast (avoids stack with later revoke).
       void load();
     } catch (err) {
       const raw = err instanceof Error ? err.message : 'Не удалось создать';
@@ -197,8 +202,10 @@ export default function ApiTokensPage() {
     <SettingsLayout title="API-токены" plainTitle>
       <div className="page-content-inner narrow">
         <p className="page-lead">
-          Именованные токены для автоматизации. Секрет показывается один раз; отзыв сразу закрывает
-          доступ.
+          Именованные токены для автоматизации (область = права API, не география карты). Секрет
+          показывается один раз; в запросах — заголовок{' '}
+          <code className="api-tokens-inline-code">Authorization: Bearer …</code>. Отзыв сразу
+          закрывает доступ.
         </p>
         <div className="page-actions">
           <button type="button" className="btn primary" onClick={() => setCreateOpen(true)}>
@@ -251,28 +258,29 @@ export default function ApiTokensPage() {
                             {scopeLabel(t.scope)}
                           </span>
                         </td>
-                        <td className="api-tokens-date">{fmtDate(t.created_at)}</td>
+                        <td className="api-tokens-date">{formatTokenDate(t.created_at)}</td>
                         <td className={`api-tokens-date${exp.never ? ' is-never' : ''}`}>
-                          {exp.never ? 'без срока' : fmtDate(t.expires_at)}
+                          {exp.never ? 'без срока' : formatTokenDate(t.expires_at)}
                         </td>
                         <td className="api-tokens-date">{formatLastUsed(t.last_used_at)}</td>
                         <td className="actions">
                           <div className="api-tokens-row-actions">
                             <button
                               type="button"
-                              className="btn sm"
+                              className="btn ghost"
                               onClick={() => {
                                 setPendingAction({ type: 'rotate', token: t });
                                 setReauthPassword('');
                                 setActionError('');
                               }}
                             >
-                              Обновить секрет…
+                              Обновить секрет
                             </button>
                             <button
                               type="button"
-                              className="btn sm danger ghost"
+                              className="btn ghost danger"
                               onClick={() => {
+                                dismissAll();
                                 setPendingAction({ type: 'revoke', token: t });
                                 setReauthPassword('');
                                 setActionError('');
@@ -290,9 +298,17 @@ export default function ApiTokensPage() {
             </table>
           </div>
           {envWarn ? (
-            <p className="api-tokens-env-hint is-warn" role="status">
-              {envWarn}
-            </p>
+            <details className="api-tokens-env">
+              <summary>{ENV_TOKENS_SUMMARY}</summary>
+              <p className="api-tokens-env-hint is-warn" role="status">
+                {envWarn}
+              </p>
+              <ol className="api-tokens-env-steps">
+                {ENV_TOKENS_NEXT_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </details>
           ) : null}
         </div>
       </div>
@@ -322,7 +338,18 @@ export default function ApiTokensPage() {
               <h3 id={secretTitleId}>{secretTitle}</h3>
               <div className="api-tokens-secret-panel">
                 <p>{SECRET_ONCE_HINT}</p>
-                <code>{secret}</code>
+                <div className="api-tokens-secret-row">
+                  <code aria-label={secretVisible ? 'Секрет токена' : 'Секрет скрыт'}>
+                    {secretVisible ? secret : '•'.repeat(Math.min(40, Math.max(24, secret.length)))}
+                  </code>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={() => setSecretVisible((v) => !v)}
+                  >
+                    {secretVisible ? 'Скрыть' : 'Показать'}
+                  </button>
+                </div>
               </div>
               {!receiptReady ? (
                 <p className="api-tokens-receipt-gate" role="status">
@@ -330,20 +357,28 @@ export default function ApiTokensPage() {
                 </p>
               ) : null}
               <div className="modal-actions">
-                <button type="button" className="btn" onClick={() => setSecretWaived(true)}>
-                  {SECRET_WAIVE_LABEL}
-                </button>
-                <button type="button" className="btn primary" onClick={() => void onCopySecret()}>
-                  {secretCopied ? 'Скопировано' : 'Скопировать'}
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={!receiptReady}
-                  onClick={closeCreateModal}
-                >
-                  Готово
-                </button>
+                {secretWaived ? (
+                  <button type="button" className="btn primary" onClick={closeCreateModal}>
+                    Готово
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" className="btn" onClick={() => setSecretWaived(true)}>
+                      {SECRET_WAIVE_LABEL}
+                    </button>
+                    <button type="button" className="btn primary" onClick={() => void onCopySecret()}>
+                      {secretCopied ? 'Скопировано' : 'Скопировать'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!receiptReady}
+                      onClick={closeCreateModal}
+                    >
+                      Готово
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ) : (
@@ -355,6 +390,12 @@ export default function ApiTokensPage() {
               aria-labelledby={createTitleId}
               onSubmit={onCreate}
               onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+                if (createBusy || (riskNeeded && !riskAck) || !reauthPassword.trim()) return;
+                e.preventDefault();
+                e.currentTarget.requestSubmit();
+              }}
             >
               <h3 id={createTitleId}>Создать API-токен</h3>
               <p className="api-tokens-create-hint">{SCOPE_LADDER_HINT}</p>
@@ -373,7 +414,7 @@ export default function ApiTokensPage() {
                     setName(e.target.value);
                     if (createError?.field === 'name') setCreateError(null);
                   }}
-                  placeholder="ci-bot"
+                  placeholder="интеграция-карты"
                   autoFocus
                   data-autofocus=""
                   aria-invalid={createError?.field === 'name' ? true : undefined}
@@ -422,17 +463,23 @@ export default function ApiTokensPage() {
                 </select>
               </div>
               {riskNeeded ? (
-                <label className="checkbox api-tokens-risk-ack">
-                  <input
-                    type="checkbox"
-                    checked={riskAck}
-                    onChange={(e) => {
-                      setRiskAck(e.target.checked);
-                      if (createError?.field === 'ack') setCreateError(null);
-                    }}
-                  />
-                  <span>{RISK_ACK_LABEL}</span>
-                </label>
+                <div className="api-tokens-risk-block">
+                  <label className="checkbox api-tokens-risk-ack">
+                    <input
+                      type="checkbox"
+                      checked={riskAck}
+                      onChange={(e) => {
+                        setRiskAck(e.target.checked);
+                        if (createError?.field === 'ack') setCreateError(null);
+                      }}
+                    />
+                    <span>{RISK_ACK_LABEL}</span>
+                  </label>
+                  <details className="api-tokens-risk-more">
+                    <summary>Подробнее</summary>
+                    <p>{RISK_ACK_DETAILS}</p>
+                  </details>
+                </div>
               ) : null}
               {createError?.field === 'ack' ? (
                 <p className="field-error" role="alert">
@@ -455,6 +502,13 @@ export default function ApiTokensPage() {
                   type="submit"
                   className="btn primary"
                   disabled={createBusy || (riskNeeded && !riskAck) || !reauthPassword.trim()}
+                  title={
+                    !reauthPassword.trim()
+                      ? 'Введите текущий пароль'
+                      : riskNeeded && !riskAck
+                        ? 'Подтвердите расширенные права или бессрочный токен'
+                        : undefined
+                  }
                 >
                   {createBusy ? 'Создание…' : 'Создать'}
                 </button>
@@ -505,10 +559,12 @@ export default function ApiTokensPage() {
                 setSecret(data.secret || '');
                 setSecretCopied(false);
                 setSecretWaived(false);
+                setSecretVisible(false);
                 setCreateOpen(true);
-                toast('Секрет обновлён', 'success');
+                // Receipt modal carries status; no toast.
               } else {
                 await deleteToken(pendingAction.token.id, reauthPassword);
+                dismissAll();
                 toast(`Отозван «${pendingAction.token.name}»`, 'success');
               }
               setPendingAction(null);

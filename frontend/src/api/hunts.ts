@@ -5,6 +5,7 @@ export type HuntMapState = {
   period_from?: string;
   period_to?: string;
   group_by: string;
+  subnet_mask?: number;
   filter: string;
   query?: string;
   country?: string;

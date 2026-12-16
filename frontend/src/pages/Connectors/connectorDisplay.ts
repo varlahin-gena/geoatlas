@@ -13,10 +13,95 @@ export const CONNECTOR_ID_ERROR = `ID не подходит. ${CONNECTOR_ID_HINT
 
 export const CONNECTOR_OFFLINE = 'Нет связи с сервисом. Повторите запрос.';
 
-export const CONNECTOR_RESTART_LABEL = 'Перезапустить при применении';
+export const CONNECTOR_RESTART_LABEL = 'Перезапустить порт';
 
 export const CONNECTOR_RESTART_TITLE =
-  'Запишет выключение и снова включение. Порт перезапустится после «Применить».';
+  'Сработает после «Применить»: порт выключится и снова включится.';
+
+/** Stage toasts stay short — the dirty bar carries the Apply reminder. */
+export const CONNECTOR_STAGE_TOAST = 'Сохранено в конфиге. Примените, чтобы открыть порты.';
+
+const CYR_TO_LAT: Record<string, string> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  е: 'e',
+  ё: 'e',
+  ж: 'zh',
+  з: 'z',
+  и: 'i',
+  й: 'i',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'h',
+  ц: 'c',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sch',
+  ъ: '',
+  ы: 'y',
+  ь: '',
+  э: 'e',
+  ю: 'yu',
+  я: 'ya',
+};
+
+/** Builtin English API name → RU Operate label (id stays `default`). */
+export function connectorDisplayName(row: { id: string; name: string; builtin?: boolean }): string {
+  const name = (row.name || '').trim();
+  if (row.builtin && (row.id === 'default' || /^default\s+syslog$/i.test(name))) {
+    return 'Syslog по умолчанию';
+  }
+  return name || row.id;
+}
+
+/** Suggest a free CONNECTOR_ID_RE id from a human name. */
+export function suggestConnectorId(name: string, usedIds: Iterable<string>): string {
+  const used = new Set([...usedIds].map((id) => id.toLowerCase()));
+  let slug = '';
+  for (const ch of name.trim().toLowerCase()) {
+    if (/[a-z0-9]/.test(ch)) slug += ch;
+    else if (CYR_TO_LAT[ch]) slug += CYR_TO_LAT[ch];
+    else if (/[\s_-]/.test(ch)) slug += '-';
+  }
+  slug = slug.replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+  if (!slug || !/^[a-z]/.test(slug)) slug = `c-${slug || 'conn'}`.replace(/[^a-z0-9_-]/g, '');
+  slug = slug.slice(0, 32);
+  if (!CONNECTOR_ID_RE.test(slug)) slug = 'conn';
+  if (!used.has(slug)) return slug;
+  for (let i = 2; i < 100; i++) {
+    const suffix = String(i);
+    const base = slug.slice(0, Math.max(1, 32 - suffix.length - 1));
+    const candidate = `${base}-${suffix}`;
+    if (CONNECTOR_ID_RE.test(candidate) && !used.has(candidate)) return candidate;
+  }
+  return `c${Date.now().toString(36).slice(-6)}`;
+}
+
+/** Next free port in the published extra range, else empty string. */
+export function suggestConnectorPort(
+  usedPorts: Iterable<number>,
+  min: number,
+  max: number,
+): string {
+  if (!(min > 0 && max >= min)) return '';
+  const used = new Set([...usedPorts].map((p) => Number(p)).filter((p) => Number.isFinite(p)));
+  for (let p = min; p <= max; p++) {
+    if (!used.has(p)) return String(p);
+  }
+  return '';
+}
 
 /**
  * Last document that Apply actually reloaded.

@@ -22,13 +22,9 @@ export function AnomalyPeekPanel({ open, onClose, items, loading, onShowOnMap, o
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
+    // Esc: MapPage capture stack closes peek as one layer.
     panelRef.current?.querySelector<HTMLElement>('button, a')?.focus();
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -73,7 +69,7 @@ export function AnomalyPeekPanel({ open, onClose, items, loading, onShowOnMap, o
                 <div className="anomaly-item-actions">
                   <button
                     type="button"
-                    className="btn sm primary"
+                    className="btn sm"
                     disabled={!item.map && !fp}
                     onClick={() => onShowOnMap(item)}
                   >
@@ -81,7 +77,7 @@ export function AnomalyPeekPanel({ open, onClose, items, loading, onShowOnMap, o
                   </button>
                   {fp ? (
                     <button type="button" className="btn sm" onClick={() => void onAck(fp)}>
-                      Скрыть
+                      Снять
                     </button>
                   ) : null}
                 </div>

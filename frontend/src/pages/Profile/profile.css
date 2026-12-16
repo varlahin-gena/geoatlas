@@ -136,6 +136,30 @@
   color: var(--text-dim);
 }
 
+.profile-password-link {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.profile-password-link a {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.profile-password-link a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.profile-password-link .profile-note {
+  display: inline;
+  margin: 0;
+}
+
 .profile-form .btn.primary {
   align-self: flex-start;
   min-height: 40px;

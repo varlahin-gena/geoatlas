@@ -3,6 +3,14 @@ export type ParseErrorKind = 'unknown' | 'unparsed' | 'skipped' | 'other';
 
 const PARSER_LIST_RE = /парсером\(ами\)\s*\[([^\]]+)\]/i;
 
+const PARSER_LABELS: Record<string, string> = {
+  usergate: 'UserGate',
+  fortigate: 'FortiGate',
+  'cisco-asa': 'Cisco ASA',
+  'cisco-ftd': 'Cisco FTD',
+  generic: 'Ключ=значение',
+};
+
 /** Parser ids mentioned in a backend reason, e.g. `[generic, usergate]`. */
 export function parseErrorParsers(raw?: string): string[] {
   const match = PARSER_LIST_RE.exec((raw || '').trim());
@@ -11,6 +19,24 @@ export function parseErrorParsers(raw?: string): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+export function parserDisplayName(
+  id?: string,
+  names?: ReadonlyMap<string, string>,
+): string {
+  const key = (id || '').trim();
+  if (!key) return '';
+  const fromList = names?.get(key)?.trim();
+  if (fromList) return fromList;
+  return PARSER_LABELS[key] || key;
+}
+
+export function formatParserList(
+  parsers: string[],
+  names?: ReadonlyMap<string, string>,
+): string {
+  return parsers.map((id) => parserDisplayName(id, names)).filter(Boolean).join(', ');
 }
 
 export function parseErrorKind(raw?: string): ParseErrorKind {
@@ -40,13 +66,16 @@ export function parseErrorKind(raw?: string): ParseErrorKind {
 }
 
 /** Short human label for parse-error reason; full text stays available via title. */
-export function parseErrorReasonLabel(raw?: string): string {
+export function parseErrorReasonLabel(
+  raw?: string,
+  names?: ReadonlyMap<string, string>,
+): string {
   const text = (raw || '').trim();
   if (!text) return 'н/д';
 
   const kind = parseErrorKind(text);
   const parsers = parseErrorParsers(text);
-  const parserList = parsers.length ? parsers.join(', ') : '';
+  const parserList = formatParserList(parsers, names);
 
   if (kind === 'unknown') return 'Формат не распознан';
   if (kind === 'unparsed') return parserList ? `Не разобрано · ${parserList}` : 'Не разобрано';
@@ -73,13 +102,17 @@ export function parseErrorFilterQuery(raw?: string): string {
 }
 
 /** One-line triage hint under the chips / lead. */
-export function parseErrorTriageHint(kind: ParseErrorKind, parsers: string[]): string {
+export function parseErrorTriageHint(
+  kind: ParseErrorKind,
+  parsers: string[],
+  names?: ReadonlyMap<string, string>,
+): string {
   if (kind === 'unknown') {
     return 'Формат не распознан — строку можно удалить как шум или добавить парсер в «Парсеры».';
   }
   if (kind === 'unparsed') {
-    const who = parsers[0] ? `«${parsers[0]}»` : 'парсер';
-    return `Формат узнал ${who}, но поля карты не собрались — откройте парсер и проверьте сопоставление / dry-run.`;
+    const who = parsers[0] ? `«${parserDisplayName(parsers[0], names)}»` : 'парсер';
+    return `Формат узнал ${who}, но поля карты не собрались — откройте парсер и проверьте сопоставление / проверочный разбор.`;
   }
   if (kind === 'skipped') {
     return 'Строка осознанно пропущена (например, нет пары IPv4) — обычно не чинят парсер.';
@@ -105,7 +138,9 @@ export function invisibleRawNotes(raw?: string): string[] {
   const notes: string[] = [];
   const text = raw || '';
   if (!text) return notes;
-  if (text.charCodeAt(0) === 0xfeff) notes.push('BOM (U+FEFF) в начале строки');
+  if (text.charCodeAt(0) === 0xfeff) {
+    notes.push('BOM в начале строки — служебный маркер, часто ломает разбор');
+  }
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (c <= 0x1f && c !== 0x09 && c !== 0x0a && c !== 0x0d) {
@@ -116,15 +151,22 @@ export function invisibleRawNotes(raw?: string): string[] {
   return notes;
 }
 
+export type ParseErrorCluster = {
+  label: string;
+  count: number;
+  kind: ParseErrorKind;
+  filter: string;
+  parsers: string[];
+  sampleReason: string;
+};
+
 export function parseErrorReasonCounts(
   rows: { reason?: string }[],
-): { label: string; count: number; kind: ParseErrorKind; filter: string; parsers: string[]; sampleReason: string }[] {
-  const map = new Map<
-    string,
-    { label: string; count: number; kind: ParseErrorKind; filter: string; parsers: string[]; sampleReason: string }
-  >();
+  names?: ReadonlyMap<string, string>,
+): ParseErrorCluster[] {
+  const map = new Map<string, ParseErrorCluster>();
   for (const row of rows) {
-    const label = parseErrorReasonLabel(row.reason);
+    const label = parseErrorReasonLabel(row.reason, names);
     const prev = map.get(label);
     if (prev) {
       prev.count += 1;

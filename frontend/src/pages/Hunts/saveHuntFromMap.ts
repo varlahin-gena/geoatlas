@@ -18,17 +18,20 @@ const DEFAULT_SCHEDULE = {
 /** One-line default name from the current map snapshot. */
 export function suggestHuntName(map: HuntMapState): string {
   const place = extractHuntPlace(map);
+  const period = huntPeriodLabel(map.period || '1d');
   const parts: string[] = [];
   if (place) {
     parts.push(place);
   } else {
-    parts.push(huntPeriodLabel(map.period || '1d'));
-    if (map.query?.trim()) parts.push('поиск');
+    parts.push(huntGroupLabel(map.group_by));
   }
+  parts.push(period);
   if (map.filter && map.filter !== 'all') {
     parts.push(huntFilterLabel(map.filter));
+  } else if (!place && map.query?.trim()) {
+    parts.push('поиск');
   }
-  return parts.join(', ');
+  return parts.join(' · ');
 }
 
 /** Short facts shown under the name field. */
@@ -63,7 +66,7 @@ export async function saveHuntFromMap(
       map: mapState,
       schedule: DEFAULT_SCHEDULE,
     });
-    toast('Охота сохранена — расписание на странице Охоты', 'success');
+    // Success UI is the modal fork (карта / Охоты) — no duplicate toast.
     return true;
   } catch (e) {
     toast(huntOperatorError(e, 'Не удалось сохранить охоту'), 'error');
