@@ -213,8 +213,8 @@
   border-right: 1px solid var(--border);
 }
 
-.anomaly-engine-confirm-backdrop {
-  z-index: var(--z-modal);
+.modal-backdrop.anomaly-engine-confirm-backdrop {
+  z-index: calc(var(--z-modal) + 20);
 }
 
 .anomaly-engine-confirm {
@@ -846,9 +846,15 @@
 .anomalies-table {
   table-layout: fixed;
   width: 100%;
-  /* No min-width: fixed layout + 15rem actions was forcing horizontal scroll
-     even when the viewport had spare space. */
-  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  /* Sum of the brief columns, including a 16rem description. Wider than the
+     pane scrolls inside .table-wrap instead of crushing the sentence. */
+  min-width: 72rem;
+}
+
+.anomalies-table:not(.is-dense) {
+  min-width: 94rem;
 }
 
 .anomalies-table th,
@@ -866,7 +872,7 @@
 }
 
 .anomalies-table .anomaly-col-detected {
-  width: 6.5rem;
+  width: 7.5rem;
 }
 
 .anomalies-table .anomaly-col-type {
@@ -884,8 +890,8 @@
 }
 
 .anomalies-table .anomaly-col-desc {
-  width: auto;
-  min-width: 14rem;
+  width: 16rem;
+  min-width: 16rem;
 }
 
 .anomalies-table .anomaly-col-src,
@@ -903,7 +909,35 @@
 }
 
 .anomalies-table .anomaly-col-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
   width: 14.5rem;
+  min-width: 14.5rem;
+  background: var(--panel);
+  box-shadow: -1px 0 0 var(--border);
+}
+
+.anomalies-table thead .anomaly-col-actions {
+  z-index: 2;
+  background: var(--panel-2);
+}
+
+.anomalies-table tbody tr:hover > .anomaly-col-actions {
+  background: var(--panel-2);
+}
+
+.anomalies-table tr.is-focused > td.anomaly-col-actions {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+
+.anomaly-detected-clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.anomaly-detected-rel {
+  white-space: nowrap;
 }
 
 .anomaly-period-control {
@@ -1126,9 +1160,11 @@
   border-color: color-mix(in srgb, var(--red) 45%, var(--border));
 }
 
-.anomaly-confirm-timer {
-  font-variant-numeric: tabular-nums;
-  min-width: 2.25rem;
+.anomaly-confirm-note {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--text);
+  white-space: normal;
 }
 
 .anomalies-table tr.is-focused > td {
@@ -1137,7 +1173,8 @@
 
 .anomalies-table td.actions {
   display: table-cell;
-  width: 11rem;
+  width: 14.5rem;
+  min-width: 14.5rem;
   white-space: nowrap;
   vertical-align: middle;
   text-align: right;
@@ -1509,6 +1546,21 @@ body.page-admin .anomaly-exclude-sheet.search-box {
 
 /* Phone triage: card list instead of 10-col scroll maze. */
 @media (max-width: 640px) {
+  .anomalies-table,
+  .anomalies-table.is-dense,
+  .anomalies-table:not(.is-dense) {
+    min-width: 0;
+  }
+
+  .anomalies-table .anomaly-col-desc,
+  .anomalies-table .anomaly-col-actions,
+  .anomalies-table td.actions {
+    width: auto;
+    min-width: 0;
+    position: static;
+    box-shadow: none;
+  }
+
   .anomalies-table thead {
     display: none;
   }

@@ -27,7 +27,7 @@ import {
 } from './nav';
 import { NavIcon, NAV_ICONS } from './navIcons';
 import { useSidebarCollapsed } from './useSidebarCollapsed';
-import type { NavBadges } from './useNavBadges';
+import { ANOMALY_NAV_QUEUE_LABEL, type NavBadges } from './useNavBadges';
 
 const SUBGROUP_LS_PREFIX = 'ga.nav.subgroup.';
 
@@ -67,7 +67,12 @@ function NavLinkItem({
 }) {
   const className = `side-btn${active ? ' active' : ''}${nested ? ' nav-nested-link' : ''}`;
   const name = navItemTitle(item);
-  const title = badge ? `${name} (${badge})` : name;
+  const title =
+    item.href === '/anomalies' && badge
+      ? `${name}: ${badge} ${ANOMALY_NAV_QUEUE_LABEL}`
+      : badge
+        ? `${name} (${badge})`
+        : name;
   const content = (
     <>
       <NavIcon kind={NAV_ICONS[item.href] || 'map'} />

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   anomalySkipRu,
   clampNumber,
+  engineChangeLines,
   engineDirtyParts,
   engineDirtySummaryRu,
   humanizeExclusionQuery,
@@ -55,6 +56,43 @@ describe('anomalyEngineDisplay', () => {
     expect(
       thresholdImpactSummary({ port_scan_ports: 60 }, { port_scan_ports: 50 }, ['port_scan_ports']),
     ).toMatch(/мягче/);
+    expect(
+      thresholdImpactSummary(
+        { new_country_min: 8 },
+        { new_country_min: 5 },
+        ['new_country_min'],
+      ),
+    ).toMatch(/мягче/);
+    expect(
+      thresholdImpactSummary(
+        { new_country_min: 999999 },
+        { new_country_min: 5 },
+        ['new_country_min'],
+      ),
+    ).toMatch(/почти не сработает/);
+  });
+
+  it('names the actual unsaved edits', () => {
+    const lines = engineChangeLines(
+      {
+        enabled: true,
+        scan_interval_min: 6,
+        learning_days: 3,
+        suppress_hours: 24,
+      },
+      {
+        enabled: true,
+        scan_interval_min: 5,
+        learning_days: 3,
+        suppress_hours: 24,
+      },
+      { port_scan_ports: 30, new_country_min: 5 },
+      { port_scan_ports: 40, new_country_min: 5 },
+      true,
+    );
+    expect(lines).toContain('Интервал 5 → 6 мин');
+    expect(lines.some((line) => line.includes('40 → 30'))).toBe(true);
+    expect(lines.some((line) => line.includes('new_country'))).toBe(false);
   });
 
   it('summarizes dirty parts in RU', () => {

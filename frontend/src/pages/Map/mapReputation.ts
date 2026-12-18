@@ -26,8 +26,11 @@ export function lineMatchesReputation(
   categories: Set<string>,
   lists: Set<string>,
   side: RepFilterSide,
+  hitsOnly = false,
 ): boolean {
-  if (!categories.size && !lists.size) return true;
+  if (!categories.size && !lists.size) {
+    return hitsOnly ? lineHasReputationHits(line) : true;
+  }
   const srcOk = hitsMatchFilters(line.src_reputation, categories, lists);
   const dstOk = hitsMatchFilters(line.dst_reputation, categories, lists);
   switch (side) {

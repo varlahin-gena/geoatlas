@@ -7,7 +7,7 @@ import { roleLabelRu } from '@/auth/roles';
 import { themeLabel } from '@/auth/theme';
 import { ReauthModal } from '@/components/ReauthModal';
 import { useToast } from '@/components/Toast';
-import { ruCardinal } from '@/lib/format';
+import { healthPillView } from '@/pages/System/systemFormat';
 import { usePolling } from '@/lib/usePolling';
 import { filterNav, PAGE_NAV } from './nav';
 import { NavSections } from './NavSections';
@@ -216,6 +216,7 @@ export function SystemHealthPill() {
   const [text, setText] = useState('загрузка…');
   const [level, setLevel] = useState<'ok' | 'warn' | 'bad' | null>(null);
   const [title, setTitle] = useState('Состояние системы');
+  const [href, setHref] = useState('/system');
 
   usePolling(
     async (signal) => {
@@ -223,22 +224,21 @@ export function SystemHealthPill() {
         const data = await fetchSystemStatus({ signal });
         if (signal.aborted) return;
         const alerts = data.alerts || [];
-        const count = alerts.length;
         const lvl = (data.level || 'ok').toLowerCase();
-        const alertTitle = alerts
-          .map((a) => `[${a.level || ''}] ${a.target || ''}: ${a.message || ''}`)
-          .join('\n');
+        const view = healthPillView(lvl, alerts);
+        setHref(view.href);
         if (lvl === 'error') {
           setLevel('bad');
-          setText(ruCardinal(count, 'проблема', 'проблемы', 'проблем'));
-          setTitle(alertTitle || 'Есть проблемы');
+          setText(view.text);
+          setTitle(view.title);
         } else if (lvl === 'warn') {
           setLevel('warn');
-          setText(`${count} предупр.`);
-          setTitle(alertTitle || 'Есть предупреждения');
+          setText(view.text);
+          setTitle(view.title);
         } else {
           setLevel('ok');
           setText('Система ОК');
+          setHref('/system');
           setTitle(isAdmin ? 'Кликни, чтобы открыть мониторинг' : 'Состояние системы');
         }
       } catch (e) {
@@ -256,16 +256,18 @@ export function SystemHealthPill() {
   const content = (
     <>
       <span>{text}</span>
-      <svg className="status-pill-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
-      </svg>
+      {isAdmin ? (
+        <svg className="status-pill-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      ) : null}
     </>
   );
 
   if (isAdmin) {
     return (
       <Link
-        to="/system"
+        to={href}
         className={cls}
         style={{ textDecoration: 'none', cursor: 'pointer' }}
         title={title}

@@ -31,6 +31,8 @@ export type MapFiltersPanelProps = {
     setRepSide: (v: RepFilterSide) => void;
     repColorArcs: boolean;
     setRepColorArcs: (v: boolean) => void;
+    repHitsOnly: boolean;
+    setRepHitsOnly: (v: boolean) => void;
     repTree: Record<string, Set<string>>;
   };
   /** Quiet status (e.g. anomaly baseline learning). */
@@ -43,6 +45,7 @@ export function countActiveMapFilters(opts: {
   filter: string;
   repFilterCount: number;
   repColorArcs: boolean;
+  repHitsOnly?: boolean;
   hideIntraCountry: boolean;
   focusedCountry?: string | null;
 }): number {
@@ -64,6 +67,7 @@ export function describeActiveMapFilters(opts: {
   filter: string;
   repFilterCount: number;
   repColorArcs: boolean;
+  repHitsOnly?: boolean;
   hideIntraCountry: boolean;
   search?: string;
   focusedCountry?: string | null;
@@ -75,6 +79,7 @@ export function describeActiveMapFilters(opts: {
   setRepLists?: Dispatch<SetStateAction<Set<string>>>;
   setRepSide?: (v: RepFilterSide) => void;
   setRepColorArcs?: (v: boolean) => void;
+  setRepHitsOnly?: (v: boolean) => void;
   setSearch?: (v: string) => void;
   clearFocusedCountry?: () => void;
 }): ActiveMapFilterChip[] {
@@ -114,6 +119,13 @@ export function describeActiveMapFilters(opts: {
       id: 'filter-blocked',
       label: 'Только блокировки',
       clear: () => opts.setFilter?.('all'),
+    });
+  }
+  if (opts.repHitsOnly) {
+    chips.push({
+      id: 'repHits',
+      label: 'Только с репутацией',
+      clear: () => opts.setRepHitsOnly?.(false),
     });
   }
   if (opts.repFilterCount > 0) {
@@ -212,6 +224,8 @@ export function MapFiltersPanel({
     setRepSide,
     repColorArcs,
     setRepColorArcs,
+    repHitsOnly,
+    setRepHitsOnly,
     repTree,
   } = reputation;
 
@@ -324,13 +338,22 @@ export function MapFiltersPanel({
         <div className="map-chrome-panel-section">
           <div className="map-chrome-panel-label">Репутация</div>
           {!ipMode ? (
-            <button
-              type="button"
-              className="map-chrome-inline-action"
-              onClick={() => setGroupBy('ip')}
-            >
-              Переключить на IP
-            </button>
+            <>
+              <p className="map-chrome-hint">Репутация считается по IP. Карта перейдёт с городов на адреса.</p>
+              <button
+                type="button"
+                className="map-chrome-inline-action"
+                onClick={() => {
+                  const ok = window.confirm(
+                    'Репутация считается по IP. Карта перейдёт с городов на адреса. Продолжить?',
+                  );
+                  if (!ok) return;
+                  setGroupBy('ip');
+                }}
+              >
+                Переключить на IP
+              </button>
+            </>
           ) : (
             <>
               <div className="rep-menu-side">
@@ -346,6 +369,14 @@ export function MapFiltersPanel({
                   <option value="both">оба конца</option>
                 </select>
               </div>
+              <label className="rep-color-toggle">
+                <input
+                  type="checkbox"
+                  checked={repHitsOnly}
+                  onChange={(e) => setRepHitsOnly(e.target.checked)}
+                />
+                Только дуги с репутацией
+              </label>
               <label className="rep-color-toggle">
                 <input
                   type="checkbox"

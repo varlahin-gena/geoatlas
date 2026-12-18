@@ -3,6 +3,7 @@ import {
   mapFetchLimit,
   mapServerScope,
   parseMapViewSearch,
+  parseReputationHandoff,
   serializeMapViewSearch,
 } from './mapQuery';
 
@@ -121,6 +122,11 @@ describe('map view query string', () => {
     expect(parseMapViewSearch(sp, { groupBy: 'country' }).groupBy).toBe('country');
     expect(parseMapViewSearch(sp, { groupBy: 'city_country' }).groupBy).toBe('city_country');
     expect(parseMapViewSearch(sp).groupBy).toBe('city');
+  });
+
+  it('parses reputation handoff flag', () => {
+    expect(parseReputationHandoff(new URLSearchParams('group=ip&rep=1'))).toBe(true);
+    expect(parseReputationHandoff(new URLSearchParams('group=ip'))).toBe(false);
   });
 
   it('URL group wins over user default', () => {

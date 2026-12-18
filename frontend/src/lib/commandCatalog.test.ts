@@ -66,6 +66,12 @@ describe('buildCommandCatalog', () => {
     expect(cmds.some((c) => c.id.startsWith('map:'))).toBe(false);
   });
 
+  it('adds reputation commands on reputation route', () => {
+    const cmds = buildCommandCatalog({ ...baseCtx, pathname: '/reputation' });
+    expect(cmds.some((c) => c.id === 'rep:add')).toBe(true);
+    expect(cmds.some((c) => c.id === 'rep:refresh')).toBe(true);
+  });
+
   it('adds map commands on map route', () => {
     const cmds = buildCommandCatalog({ ...baseCtx, pathname: '/' });
     expect(cmds.some((c) => c.id === 'map:reset-filters')).toBe(true);

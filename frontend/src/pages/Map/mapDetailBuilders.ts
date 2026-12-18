@@ -24,11 +24,22 @@ const colorByStatus: Record<string, string> = {
 const statusLabelRu: Record<string, string> = {
   allowed: 'Разрешено',
   allow: 'Разрешено',
+  accept: 'Разрешено',
+  accepted: 'Разрешено',
+  pass: 'Разрешено',
+  permit: 'Разрешено',
+  permitted: 'Разрешено',
   blocked: 'Заблокировано',
   block: 'Заблокировано',
   deny: 'Заблокировано',
+  denied: 'Заблокировано',
   drop: 'Заблокировано',
+  dropped: 'Заблокировано',
   reject: 'Заблокировано',
+  rejected: 'Заблокировано',
+  reset: 'Заблокировано',
+  discard: 'Заблокировано',
+  discarded: 'Заблокировано',
   unknown: 'Неизвестно',
 };
 
@@ -37,6 +48,18 @@ function firewallActionLabelRu(action: string | undefined | null): string {
   const key = (action || '').trim().toLowerCase();
   if (!key) return '';
   return statusLabelRu[key] || action || '';
+}
+
+function firewallActionKnown(action: string | undefined | null): boolean {
+  const key = (action || '').trim().toLowerCase();
+  return !!key && key in statusLabelRu;
+}
+
+/** Sentence form for the chip: «разрешено», not a bare vendor verb. */
+function firewallActionSentence(action: string | undefined | null): string {
+  const label = firewallActionLabelRu(action);
+  if (!label || !firewallActionKnown(action)) return label;
+  return label.charAt(0).toLocaleLowerCase('ru-RU') + label.slice(1);
 }
 
 export interface LineDetailOpts {
@@ -63,7 +86,7 @@ function lineEndpointView(
   const primary = coarse && showLabel ? side.label || side.key : side.key;
   const bits: string[] = [];
   if (!coarse && showLabel) bits.push(side.label || '');
-  if (side.port) bits.push(`порт ${side.port}`);
+  if (side.port) bits.push(coarse ? `пример порта ${side.port}` : `порт ${side.port}`);
   if (side.zone) bits.push(side.zone);
   if (side.city && groupBy !== 'city' && groupBy !== 'city_country') bits.push(side.city);
   if (groupBy !== 'country' && groupBy !== 'continent') {
@@ -91,6 +114,7 @@ export function buildLineDetail(
   const statusColor = colorByStatus[status] || '';
   const statusLabel = statusLabelRu[status] || status || 'н/д';
   const lastActionLabel = firewallActionLabelRu(line.last_action);
+  const lastActionSentence = firewallActionSentence(line.last_action);
 
   const srcView = lineEndpointView(
     {
@@ -139,8 +163,8 @@ export function buildLineDetail(
   ];
 
   const chips = [line.proto, line.rule, line.device].filter((v): v is string => !!v);
-  if (lastActionLabel && lastActionLabel !== statusLabel) {
-    chips.push(`Последнее: ${lastActionLabel}`);
+  if (lastActionSentence && lastActionLabel !== statusLabel) {
+    chips.push(`Последнее событие: ${lastActionSentence}`);
   }
 
   return {

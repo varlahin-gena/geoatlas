@@ -28,6 +28,7 @@ import {
   anomalyOperatorError,
   anomalySkipRu,
   clampNumber,
+  engineChangeLines,
   engineDirtyParts,
   engineDirtySummaryRu,
   humanizeExclusionQuery,
@@ -63,10 +64,12 @@ type EngineConfirmKind =
 
 function EngineConfirmModal({
   kind,
+  changes,
   onClose,
   onConfirm,
 }: {
   kind: EngineConfirmKind;
+  changes: string[];
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -82,6 +85,7 @@ function EngineConfirmModal({
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
         return;
       }
@@ -105,23 +109,31 @@ function EngineConfirmModal({
     };
   }, [onClose]);
 
+  const changeText = changes.length ? changes.join('\n') : '';
   let title = '';
   let lead = '';
   let confirmLabel = 'Подтвердить';
+  let cancelLabel = 'Отмена';
   let danger = false;
   if (kind === 'disable') {
     title = 'Выключить поиск аномалий?';
-    lead = COPY.engineDisableConfirm.replace(/^Выключить поиск аномалий\?\n?/, '');
-    confirmLabel = 'Выключить';
-    danger = true;
+    lead = COPY.engineDisableConfirm;
+    confirmLabel = 'Выключить в черновике';
   } else if (kind === 'discard') {
-    title = 'Отменить несохранённые правки?';
-    lead = 'Изменения на странице будут сброшены.';
-    confirmLabel = 'Отменить правки';
+    title = 'Сбросить несохранённые правки?';
+    lead = changeText || 'Изменения на странице будут сброшены.';
+    cancelLabel = 'Остаться с правками';
+    confirmLabel = 'Сбросить правки';
   } else if (kind === 'reset-thresholds') {
     title = 'Вернуть пороги профиля?';
+    const rest = changes.filter((line) =>
+      /^(Интервал|Привыкание|Повтор|Поиск|Исключение|Источники)/.test(line),
+    );
     lead =
       'Вернуть только пороги чувствительности к профилю установки? Исключения и расписание не трогаем. Потребуется «Сохранить».';
+    if (rest.length) {
+      lead += `\n«Сохранить» также запишет:\n${rest.join('\n')}`;
+    }
     confirmLabel = 'Вернуть пороги';
   } else if (kind === 'close-exclusion') {
     title = 'Закрыть конструктор?';
@@ -129,7 +141,7 @@ function EngineConfirmModal({
     confirmLabel = 'Закрыть';
   } else {
     title = 'Уйти без сохранения?';
-    lead = COPY.engineDirtyLeave;
+    lead = changeText ? `${changeText}\nУйти без записи?` : COPY.engineDirtyLeave;
     confirmLabel = 'Уйти';
     danger = true;
   }
@@ -155,7 +167,7 @@ function EngineConfirmModal({
         <p className="anomaly-engine-confirm-lead">{lead}</p>
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>
-            Отмена
+            {cancelLabel}
           </button>
           <button
             type="button"
@@ -217,6 +229,11 @@ function formatScanDuration(raw?: string): string {
 }
 
 function fieldPreviewValue(field: ThresholdFieldMeta, value: number): string {
+  if (field.key === 'new_country_min_share') {
+    const pct = value * 100;
+    const text = Number.isInteger(pct) ? String(pct) : String(Math.round(pct * 10) / 10).replace('.', ',');
+    return `${text}%`;
+  }
   if (field.unit === 'bytes') return fmtBytes(value);
   if (field.step && field.step < 1) return String(value).replace('.', ',');
   return fmtNumber(value);
@@ -430,7 +447,7 @@ function DetectorCard({
   const [codeOpen, setCodeOpen] = useState(false);
   const isFanout = detector.code === 'lateral_fanout';
   const preview = detector.fields
-    .slice(0, 2)
+    .slice(0, 3)
     .map((f) => `${f.label}: ${fieldPreviewValue(f, thresholds[f.key])}`)
     .join(', ');
   const exclusionHuman = exclusion ? humanizeExclusionQuery(exclusion) : '';
@@ -679,6 +696,10 @@ export default function AnomalyEnginePage() {
   const [exclusionDraftFlash, setExclusionDraftFlash] = useState(false);
   const [builderDirty, setBuilderDirty] = useState(false);
   const [confirmKind, setConfirmKind] = useState<EngineConfirmKind | null>(null);
+  const [clampNotes, setClampNotes] = useState<Record<string, string>>({});
+  const confirmKindRef = useRef<EngineConfirmKind | null>(null);
+  const leaveDismissedRef = useRef(false);
+  confirmKindRef.current = confirmKind;
   const excludeTitleRef = useRef<HTMLHeadingElement | null>(null);
   const excludeSheetRef = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -782,14 +803,28 @@ export default function AnomalyEnginePage() {
   }, [baseline, settings, thresholds, thresholdCustomized]);
 
   const dirtySummary = engineDirtySummaryRu(dirtyParts);
+  const changeLines = useMemo(() => {
+    if (!baseline) return [];
+    return engineChangeLines(
+      settings,
+      baseline.settings,
+      thresholds as unknown as Record<string, number>,
+      baseline.thresholds as unknown as Record<string, number>,
+      dirtyParts.thresholds,
+    );
+  }, [baseline, settings, thresholds, dirtyParts.thresholds]);
+  const dirtyDetail = changeLines.length ? changeLines.join(' · ') : dirtySummary;
   const exclusionsDraft = dirtyParts.exclusions;
 
   const leaveGuard = useDirtyNavigationGuard(dirty, COPY.engineDirtyLeave, 'external');
 
   useEffect(() => {
-    if (leaveGuard.blocked && confirmKind !== 'leave') {
-      setConfirmKind('leave');
+    if (!leaveGuard.blocked) {
+      leaveDismissedRef.current = false;
+      return;
     }
+    if (leaveDismissedRef.current) return;
+    if (confirmKind !== 'leave') setConfirmKind('leave');
   }, [leaveGuard.blocked, confirmKind]);
 
   useEffect(() => {
@@ -804,7 +839,9 @@ export default function AnomalyEnginePage() {
 
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        if (confirmKindRef.current) return;
         e.preventDefault();
+        e.stopPropagation();
         requestCloseExclusion();
         return;
       }
@@ -839,7 +876,7 @@ export default function AnomalyEnginePage() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (exclusionCode || loading || saving) return;
+      if (confirmKindRef.current || exclusionCode || loading || saving) return;
       const t = e.target as HTMLElement | null;
       const typing =
         t &&
@@ -872,8 +909,15 @@ export default function AnomalyEnginePage() {
 
   const onThresholdChange = (next: Required<AnomalyThresholds>) => {
     setThresholds(next);
-    setThresholdCustomized(true);
     setSettings((prev) => ({ ...prev, new_country_min_share: next.new_country_min_share }));
+    if (!baseline) {
+      setThresholdCustomized(true);
+      return;
+    }
+    const same =
+      JSON.stringify(thresholdsForSave(next)) ===
+      JSON.stringify(thresholdsForSave(baseline.thresholds));
+    setThresholdCustomized(!(same && !baseline.thresholdCustomized));
   };
 
   const onResetThresholds = () => {
@@ -905,8 +949,12 @@ export default function AnomalyEnginePage() {
     try {
       const payload: AnomalyEngineSettings = {
         ...settings,
+        scan_interval_min: clampNumber(String(settings.scan_interval_min), 1, 1440, 5),
+        learning_days: clampNumber(String(settings.learning_days), 1, 30, 3),
+        suppress_hours: clampNumber(String(settings.suppress_hours), 1, 168, 24),
         thresholds: thresholdCustomized ? thresholdsForSave(thresholds) : null,
       };
+      setSettings(payload);
       const data = await putAnomalyEngineSettings(payload);
       applyView(data);
       toast('Настройки аномалий сохранены', 'success');
@@ -939,13 +987,37 @@ export default function AnomalyEnginePage() {
       setBuilderDirty(false);
       setExclusionCode(null);
     } else if (kind === 'leave') {
+      leaveDismissedRef.current = true;
       leaveGuard.proceed();
     }
   }
 
   function onConfirmClose() {
-    if (confirmKind === 'leave') leaveGuard.reset();
+    if (confirmKind === 'leave') {
+      leaveDismissedRef.current = true;
+      leaveGuard.reset();
+    }
     setConfirmKind(null);
+  }
+
+  function commitBounded(
+    key: string,
+    raw: string,
+    min: number,
+    max: number,
+    fallback: number,
+    apply: (n: number) => void,
+  ) {
+    const next = clampNumber(raw, min, max, fallback);
+    apply(next);
+    const typed = Number(raw);
+    setClampNotes((prev) => ({
+      ...prev,
+      [key]:
+        raw.trim() && Number.isFinite(typed) && typed !== next
+          ? `Исправлено до ${next}${max === 1440 ? ' (сутки)' : ''}`
+          : '',
+    }));
   }
 
   return (
@@ -954,7 +1026,7 @@ export default function AnomalyEnginePage() {
         <p>
           Включение поиска, расписание и чувствительность проверок. Журнал алертов:{' '}
           <Link to="/anomalies">Аномалии</Link>. Сети предприятия — в{' '}
-          <Link to="/geo-ranges">базе GeoIP</Link>. Клавиши: Ctrl/⌘S сохранить · Esc отменить правки.
+          <Link to="/geo-ranges">базе GeoIP</Link>. Клавиши: Ctrl+S сохранить · Escape закрывает диалог.
         </p>
       </div>
 
@@ -1007,7 +1079,7 @@ export default function AnomalyEnginePage() {
               </button>
               {dirty ? (
                 <span className="anomaly-engine-dirty-hint" role="status">
-                  {dirtySummary}
+                  {dirtyDetail}
                 </span>
               ) : null}
               {exclusionsDraft ? (
@@ -1027,52 +1099,82 @@ export default function AnomalyEnginePage() {
 
               <div className="form-row">
                 <label className="anomaly-engine-field">
-                  Как часто проверять (мин)
+                  Как часто проверять (мин), от 1 до 1440
                   <input
                     type="number"
                     min={1}
                     max={1440}
                     required
                     value={settings.scan_interval_min}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        scan_interval_min: clampNumber(e.target.value, 1, 1440, 5),
-                      })
+                    aria-describedby={clampNotes.interval ? 'engine-clamp-interval' : undefined}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (!e.target.value.trim() || !Number.isFinite(n)) return;
+                      setSettings({ ...settings, scan_interval_min: n });
+                    }}
+                    onBlur={(e) =>
+                      commitBounded('interval', e.target.value, 1, 1440, 5, (n) =>
+                        setSettings((prev) => ({ ...prev, scan_interval_min: n })),
+                      )
                     }
                   />
+                  {clampNotes.interval ? (
+                    <span id="engine-clamp-interval" className="field-hint" role="status">
+                      {clampNotes.interval}
+                    </span>
+                  ) : null}
                 </label>
                 <label className="anomaly-engine-field">
-                  Дней на привыкание к трафику
+                  Дней на привыкание к трафику, от 1 до 30
                   <input
                     type="number"
                     min={1}
                     max={30}
                     required
                     value={settings.learning_days}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        learning_days: clampNumber(e.target.value, 1, 30, 3),
-                      })
+                    aria-describedby={clampNotes.learning ? 'engine-clamp-learning' : undefined}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (!e.target.value.trim() || !Number.isFinite(n)) return;
+                      setSettings({ ...settings, learning_days: n });
+                    }}
+                    onBlur={(e) =>
+                      commitBounded('learning', e.target.value, 1, 30, 3, (n) =>
+                        setSettings((prev) => ({ ...prev, learning_days: n })),
+                      )
                     }
                   />
+                  {clampNotes.learning ? (
+                    <span id="engine-clamp-learning" className="field-hint" role="status">
+                      {clampNotes.learning}
+                    </span>
+                  ) : null}
                 </label>
                 <label className="anomaly-engine-field">
-                  Не повторять тот же алерт (часов)
+                  Не повторять тот же алерт (часов), от 1 до 168
                   <input
                     type="number"
                     min={1}
                     max={168}
                     required
                     value={settings.suppress_hours}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        suppress_hours: clampNumber(e.target.value, 1, 168, 24),
-                      })
+                    aria-describedby={clampNotes.suppress ? 'engine-clamp-suppress' : undefined}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (!e.target.value.trim() || !Number.isFinite(n)) return;
+                      setSettings({ ...settings, suppress_hours: n });
+                    }}
+                    onBlur={(e) =>
+                      commitBounded('suppress', e.target.value, 1, 168, 24, (n) =>
+                        setSettings((prev) => ({ ...prev, suppress_hours: n })),
+                      )
                     }
                   />
+                  {clampNotes.suppress ? (
+                    <span id="engine-clamp-suppress" className="field-hint" role="status">
+                      {clampNotes.suppress}
+                    </span>
+                  ) : null}
                 </label>
               </div>
 
@@ -1102,6 +1204,7 @@ export default function AnomalyEnginePage() {
       {confirmKind ? (
         <EngineConfirmModal
           kind={confirmKind}
+          changes={changeLines}
           onClose={onConfirmClose}
           onConfirm={onConfirmAction}
         />

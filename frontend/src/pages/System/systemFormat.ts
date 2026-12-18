@@ -138,6 +138,44 @@ export function observeHealthLevel(input: {
   return 'ok';
 }
 
+export type HealthPillAlert = {
+  level?: string;
+  code?: string;
+  target?: string;
+  message?: string;
+};
+
+function isCertHealthAlert(alert: HealthPillAlert): boolean {
+  const blob = `${alert.code || ''} ${alert.target || ''} ${alert.message || ''}`.toLowerCase();
+  return blob.includes('tls') || blob.includes('certificate') || blob.includes('сертификат');
+}
+
+/** Pill copy: one TLS warning names the certificate; title is the message, not `[warn] tls:`. */
+export function healthPillView(
+  level: string,
+  alerts: HealthPillAlert[],
+): { text: string; title: string; href: string } {
+  const messages = alerts.map((a) => (a.message || '').trim()).filter(Boolean);
+  const fallback =
+    level === 'error' ? 'Есть проблемы' : level === 'warn' ? 'Есть предупреждения' : 'Состояние системы';
+  const title = messages.join('\n') || fallback;
+  if (alerts.length === 1 && isCertHealthAlert(alerts[0])) {
+    return { text: 'Сертификат HTTPS', title, href: '/tls' };
+  }
+  const n = alerts.length;
+  if (level === 'error') {
+    return { text: ruCardinal(n, 'проблема', 'проблемы', 'проблем'), title, href: '/system' };
+  }
+  if (level === 'warn') {
+    return {
+      text: ruCardinal(n, 'предупреждение', 'предупреждения', 'предупреждений'),
+      title,
+      href: '/system',
+    };
+  }
+  return { text: 'Система ОК', title, href: '/system' };
+}
+
 export function observeHealthText(
   level: ObserveHealthLevel,
   opts?: { alertCount?: number; quietForMs?: number },

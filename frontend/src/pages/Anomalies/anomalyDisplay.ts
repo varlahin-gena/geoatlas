@@ -1,5 +1,5 @@
 import type { AnomalyEvent } from '@/api/anomalies';
-import { fmtDate, fmtNumber } from '@/lib/format';
+import { fmtDate, fmtNumber, ruCardinal } from '@/lib/format';
 import { buildPeriodQuery } from '@/pages/Map/mapConstants';
 import { anomalyMapToView } from '@/pages/Map/useMapAnomalies';
 import { MAP_VIEW_DEFAULTS, serializeMapViewSearch } from '@/pages/Map/mapQuery';
@@ -56,6 +56,25 @@ export function relTime(iso?: string): string {
   return `${Math.round(h / 24)} дн назад`;
 }
 
+/** Day and clock in the operator's zone: `14.12 13:51`. Relative age stays beside it. */
+export function anomalyDetectedClock(iso?: string): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Name a row by what it shows, so checkboxes and assignees are not thirteen copies of the type. */
+export function anomalyRowName(item: AnomalyEvent): string {
+  const subject = formatAnomalyDescription(item).subject.trim();
+  if (subject && subject !== 'н/д') return subject;
+  const code = eventCodeLabel(item);
+  const clock = anomalyDetectedClock(item.detected_at);
+  return [code, clock].filter(Boolean).join(', ') || 'алерт';
+}
+
 export function anomalyCodeLabel(code?: string): string {
   switch (code) {
     case 'port_scan':
@@ -110,27 +129,123 @@ export function anomalyMapHref(item: AnomalyEvent): string {
   return qs ? `/?${qs}` : '/';
 }
 
-export function matchesAnomalySearch(item: AnomalyEvent, query: string): boolean {
+/** Window length is the journal's range, not a filter. Limit, type, search, «Мои», and closed alerts are. */
+export function anomalyFiltersActive(opts: {
+  severity?: string;
+  code?: string;
+  search?: string;
+  mineOnly?: boolean;
+  includeAcked?: boolean;
+  limit?: string;
+}): boolean {
+  return (
+    Boolean(opts.severity || opts.code || (opts.search || '').trim() || opts.mineOnly) ||
+    Boolean(opts.includeAcked) ||
+    (opts.limit || '100') !== '100'
+  );
+}
+
+export type AnomalySeverityCounts = {
+  high: number;
+  warn: number;
+  info: number;
+  open: number;
+};
+
+/** Open rows only, so a local search can drive the same chips as the table. */
+export function countOpenAnomalies(rows: AnomalyEvent[]): AnomalySeverityCounts {
+  const counts: AnomalySeverityCounts = { high: 0, warn: 0, info: 0, open: 0 };
+  for (const row of rows) {
+    if (row.acknowledged) continue;
+    counts.open += 1;
+    if (row.severity === 'high') counts.high += 1;
+    else if (row.severity === 'warn') counts.warn += 1;
+    else if (row.severity === 'info') counts.info += 1;
+  }
+  return counts;
+}
+
+/** Search status: keep the period total visible when the local query hides rows. */
+export function anomalySearchCountLabel(periodTotal: number, shown: number): string {
+  if (periodTotal !== shown) {
+    return `В периоде: ${fmtNumber(periodTotal)}, по поиску: ${fmtNumber(shown)}`;
+  }
+  return `Среди показанных: ${fmtNumber(shown)}`;
+}
+
+function pushSearchText(value: unknown, out: string[], depth = 0) {
+  if (depth > 5 || out.length > 80) return;
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (text) out.push(text);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) pushSearchText(item, out, depth + 1);
+    return;
+  }
+  if (value && typeof value === 'object') {
+    for (const item of Object.values(value as Record<string, unknown>)) {
+      pushSearchText(item, out, depth + 1);
+    }
+  }
+}
+
+/** Endpoints from an opened «Связи» panel, so a peer address can be found after it was loaded. */
+export function peerLinesSearchText(
+  lines: Array<{
+    src?: string;
+    dst?: string;
+    src_label?: string;
+    dst_label?: string;
+    device?: string;
+  }>,
+): string {
+  const parts: string[] = [];
+  for (const line of lines) {
+    if (line.src) parts.push(line.src);
+    if (line.dst) parts.push(line.dst);
+    if (line.src_label) parts.push(line.src_label);
+    if (line.dst_label) parts.push(line.dst_label);
+    if (line.device) parts.push(line.device);
+  }
+  return parts.join(' ');
+}
+
+export function matchesAnomalySearch(
+  item: AnomalyEvent,
+  query: string,
+  peerText = '',
+): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = [
-    item.title,
-    item.code,
-    item.code_label,
-    item.src_ip,
-    item.dst_ip,
-    item.src_country,
-    item.dst_country,
-    item.src_city,
-    item.dst_city,
-    item.device,
-    item.assigned_to,
-    item.ack_by,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-  return hay.includes(q);
+  const desc = formatAnomalyDescription(item);
+  const parts: string[] = [];
+  pushSearchText(
+    [
+      item.title,
+      item.code,
+      item.code_label,
+      item.src_ip,
+      item.dst_ip,
+      item.src_country,
+      item.dst_country,
+      item.src_city,
+      item.dst_city,
+      item.device,
+      item.assigned_to,
+      item.ack_by,
+      item.map?.q,
+      item.map?.country,
+      desc.subject,
+      desc.detail,
+      desc.delta,
+      item.detail,
+      peerText,
+    ],
+    parts,
+  );
+  return parts.join(' ').toLowerCase().includes(q);
 }
 
 function detailRecord(item: AnomalyEvent): Record<string, unknown> | undefined {
@@ -367,15 +482,12 @@ export function formatPeersPeriod(periodQuery: string, hours = 0): string {
   const days = /^days=(\d+)$/.exec(q);
   if (days) {
     const n = Number(days[1]);
-    const mod10 = n % 10;
-    const mod100 = n % 100;
-    const word = mod10 === 1 && mod100 !== 11 ? 'сутки' : 'суток';
-    return `${n} ${word}`;
+    if (Number.isFinite(n) && n > 0) return ruCardinal(n, 'день', 'дня', 'дней');
   }
   const hoursMatch = /^hours=(\d+)$/.exec(q);
   const h = hoursMatch ? Number(hoursMatch[1]) : hours;
   if (h === 24) return '24 часа';
-  if (h === 168) return '7 суток';
+  if (h === 168) return ruCardinal(7, 'день', 'дня', 'дней');
   if (h === 1) return '1 ч';
   return `${h} ч`;
 }

@@ -1,6 +1,6 @@
 import type { HuntMapState, SavedHunt } from '@/api/hunts';
 import { MAP_GROUP_BY_DEFAULT, MAP_GROUP_BY_LABELS } from '@/lib/mapGrouping';
-import { fmtDate, fmtNumber } from '@/lib/format';
+import { fmtDate, fmtNumber, ruCardinal } from '@/lib/format';
 import { PERIODS } from '@/pages/Map/mapPeriods';
 
 const GROUP_LABELS: Record<string, string> = {
@@ -83,6 +83,12 @@ export function huntQueryLabel(map?: HuntMapState | null): string {
     else parts.push(`${key}:${val}`);
   }
   return parts.join(', ') || 'н/д';
+}
+
+/** Accusative count for confirm titles: «1 охоту», «2 охоты», «5 охот». */
+export function huntCountAccusative(n: number): string {
+  const v = Math.max(0, Math.trunc(Number(n) || 0));
+  return ruCardinal(v, 'охоту', 'охоты', 'охот');
 }
 
 /** Display title: only the operator-chosen name (never place-from-query). */

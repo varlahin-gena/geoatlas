@@ -89,6 +89,7 @@ vi.mock('./useMapReputation', () => ({
     setRepColorArcs: vi.fn(),
     repActive: false,
     repFilterCount: 0,
+    hitsOnly: false,
     ipMode: true,
     repCategoryList: [] as string[],
     repListList: [] as string[],

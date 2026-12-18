@@ -20,6 +20,7 @@ import {
   edgesMapSourceLabel,
   fmtBytes,
   fmtLag,
+  healthPillView,
   healthStateLabel,
   containerRunState,
   ingestLagScrapeOk,
@@ -136,6 +137,15 @@ describe('systemFormat', () => {
     expect(pipelineClickhouseStatus({}, {})).toBe('');
     expect(pipelineClickhouseStatus({}, { traffic_logs: { row_count: 3 } })).toBe('ok');
     expect(linkErrorMessage(new TypeError('Failed to fetch'), 'Ошибка')).toBe('Нет связи с сервером');
+    expect(healthPillView('warn', [{ target: 'tls', message: 'HTTPS включён, а сертификат на диске отсутствует' }])).toEqual({
+      text: 'Сертификат HTTPS',
+      title: 'HTTPS включён, а сертификат на диске отсутствует',
+      href: '/tls',
+    });
+    expect(healthPillView('warn', [{ message: 'Диск заполнен' }, { message: 'Очередь растёт' }]).text).toBe(
+      '2 предупреждения',
+    );
+    expect(healthPillView('warn', [{ target: 'tls', message: 'сертификат' }]).title).not.toMatch(/\[warn\]/);
     expect(ruCardinal(1, 'предупреждение', 'предупреждения', 'предупреждений')).toBe('1 предупреждение');
     expect(ruCardinal(2, 'предупреждение', 'предупреждения', 'предупреждений')).toBe('2 предупреждения');
     expect(ruCardinal(5, 'предупреждение', 'предупреждения', 'предупреждений')).toBe('5 предупреждений');
