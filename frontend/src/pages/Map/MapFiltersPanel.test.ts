@@ -64,6 +64,22 @@ describe('describeActiveMapFilters', () => {
     expect(chips[0]?.label).toMatch(/город \/ страна/i);
   });
 
+  it('describes reputation hits-only chip', () => {
+    const setRepHitsOnly = vi.fn();
+    const chips = describeActiveMapFilters({
+      groupBy: 'ip',
+      filter: 'all',
+      repFilterCount: 0,
+      repColorArcs: false,
+      repHitsOnly: true,
+      hideIntraCountry: false,
+      setRepHitsOnly,
+    });
+    expect(chips.map((c) => c.id)).toEqual(['repHits']);
+    chips[0]?.clear();
+    expect(setRepHitsOnly).toHaveBeenCalledWith(false);
+  });
+
   it('countActiveMapFilters ignores search', () => {
     expect(
       countActiveMapFilters({

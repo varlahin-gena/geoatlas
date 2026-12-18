@@ -44,6 +44,8 @@ export type MapChromeTopbarInput = {
   setRepSide: (v: RepFilterSide) => void;
   repColorArcs: boolean;
   setRepColorArcs: (v: boolean) => void;
+  repHitsOnly: boolean;
+  setRepHitsOnly: (v: boolean) => void;
   repTree: Record<string, Set<string>>;
   period: string;
   setPeriod: (v: string) => void;
@@ -142,6 +144,8 @@ export function buildMapTopbarProps(input: MapChromeTopbarInput): MapTopbarProps
       setRepSide: input.setRepSide,
       repColorArcs: input.repColorArcs,
       setRepColorArcs: input.setRepColorArcs,
+      repHitsOnly: input.repHitsOnly,
+      setRepHitsOnly: input.setRepHitsOnly,
       repTree: input.repTree,
     },
     period: {

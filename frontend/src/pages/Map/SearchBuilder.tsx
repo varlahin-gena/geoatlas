@@ -50,7 +50,15 @@ function FieldSelect({
   );
 }
 
-function OpSelect({ value, onChange }: { value: SearchOp; onChange: (op: SearchOp) => void }) {
+function OpSelect({
+  value,
+  onChange,
+  variant,
+}: {
+  value: SearchOp;
+  onChange: (op: SearchOp) => void;
+  variant: 'map' | 'admin';
+}) {
   return (
     <select
       className="search-builder-op"
@@ -59,8 +67,16 @@ function OpSelect({ value, onChange }: { value: SearchOp; onChange: (op: SearchO
       onChange={(e) => onChange(e.target.value as SearchOp)}
     >
       {(Object.keys(SEARCH_OP_DEFS) as SearchOp[]).map((op) => (
-        <option key={op} value={op}>
-          {opLabel(op)}
+        <option
+          key={op}
+          value={op}
+          title={op === 'insubnet' || op === 'not_insubnet' ? 'Например 10.0.0.0/8' : undefined}
+        >
+          {variant === 'admin' && op === 'insubnet'
+            ? 'в подсети'
+            : variant === 'admin' && op === 'not_insubnet'
+              ? 'не в подсети'
+              : opLabel(op)}
         </option>
       ))}
     </select>
@@ -297,7 +313,7 @@ export function SearchBuilder({
                       value={row.field}
                       onChange={(field) => updateRow(idx, { field })}
                     />
-                    <OpSelect value={row.op} onChange={(op) => updateRow(idx, { op })} />
+                    <OpSelect variant={variant} value={row.op} onChange={(op) => updateRow(idx, { op })} />
                     <input
                       type="text"
                       className="search-builder-value"
@@ -349,6 +365,7 @@ export function SearchBuilder({
                             }}
                           />
                           <OpSelect
+                            variant={variant}
                             value={child.op}
                             onChange={(op) => {
                               const children = row.children.slice();

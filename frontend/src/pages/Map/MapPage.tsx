@@ -23,6 +23,7 @@ import { MapVizOverlays } from './MapVizOverlays';
 import { GeoWizardModal } from './GeoWizardModal';
 import { AnomalyStrip } from './AnomalyStrip';
 import { AnomalyPeekPanel } from './AnomalyPeekPanel';
+import { HuntMapBanner } from './HuntMapBanner';
 import {
   AnomalyActiveBanner,
   clearMapAlertMemory,
@@ -61,6 +62,7 @@ function MapChromeShell({
   infoDockVisible,
   activeAlert,
   alertFingerprint,
+  huntId,
   returnToLiveMap,
   anomaliesSummary,
   anomaliesOpen,
@@ -98,6 +100,7 @@ function MapChromeShell({
   infoDockVisible: boolean;
   activeAlert: ReturnType<typeof readMapAlert>;
   alertFingerprint: string | null;
+  huntId: string | null;
   returnToLiveMap: () => void;
   anomaliesSummary: ReturnType<typeof useMapAnomalies>['summary'];
   anomaliesOpen: boolean;
@@ -152,6 +155,8 @@ function MapChromeShell({
           <div className="map-top-stack">
             {activeAlert ? (
               <AnomalyActiveBanner alert={activeAlert} onReturnLive={returnToLiveMap} />
+            ) : huntId ? (
+              <HuntMapBanner huntId={huntId} />
             ) : (
               <>
                 <AnomalyStrip
@@ -272,7 +277,10 @@ export default function MapPage() {
     clearFocusedCountry,
     applySearchFilter,
     alertFingerprint,
+    huntId,
     applyView,
+    reputationHandoff,
+    setReputationHandoff,
     resetToLiveView,
   } = view;
 
@@ -290,7 +298,7 @@ export default function MapPage() {
     ipMode,
     repCategoryList,
     repListList,
-  } = useMapReputation(groupBy);
+  } = useMapReputation(groupBy, reputationHandoff);
 
   useEffect(() => {
     function onCmd(e: Event) {
@@ -308,6 +316,7 @@ export default function MapPage() {
         setRepLists(new Set());
         setRepSide('any');
         setRepColorArcs(false);
+        setReputationHandoff(false);
         setSearch('');
         clearFocusedCountry();
         return;
@@ -329,6 +338,7 @@ export default function MapPage() {
     setRepLists,
     setRepSide,
     setRepColorArcs,
+    setReputationHandoff,
     setSearch,
     clearFocusedCountry,
   ]);
@@ -392,6 +402,7 @@ export default function MapPage() {
     repCategories,
     repLists,
     repSide,
+    repHitsOnly: reputationHandoff,
     filter: view.filter,
     search: view.search,
     minCount: view.minCount,
@@ -530,11 +541,13 @@ export default function MapPage() {
     function onKey(e: KeyboardEvent) {
       if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingTarget(e.target)) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         const input = document.querySelector<HTMLInputElement>('input[aria-label="Поиск по карте"]');
         input?.focus();
         return;
       }
       if (e.key !== 'Escape') return;
+      if (document.querySelector('.ga-cmd-dialog')) return;
       // Capture: one layer only, topmost first (sheets above dock above map focus).
       const closeTop = (fn: () => void) => {
         e.preventDefault();
@@ -763,6 +776,8 @@ export default function MapPage() {
         setRepSide,
         repColorArcs,
         setRepColorArcs,
+        repHitsOnly: reputationHandoff,
+        setRepHitsOnly: setReputationHandoff,
         repTree,
         period,
         setPeriod,
@@ -827,6 +842,7 @@ export default function MapPage() {
         infoDockVisible={viz.infoDockVisible}
         activeAlert={activeAlert}
         alertFingerprint={alertFingerprint}
+        huntId={huntId}
         returnToLiveMap={returnToLiveMap}
         anomaliesSummary={anomalies.summary}
         anomaliesOpen={anomalies.open}

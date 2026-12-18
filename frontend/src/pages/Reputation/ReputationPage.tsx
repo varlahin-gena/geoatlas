@@ -30,16 +30,25 @@ import { useToast } from '@/components/Toast';
 import { useDirtyNavigationGuard } from '@/hooks/useDirtyNavigationGuard';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import {
+  GA_REPUTATION_COMMAND,
+  isReputationCommandDetail,
+} from '@/lib/reputationCommandBus';
+import {
+  REPUTATION_CATEGORY_GROUPS,
   REPUTATION_CATEGORY_OPTIONS,
   REPUTATION_FEED_NAME_PATTERN,
   REPUTATION_FEED_NAME_RE,
   REPUTATION_FORMAT_OPTIONS,
+  reputationCatalogHint,
   reputationCategoryFormatHint,
   reputationCategoryLabel,
+  reputationCategoryLabelShort,
+  reputationCsvDataRows,
   reputationErrorRu,
   reputationFormatLabel,
   reputationFormatShort,
-  reputationOverlapNotes,
+  reputationMapHref,
+  reputationOverlaps,
   reputationSourceLabel,
   shortReputationUrl,
 } from './reputationDisplay';
@@ -132,6 +141,40 @@ function useDialogA11y<T extends HTMLElement>(
   return ref;
 }
 
+function CategorySelect({
+  id,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <select
+      id={id}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {REPUTATION_CATEGORY_GROUPS.map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.values.map((v) => {
+            const o = REPUTATION_CATEGORY_OPTIONS.find((opt) => opt.value === v);
+            return (
+              <option key={v} value={v}>
+                {o?.label || v}
+              </option>
+            );
+          })}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
 function SourceCell({ url, source }: { url: string; source: string }) {
   if (!url) {
     const label = reputationSourceLabel(source);
@@ -139,31 +182,35 @@ function SourceCell({ url, source }: { url: string; source: string }) {
   }
   const short = shortReputationUrl(url);
   const safe = /^https?:\/\//i.test(url);
-  if (safe) {
-    return (
-      <a href={url} target="_blank" rel="noreferrer" title={url}>
-        {short}
-      </a>
-    );
-  }
-  return <span title={url}>{short}</span>;
+  return (
+    <span className="rep-source">
+      <span title={url}>{short}</span>
+      {safe ? (
+        <a href={url} target="_blank" rel="noreferrer" className="rep-ext" title={url}>
+          Источник
+        </a>
+      ) : null}
+    </span>
+  );
 }
 
-function DeleteListModal({
-  name,
-  rangeCount,
+function CatalogAddModal({
+  feed,
+  hint,
   busy,
   onClose,
   onConfirm,
 }: {
-  name: string;
-  rangeCount: number;
+  feed: Feed;
+  hint: string | null;
   busy: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
   const titleId = useId();
-  const dialogRef = useDialogA11y<HTMLDivElement>(true, onClose);
+  const dialogRef = useDialogA11y<HTMLDivElement>(true, () => {
+    if (!busy) onClose();
+  });
 
   return (
     <div
@@ -182,11 +229,66 @@ function DeleteListModal({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id={titleId}>Удалить список?</h3>
+        <h3 id={titleId}>Добавить и скачать?</h3>
         <p className="hint" style={{ marginBottom: 16 }}>
-          «{name}» будет снят
-          {rangeCount > 0 ? ` (${fmtNumber(rangeCount)} диапазонов)` : ''}. URL-фид с тем же именем
-          тоже удалится. Карта и аномалии перестанут использовать этот список. Это нельзя отменить.
+          «{feed.name}» появится в активных списках, затем скачаются диапазоны.
+          {hint ? ` ${hint}` : ''}
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
+            Отмена
+          </button>
+          <button type="button" className="btn primary" disabled={busy} onClick={onConfirm}>
+            Добавить и скачать
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DeleteListModal({
+  names,
+  rangeCount,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  names: string[];
+  rangeCount: number;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useDialogA11y<HTMLDivElement>(true, onClose);
+  const many = names.length > 1;
+  const listed = names.slice(0, 8);
+  const extra = names.length - listed.length;
+
+  return (
+    <div
+      className="modal-backdrop show"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id={titleId}>{many ? `Удалить списки (${names.length})?` : 'Удалить список?'}</h3>
+        <p className="hint" style={{ marginBottom: 16 }}>
+          {many ? listed.map((n) => `«${n}»`).join(', ') : `«${names[0]}»`}
+          {extra > 0 ? ` и ещё ${extra}` : ''}
+          {rangeCount > 0 ? ` (${fmtNumber(rangeCount)} диапазонов)` : ''} снимутся с карты и
+          аномалий. URL-источник с тем же именем тоже удалится. Это нельзя отменить.
         </p>
         <div className="modal-actions">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
@@ -211,6 +313,7 @@ function AddFeedModal({
   format,
   nameError,
   fileInputRef,
+  pendingCsv,
   onClose,
   onMode,
   onChangeName,
@@ -219,6 +322,8 @@ function AddFeedModal({
   onChangeFormat,
   onSubmit,
   onPickFile,
+  onConfirmCsv,
+  onClearCsv,
 }: {
   mode: AddMode;
   busy: boolean;
@@ -229,6 +334,7 @@ function AddFeedModal({
   format: string;
   nameError: string;
   fileInputRef: RefObject<HTMLInputElement | null>;
+  pendingCsv: { name: string; rows: number } | null;
   onClose: () => void;
   onMode: (m: AddMode) => void;
   onChangeName: (v: string) => void;
@@ -237,6 +343,8 @@ function AddFeedModal({
   onChangeFormat: (v: string) => void;
   onSubmit: (e: FormEvent) => void;
   onPickFile: (file: File) => void;
+  onConfirmCsv: () => void;
+  onClearCsv: () => void;
 }) {
   const titleId = useId();
   const canDismiss = !(busy && mode === 'url' && !uploadName);
@@ -268,7 +376,7 @@ function AddFeedModal({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id={titleId}>{mode === 'url' ? 'Фид по URL' : 'Файл со списками'}</h3>
+        <h3 id={titleId}>Добавить список</h3>
         <div className="reputation-add-modes" role="tablist" aria-label="Способ добавления">
           <button
             type="button"
@@ -280,7 +388,7 @@ function AddFeedModal({
             disabled={busy}
             onClick={() => onMode('url')}
           >
-            Фид по URL
+            По URL
           </button>
           <button
             type="button"
@@ -299,7 +407,7 @@ function AddFeedModal({
         {mode === 'url' ? (
           <div id={urlPanelId} role="tabpanel" aria-labelledby={`${urlPanelId}-tab`}>
             <p className="hint reputation-add-lead">
-              Адрес опрашивается по расписанию. После добавления списки скачаются сразу.
+              Адрес опрашивается по расписанию. После добавления диапазоны скачаются сразу.
             </p>
             <form className="reputation-add-form" onSubmit={onSubmit} noValidate>
               <div className="field">
@@ -309,7 +417,7 @@ function AddFeedModal({
                   required
                   value={name}
                   onChange={(e) => onChangeName(e.target.value)}
-                  placeholder="my_blocklist"
+                  placeholder="spisok_atak"
                   autoComplete="off"
                   pattern={REPUTATION_FEED_NAME_PATTERN}
                   maxLength={64}
@@ -335,17 +443,11 @@ function AddFeedModal({
               <div className="reputation-add-row">
                 <div className="field">
                   <label htmlFor="rep-feed-cat">Категория</label>
-                  <select
+                  <CategorySelect
                     id="rep-feed-cat"
                     value={category}
-                    onChange={(e) => onChangeCategory(e.target.value)}
-                  >
-                    {REPUTATION_CATEGORY_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={onChangeCategory}
+                  />
                 </div>
                 <div className="field">
                   <label htmlFor="rep-feed-fmt">Формат</label>
@@ -385,9 +487,9 @@ function AddFeedModal({
             className="reputation-upload"
           >
             <p className="hint reputation-add-lead">
-              CSV с колонками <code>Network</code>, <code>List</code>, <code>Category</code>. Имена
-              списков берутся из файла; URL не нужен. Пример строки:{' '}
-              <code>203.0.113.0/24,my_list,attacks</code>
+              CSV с колонками Network, List, Category. Имена списков берутся из файла. Пример:{' '}
+              <code>203.0.113.0/24,spisok,attacks</code>. В колонке Category — ключ:{' '}
+              attacks, c2, drop, block…
             </p>
             <input
               ref={fileInputRef}
@@ -400,19 +502,45 @@ function AddFeedModal({
                 if (file) onPickFile(file);
               }}
             />
-            {uploadName ? <span className="reputation-upload-name">{uploadName}</span> : null}
+            {pendingCsv ? (
+              <span className="reputation-upload-name">
+                {pendingCsv.name}
+                {pendingCsv.rows ? ` · ${fmtNumber(pendingCsv.rows)} строк` : ''}
+              </span>
+            ) : uploadName ? (
+              <span className="reputation-upload-name">{uploadName}</span>
+            ) : null}
             <div className="modal-actions">
-              <button type="button" className="btn" disabled={!canDismiss} onClick={onClose}>
-                Отмена
-              </button>
               <button
                 type="button"
-                className="btn primary"
-                disabled={busy}
-                onClick={() => fileInputRef.current?.click()}
+                className="btn"
+                disabled={!canDismiss}
+                onClick={() => {
+                  if (pendingCsv) onClearCsv();
+                  else onClose();
+                }}
               >
-                {busy ? 'Загрузка…' : 'Выбрать CSV…'}
+                Отмена
               </button>
+              {pendingCsv ? (
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy}
+                  onClick={onConfirmCsv}
+                >
+                  {busy ? 'Загрузка…' : `Загрузить${pendingCsv.rows ? ` ${fmtNumber(pendingCsv.rows)} строк` : ''}`}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Выбрать CSV…
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -467,10 +595,9 @@ function EditFeedModal({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id={titleId}>Изменить фид</h3>
+        <h3 id={titleId}>Изменить список</h3>
         <p className="hint reputation-add-lead">
-          Имя «{name}» нельзя менять. После смены URL или формата нажмите «Скачать», чтобы обновить
-          диапазоны.
+          Имя «{name}» нельзя менять. «Сохранить» запишет URL и скачает диапазоны этого списка.
         </p>
         <form className="reputation-add-form" onSubmit={onSubmit} noValidate>
           <div className="field">
@@ -479,28 +606,25 @@ function EditFeedModal({
               id="rep-edit-url"
               required
               type="url"
+              className="rep-url-input"
               value={url}
               onChange={(e) => onChangeUrl(e.target.value)}
               placeholder="https://…"
               autoComplete="off"
               disabled={busy}
+              dir="ltr"
+              title={url}
             />
           </div>
           <div className="reputation-add-row">
             <div className="field">
               <label htmlFor="rep-edit-cat">Категория</label>
-              <select
+              <CategorySelect
                 id="rep-edit-cat"
                 value={category}
                 disabled={busy}
-                onChange={(e) => onChangeCategory(e.target.value)}
-              >
-                {REPUTATION_CATEGORY_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                onChange={onChangeCategory}
+              />
             </div>
             <div className="field">
               <label htmlFor="rep-edit-fmt">Формат</label>
@@ -528,7 +652,7 @@ function EditFeedModal({
               Отмена
             </button>
             <button type="submit" className="btn primary" disabled={busy}>
-              {busy ? 'Сохранение…' : 'Сохранить'}
+              {busy ? 'Сохранение…' : 'Сохранить и скачать'}
             </button>
           </div>
         </form>
@@ -577,6 +701,10 @@ export default function ReputationPage() {
   const [refreshBusy, setRefreshBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
+  const [pendingCatalog, setPendingCatalog] = useState<Feed | null>(null);
+  const [pendingCsv, setPendingCsv] = useState<{ file: File; rows: number } | null>(null);
+  const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [uploadName, setUploadName] = useState('');
   const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(null);
   const [lastCheckAt, setLastCheckAt] = useState<string | null>(null);
@@ -612,6 +740,7 @@ export default function ReputationPage() {
     setAddOpen(false);
     resetAddForm();
     setAddMode('url');
+    setPendingCsv(null);
   }
 
   function openEdit(row: ActiveRow) {
@@ -677,8 +806,8 @@ export default function ReputationPage() {
   );
 
   const showErrorCol = errorCount > 0;
-  const overlapNotes = useMemo(
-    () => reputationOverlapNotes(activeRows.map((r) => r.name)),
+  const overlaps = useMemo(
+    () => reputationOverlaps(activeRows.map((r) => r.name)),
     [activeRows],
   );
   const selectedRows = useMemo(
@@ -704,9 +833,15 @@ export default function ReputationPage() {
   const stale = scheduleStale(lastCheckAt, newestContentAt, savedIntervalHours);
   const intervalDirty = settingsReady && fetchIntervalHours !== savedIntervalHours;
   useDirtyNavigationGuard(intervalDirty, INTERVAL_DIRTY_LEAVE);
-  const pendingDeleteRow = pendingDelete
-    ? activeRows.find((r) => r.name === pendingDelete)
-    : undefined;
+  const pendingDeleteNames = pendingBulkDelete
+    ? selectedRows.map((r) => r.name)
+    : pendingDelete
+      ? [pendingDelete]
+      : [];
+  const pendingDeleteRange = pendingDeleteNames.reduce((s, n) => {
+    const row = activeRows.find((r) => r.name === n);
+    return s + (row?.count || 0);
+  }, 0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -785,7 +920,7 @@ export default function ReputationPage() {
   }
 
   useEffect(() => {
-    document.title = 'ГеоАтлас: Репутация IP';
+    document.title = 'ГеоАтлас: Репутация';
     if (!reputationEnabled) {
       navigate('/', { replace: true });
       return;
@@ -798,6 +933,25 @@ export default function ReputationPage() {
       refreshAbortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(null);
+    };
+    const onPointer = (e: MouseEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      const root = document.getElementById(`rep-menu-${menuOpen}`);
+      if (root && !root.contains(target)) setMenuOpen(null);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointer);
+    };
+  }, [menuOpen]);
 
   async function addFeedBody(body: {
     name: string;
@@ -815,7 +969,7 @@ export default function ReputationPage() {
     refreshAbortRef.current = ac;
     setRefreshBusy(true);
     if (!opts?.quiet) {
-      toast('Скачивание фидов… это может занять несколько минут', 'info');
+      toast('Скачивание списков… это может занять несколько минут', 'info');
     }
     try {
       const data = await refreshReputation(true, { signal: ac.signal });
@@ -872,6 +1026,27 @@ export default function ReputationPage() {
   function cancelRefresh() {
     refreshAbortRef.current?.abort();
   }
+
+  const refreshFeedsRef = useRef(refreshFeeds);
+  refreshFeedsRef.current = refreshFeeds;
+
+  useEffect(() => {
+    function onCmd(e: Event) {
+      const detail = (e as CustomEvent).detail;
+      if (!isReputationCommandDetail(detail)) return;
+      if (detail.type === 'add') {
+        resetAddForm();
+        setAddMode('url');
+        setAddOpen(true);
+        return;
+      }
+      if (detail.type === 'refresh') {
+        void refreshFeedsRef.current();
+      }
+    }
+    document.addEventListener(GA_REPUTATION_COMMAND, onCmd);
+    return () => document.removeEventListener(GA_REPUTATION_COMMAND, onCmd);
+  }, []);
 
   async function refreshOneFeed(name: string) {
     if (refreshBusy || !name) return;
@@ -957,31 +1132,6 @@ export default function ReputationPage() {
     }
   }
 
-  async function bulkDelete() {
-    if (!selectedRows.length || bulkBusy) return;
-    const names = selectedRows.map((r) => r.name);
-    if (
-      !window.confirm(
-        `Удалить выбранные списки (${names.length})? Карта перестанет их использовать. Это нельзя отменить.`,
-      )
-    ) {
-      return;
-    }
-    setBulkBusy(true);
-    try {
-      for (const name of names) {
-        await deleteReputationList(name);
-      }
-      toast(`Удалено: ${names.length}`, 'success');
-      setSelected(new Set());
-      await load();
-    } catch (e) {
-      toast(reputationErrorRu(e instanceof Error ? e.message : ''), 'error');
-    } finally {
-      setBulkBusy(false);
-    }
-  }
-
   async function onAddFeed(e: FormEvent) {
     e.preventDefault();
     if (addBusy) return;
@@ -1002,7 +1152,7 @@ export default function ReputationPage() {
       setAddOpen(false);
       resetAddForm();
       await load();
-      toast(`Фид «${feedName}» добавлен — скачиваем диапазоны…`, 'success');
+      toast(`Список «${feedName}» добавлен — скачиваем диапазоны…`, 'success');
       void refreshFeeds({ quiet: true });
     } catch (err) {
       toast(reputationErrorRu(err instanceof Error ? err.message : ''), 'error');
@@ -1012,38 +1162,75 @@ export default function ReputationPage() {
   }
 
   async function confirmDelete() {
-    if (!pendingDelete || deleteBusy) return;
-    setDeleteBusy(true);
+    if (!pendingDeleteNames.length || deleteBusy || bulkBusy) return;
+    const names = pendingDeleteNames;
+    const bulk = pendingBulkDelete;
+    if (bulk) setBulkBusy(true);
+    else setDeleteBusy(true);
     try {
-      await deleteReputationList(pendingDelete);
-      toast(`Удалено: ${pendingDelete}`, 'success');
+      for (const n of names) {
+        await deleteReputationList(n);
+      }
+      toast(names.length === 1 ? `Удалено: ${names[0]}` : `Удалено: ${names.length}`, 'success');
       setPendingDelete(null);
+      setPendingBulkDelete(false);
+      setSelected(new Set());
       void load();
     } catch (e) {
       toast(reputationErrorRu(e instanceof Error ? e.message : ''), 'error');
     } finally {
       setDeleteBusy(false);
+      setBulkBusy(false);
+    }
+  }
+
+  async function setFeedEnabled(name: string, enabled: boolean, opts?: { undo?: boolean }) {
+    setToggleBusy(name);
+    try {
+      await updateReputationFeed(name, { enabled });
+      if (enabled) {
+        toast(`«${name}» снова на карте — скачиваем диапазоны…`, 'success');
+        await load();
+        void refreshFeeds({ quiet: true });
+      } else {
+        toast(`«${name}» на паузе: с карты снят, конфиг сохранён`, 'success', {
+          action:
+            opts?.undo === false
+              ? undefined
+              : {
+                  label: 'Вернуть',
+                  onClick: () => {
+                    void setFeedEnabled(name, true, { undo: false });
+                  },
+                },
+        });
+        await load();
+      }
+    } catch (e) {
+      toast(reputationErrorRu(e instanceof Error ? e.message : ''), 'error');
+    } finally {
+      setToggleBusy(null);
     }
   }
 
   async function toggleFeedEnabled(row: ActiveRow) {
     if (!row.isFeed || toggleBusy) return;
-    const next = !row.enabled;
-    setToggleBusy(row.name);
+    await setFeedEnabled(row.name, !row.enabled);
+  }
+
+  async function pauseOverlapExtras(extras: string[]) {
+    if (!extras.length || bulkBusy) return;
+    setBulkBusy(true);
     try {
-      await updateReputationFeed(row.name, { enabled: next });
-      toast(
-        next
-          ? `«${row.name}» снова на карте — скачиваем диапазоны…`
-          : `«${row.name}» на паузе: с карты снят, конфиг сохранён`,
-        'success',
-      );
+      for (const n of extras) {
+        await updateReputationFeed(n, { enabled: false });
+      }
+      toast(`На паузе: ${extras.join(', ')} — с карты сняты, конфиг сохранён`, 'success');
       await load();
-      if (next) void refreshFeeds({ quiet: true });
     } catch (e) {
       toast(reputationErrorRu(e instanceof Error ? e.message : ''), 'error');
     } finally {
-      setToggleBusy(null);
+      setBulkBusy(false);
     }
   }
 
@@ -1052,20 +1239,21 @@ export default function ReputationPage() {
     if (!editName || editBusy) return;
     const urlTrim = editUrl.trim();
     if (!urlTrim) {
-      toast('Укажите URL фида', 'error');
+      toast('Укажите URL списка', 'error');
       return;
     }
     setEditBusy(true);
+    const saved = editName;
     try {
-      await updateReputationFeed(editName, {
+      await updateReputationFeed(saved, {
         url: urlTrim,
         category: editCategory,
         format: editFormat as 'netset' | 'plain' | 'spamhaus_json' | 'csv_ip',
       });
-      toast(`«${editName}» обновлён`, 'success');
+      toast(`«${saved}» обновлён — скачиваем этот список…`, 'success');
       setEditName(null);
       await load();
-      void refreshFeeds({ quiet: true });
+      void refreshOneFeed(saved);
     } catch (err) {
       toast(reputationErrorRu(err instanceof Error ? err.message : ''), 'error');
     } finally {
@@ -1073,14 +1261,22 @@ export default function ReputationPage() {
     }
   }
 
-  async function onUploadFile(file: File) {
-    setUploadName(file.name);
+  function onPickCsv(file: File) {
+    void file.text().then((text) => {
+      setPendingCsv({ file, rows: reputationCsvDataRows(text) });
+    });
+  }
+
+  async function onConfirmCsv() {
+    const pending = pendingCsv;
+    if (!pending || addBusy) return;
+    setUploadName(pending.file.name);
     setAddBusy(true);
     try {
       const res = await apiFetchRaw('/upload-reputation', {
         method: 'POST',
         headers: { 'Content-Type': 'text/csv' },
-        body: await file.text(),
+        body: await pending.file.text(),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -1091,6 +1287,7 @@ export default function ReputationPage() {
       setAddOpen(false);
       resetAddForm();
       setAddMode('url');
+      setPendingCsv(null);
       void load();
     } catch (err) {
       toast(reputationErrorRu(err instanceof Error ? err.message : ''), 'error');
@@ -1124,29 +1321,28 @@ export default function ReputationPage() {
   const emptyLists = !loading && !loadError && !activeRows.length;
 
   return (
-    <AdminLayout title="Репутация IP">
+    <AdminLayout title="Репутация">
       <div className="page-content-inner">
-        <h1>Репутация IP</h1>
         <div className="reputation-lead-row">
           <p className="page-lead">
             Подключите списки вредоносных IP: они обновляются по расписанию и участвуют в проверке
             репутации на карте и в аномалиях.
           </p>
-          <Link className="reputation-map-link" to="/">
+          <Link className="reputation-map-link" to={reputationMapHref()}>
             Показать на карте
           </Link>
         </div>
         <div className="page-actions">
           <button
             type="button"
-            className={emptyLists || stale ? 'btn' : 'btn primary'}
+            className={emptyLists ? 'btn primary' : 'btn'}
             onClick={() => {
               resetAddForm();
               setAddMode('url');
               setAddOpen(true);
             }}
           >
-            Добавить фид
+            Добавить список
           </button>
           {refreshBusy ? (
             <button type="button" className="btn" onClick={cancelRefresh}>
@@ -1159,7 +1355,7 @@ export default function ReputationPage() {
             disabled={refreshBusy}
             onClick={() => void refreshFeeds()}
           >
-            {refreshBusy ? 'Скачивание…' : 'Скачать фиды сейчас'}
+            {refreshBusy ? 'Скачивание…' : 'Скачать списки сейчас'}
           </button>
         </div>
 
@@ -1169,31 +1365,53 @@ export default function ReputationPage() {
           }`}
         >
           <div className="field reputation-interval-field">
-            <label htmlFor="rep-fetch-interval">Интервал обновления фидов (часы)</label>
+            <label htmlFor="rep-fetch-interval">Интервал обновления списков (часы)</label>
             <input
               id="rep-fetch-interval"
               type="number"
               min={1}
               max={168}
-              value={fetchIntervalHours}
+              step={1}
+              value={Number.isFinite(fetchIntervalHours) ? fetchIntervalHours : ''}
               disabled={!settingsReady || intervalBusy}
               aria-invalid={intervalError ? true : undefined}
               aria-describedby="rep-fetch-interval-hint"
               onChange={(e) => {
-                setFetchIntervalHours(Number(e.target.value));
-                setIntervalError('');
+                const n = Number(e.target.value);
+                setFetchIntervalHours(n);
+                if (!Number.isFinite(n) || n < 1 || n > 168) {
+                  setIntervalError('Интервал: от 1 до 168 часов');
+                } else {
+                  setIntervalError('');
+                }
               }}
             />
           </div>
           <button
             type="button"
             className={intervalDirty ? 'btn primary' : 'btn'}
-            disabled={!settingsReady || intervalBusy || !intervalDirty}
+            disabled={!settingsReady || intervalBusy || !intervalDirty || Boolean(intervalError)}
             onClick={() => void saveInterval()}
           >
             {intervalBusy ? 'Сохранение…' : 'Сохранить'}
           </button>
-          <p id="rep-fetch-interval-hint" className="hint reputation-interval-hint">
+          {intervalDirty ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={intervalBusy}
+              onClick={() => {
+                setFetchIntervalHours(savedIntervalHours);
+                setIntervalError('');
+              }}
+            >
+              Сбросить
+            </button>
+          ) : null}
+          <p
+            id="rep-fetch-interval-hint"
+            className={`${intervalError ? 'field-error' : 'hint'} reputation-interval-hint`}
+          >
             {intervalError ||
               (intervalDirty
                 ? 'Не сохранено — уход со страницы спросит подтверждение.'
@@ -1212,7 +1430,7 @@ export default function ReputationPage() {
             </p>
           ) : (
             <p className="reputation-interval-status hint" role="status">
-              Опросов ещё не было — нажмите «Скачать фиды сейчас» или дождитесь расписания.
+              Опросов ещё не было — нажмите «Скачать списки сейчас» или дождитесь расписания.
             </p>
           )}
         </div>
@@ -1250,10 +1468,20 @@ export default function ReputationPage() {
           )}
         </p>
 
-        {overlapNotes.length ? (
+        {overlaps.length ? (
           <ul className="reputation-overlap hint" role="note">
-            {overlapNotes.map((n) => (
-              <li key={n}>{n}</li>
+            {overlaps.map((o) => (
+              <li key={o.label}>
+                <span>{o.note}</span>{' '}
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={bulkBusy}
+                  onClick={() => void pauseOverlapExtras(o.extras)}
+                >
+                  {o.keepLabel}
+                </button>
+              </li>
             ))}
           </ul>
         ) : null}
@@ -1261,16 +1489,16 @@ export default function ReputationPage() {
         <details className="hint-more">
           <summary>Как это устроено</summary>
           <p>
-            После добавления URL-фида диапазоны появляются после опроса (сразу или по интервалу
-            выше). Колонка «Содержимое» — когда список реально переписали; 304 без изменений её не
-            двигает.
+            Дата в «Обновлено» меняется, только если список переписали. Если источник ответил «без
+            изменений», дата стоит.
           </p>
           <p>
-            Интервал задаёт, как часто сервер проверяет фиды. «Последний опрос» показывает, жив ли
-            scheduler, даже если содержимое не менялось.
+            Интервал — как часто сервер спрашивает источники. «Последний опрос» показывает, жива ли
+            фоновая проверка, даже если содержимое не менялось. Пауза снимает список с карты, конфиг
+            остаётся.
           </p>
           <p>
-            Файл со списками — CSV с колонками Network, List, Category. Форматы URL-фида:{' '}
+            Файл — CSV с колонками Network, List, Category. Форматы URL:{' '}
             {REPUTATION_FORMAT_OPTIONS.map((o) => o.label).join('; ')}.
           </p>
         </details>
@@ -1301,7 +1529,7 @@ export default function ReputationPage() {
                   type="button"
                   className="btn sm danger"
                   disabled={bulkBusy || refreshBusy}
-                  onClick={() => void bulkDelete()}
+                  onClick={() => setPendingBulkDelete(true)}
                 >
                   Удалить
                 </button>
@@ -1335,8 +1563,11 @@ export default function ReputationPage() {
                   <th scope="col" className="num">
                     Диапазонов
                   </th>
-                  <th scope="col" title="Когда список реально переписали (304 без изменений не двигает)">
-                    Содержимое
+                  <th
+                    scope="col"
+                    title="Когда список реально переписали. Если источник ответил без изменений, дата стоит."
+                  >
+                    Обновлено
                   </th>
                   {showErrorCol ? <th scope="col">Ошибка</th> : null}
                   <th scope="col" className="actions">
@@ -1360,7 +1591,7 @@ export default function ReputationPage() {
                       <EmptyState
                         compact
                         title="Нет активных списков"
-                        description="Добавьте URL-фид, выберите пресет из каталога или загрузите CSV."
+                        description="Добавьте URL, выберите пресет из каталога или загрузите CSV."
                         action={
                           <button
                             type="button"
@@ -1371,7 +1602,7 @@ export default function ReputationPage() {
                               setAddOpen(true);
                             }}
                           >
-                            Добавить фид
+                            Добавить список
                           </button>
                         }
                       />
@@ -1380,12 +1611,15 @@ export default function ReputationPage() {
                 ) : (
                   activeRows.map((r) => {
                     const formatShort = reputationFormatShort(r.format);
+                    const rowStale = isOlderThan(r.updated_at, savedIntervalHours, Date.now());
                     const rowClass = [
                       r.last_error ? 'has-error' : '',
                       r.isFeed && !r.enabled ? 'is-disabled' : '',
+                      rowStale ? 'is-stale-row' : '',
                     ]
                       .filter(Boolean)
                       .join(' ');
+                    const moreOpen = menuOpen === r.name;
                     return (
                       <tr key={r.name} className={rowClass || undefined}>
                         <td className="rep-check">
@@ -1398,7 +1632,17 @@ export default function ReputationPage() {
                         </td>
                         <td className="rep-name">
                           <div className="rep-name-cell">
-                            <span>{r.name}</span>
+                            {r.isFeed ? (
+                              <button
+                                type="button"
+                                className="rep-name-btn"
+                                onClick={() => openEdit(r)}
+                              >
+                                {r.name}
+                              </button>
+                            ) : (
+                              <span>{r.name}</span>
+                            )}
                             {formatShort ? (
                               <span className="rep-format-sub">{formatShort}</span>
                             ) : null}
@@ -1407,12 +1651,16 @@ export default function ReputationPage() {
                             ) : null}
                           </div>
                         </td>
-                        <td>{reputationCategoryLabel(r.category)}</td>
+                        <td title={reputationCategoryLabel(r.category)}>
+                          {reputationCategoryLabelShort(r.category)}
+                        </td>
                         <td className="rep-url">
                           <SourceCell url={r.url} source={r.source} />
                         </td>
                         <td className="num">{fmtNumber(r.count)}</td>
-                        <td>{fmtDate(r.updated_at)}</td>
+                        <td title="Когда список реально переписали">
+                          {fmtDate(r.updated_at)}
+                        </td>
                         {showErrorCol ? (
                           <td className="rep-error" title={r.last_error || undefined}>
                             {r.last_error ? reputationErrorRu(r.last_error) : ''}
@@ -1439,35 +1687,65 @@ export default function ReputationPage() {
                                     : 'Включить'}
                               </button>
                             ) : null}
-                            {r.isFeed ? (
-                              <button
-                                type="button"
-                                className="btn sm ghost"
-                                disabled={editBusy || refreshBusy || bulkBusy}
-                                onClick={() => openEdit(r)}
-                              >
-                                Изменить
-                              </button>
-                            ) : null}
-                            {r.url && r.enabled ? (
-                              <button
-                                type="button"
-                                className="btn sm ghost"
-                                disabled={refreshBusy || bulkBusy}
-                                title="Скачать только этот фид"
-                                onClick={() => void refreshOneFeed(r.name)}
-                              >
-                                Скачать
-                              </button>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="btn sm danger ghost"
-                              disabled={bulkBusy}
-                              onClick={() => setPendingDelete(r.name)}
+                            <div
+                              className={`rep-more${moreOpen ? ' is-open' : ''}`}
+                              id={`rep-menu-${r.name}`}
                             >
-                              Удалить
-                            </button>
+                              <button
+                                type="button"
+                                className="btn sm ghost"
+                                aria-haspopup="menu"
+                                aria-expanded={moreOpen}
+                                aria-label={`Ещё: ${r.name}`}
+                                disabled={bulkBusy}
+                                onClick={() => setMenuOpen(moreOpen ? null : r.name)}
+                              >
+                                Ещё
+                              </button>
+                              {moreOpen ? (
+                                <div className="rep-more-panel" role="menu">
+                                  {r.isFeed ? (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="btn sm ghost"
+                                      disabled={editBusy || refreshBusy}
+                                      onClick={() => {
+                                        setMenuOpen(null);
+                                        openEdit(r);
+                                      }}
+                                    >
+                                      Изменить
+                                    </button>
+                                  ) : null}
+                                  {r.url && r.enabled ? (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="btn sm ghost"
+                                      disabled={refreshBusy}
+                                      onClick={() => {
+                                        setMenuOpen(null);
+                                        void refreshOneFeed(r.name);
+                                      }}
+                                    >
+                                      Скачать
+                                    </button>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="btn sm danger"
+                                    onClick={() => {
+                                      setMenuOpen(null);
+                                      setPendingDelete(r.name);
+                                    }}
+                                  >
+                                    Удалить
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
                           </div>
                         </td>
                       </tr>
@@ -1479,9 +1757,9 @@ export default function ReputationPage() {
           </div>
         </div>
 
-        <div className="card reputation-card">
+        <div className={`card reputation-card${catalogAvailable.length <= 1 ? ' is-compact' : ''}`}>
           <h2>Каталог</h2>
-          <p className="hint">Пресеты, которых ещё нет среди активных списков.</p>
+          <p className="hint">Готовые списки, которых ещё нет среди активных.</p>
           <div className="table-wrap">
             <table className="reputation-table">
               <thead>
@@ -1511,7 +1789,7 @@ export default function ReputationPage() {
                       <EmptyState
                         compact
                         title="Каталог пуст"
-                        description="Пресеты фидов недоступны на этом сервере."
+                        description="Готовые списки недоступны на этом сервере."
                       />
                     </td>
                   </tr>
@@ -1520,16 +1798,27 @@ export default function ReputationPage() {
                     <td colSpan={5} className="empty">
                       <EmptyState
                         compact
-                        title="Все пресеты уже подключены"
-                        description="Активные фиды покрывают весь каталог: остаётся скачать списки или добавить свой URL."
+                        title="Все готовые списки уже подключены"
+                        description="Активные списки покрывают весь каталог: остаётся скачать их или добавить свой URL."
                       />
                     </td>
                   </tr>
                 ) : (
                   catalogAvailable.map((c) => (
                     <tr key={c.name}>
-                      <td className="rep-name">{c.name}</td>
-                      <td>{reputationCategoryLabel(c.category)}</td>
+                      <td className="rep-name">
+                        <div className="rep-name-cell">
+                          <span>{c.name}</span>
+                          {reputationCatalogHint(c.name, activeNames) ? (
+                            <span className="rep-format-sub">
+                              {reputationCatalogHint(c.name, activeNames)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td title={reputationCategoryLabel(c.category)}>
+                        {reputationCategoryLabelShort(c.category)}
+                      </td>
                       <td>{reputationFormatLabel(c.format || 'netset')}</td>
                       <td className="rep-url">
                         <SourceCell url={c.url || ''} source="url" />
@@ -1540,7 +1829,7 @@ export default function ReputationPage() {
                             type="button"
                             className="btn sm"
                             disabled={catalogAdding === c.name || refreshBusy}
-                            onClick={() => void addFromCatalog(c)}
+                            onClick={() => setPendingCatalog(c)}
                           >
                             {catalogAdding === c.name ? 'Добавление…' : 'Добавить'}
                           </button>
@@ -1566,6 +1855,7 @@ export default function ReputationPage() {
           format={format}
           nameError={nameError}
           fileInputRef={fileInputRef}
+          pendingCsv={pendingCsv ? { name: pendingCsv.file.name, rows: pendingCsv.rows } : null}
           onClose={closeAddModal}
           onMode={setAddMode}
           onChangeName={(v) => {
@@ -1576,19 +1866,40 @@ export default function ReputationPage() {
           onChangeCategory={setCategory}
           onChangeFormat={setFormat}
           onSubmit={(e) => void onAddFeed(e)}
-          onPickFile={(file) => void onUploadFile(file)}
+          onPickFile={onPickCsv}
+          onConfirmCsv={() => void onConfirmCsv()}
+          onClearCsv={() => setPendingCsv(null)}
         />
       ) : null}
 
-      {pendingDelete ? (
+      {pendingDeleteNames.length ? (
         <DeleteListModal
-          name={pendingDelete}
-          rangeCount={pendingDeleteRow?.count || 0}
-          busy={deleteBusy}
+          names={pendingDeleteNames}
+          rangeCount={pendingDeleteRange}
+          busy={deleteBusy || bulkBusy}
           onClose={() => {
-            if (!deleteBusy) setPendingDelete(null);
+            if (deleteBusy || bulkBusy) return;
+            setPendingDelete(null);
+            setPendingBulkDelete(false);
           }}
           onConfirm={() => void confirmDelete()}
+        />
+      ) : null}
+
+      {pendingCatalog ? (
+        <CatalogAddModal
+          feed={pendingCatalog}
+          hint={reputationCatalogHint(pendingCatalog.name, activeNames)}
+          busy={Boolean(catalogAdding)}
+          onClose={() => {
+            if (catalogAdding) return;
+            setPendingCatalog(null);
+          }}
+          onConfirm={() => {
+            const c = pendingCatalog;
+            setPendingCatalog(null);
+            void addFromCatalog(c);
+          }}
         />
       ) : null}
 

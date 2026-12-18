@@ -1,6 +1,7 @@
 import { filterNav, PAGE_NAV, type NavItem } from '@/components/nav';
 import { PERIODS } from '@/pages/Map/mapPeriods';
 import { dispatchMapCommand } from '@/lib/mapCommandBus';
+import { dispatchReputationCommand } from '@/lib/reputationCommandBus';
 import { cycleThemePreference } from '@/auth/theme';
 
 type CommandGroup = 'navigate' | 'map' | 'triage' | 'prefs';
@@ -99,6 +100,30 @@ export function buildCommandCatalog(ctx: CommandCatalogContext): AppCommand[] {
       keywords: 'search поиск',
       run: () => {
         dispatchMapCommand({ type: 'focus-search' });
+      },
+    });
+  }
+
+  const onReputation = ctx.pathname === '/reputation' || ctx.pathname === '/reputation.html';
+  if (onReputation && ctx.isAdmin && ctx.reputationEnabled) {
+    cmds.push({
+      id: 'rep:add',
+      label: 'Добавить список',
+      group: 'prefs',
+      groupLabel: 'Репутация',
+      keywords: 'feed list url csv добавить',
+      run: () => {
+        dispatchReputationCommand({ type: 'add' });
+      },
+    });
+    cmds.push({
+      id: 'rep:refresh',
+      label: 'Скачать списки сейчас',
+      group: 'prefs',
+      groupLabel: 'Репутация',
+      keywords: 'refresh download скачать фид',
+      run: () => {
+        dispatchReputationCommand({ type: 'refresh' });
       },
     });
   }

@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { fetchGeoMissing } from '@/api/geo';
-import { fetchAnomalySummary } from '@/api/anomalies';
+import { fetchAnomalies } from '@/api/anomalies';
 import { listParseErrors } from '@/api/parseErrors';
 import { isAbortError } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
 import { usePolling } from '@/lib/usePolling';
 import { buildPeriodQuery } from '@/pages/Map/mapConstants';
+import { anomalyPeriodSinceIso } from '@/pages/Anomalies/anomalyPeriods';
 import { ANOMALY_NAV_TONE_KEY, formatNavBadge } from './nav';
+
+/** Open alerts the journal can still show. The day summary stays on the map. */
+export const ANOMALY_NAV_QUEUE_LABEL = 'за 7 дней';
 
 export type NavBadges = Partial<Record<string, string>>;
 
@@ -30,7 +34,9 @@ export function useNavBadges(): NavBadges {
       }
       try {
         const periodQs = buildPeriodQuery('12h', '', '').replace(/^&/, '');
-        const requests: Promise<unknown>[] = [fetchAnomalySummary({ signal })];
+        const requests: Promise<unknown>[] = [
+          fetchAnomalies({ since: anomalyPeriodSinceIso('7d'), limit: 1 }, { signal }),
+        ];
         if (isAdmin) {
           requests.push(
             listParseErrors({ limit: PARSE_LIMIT }),
@@ -40,12 +46,12 @@ export function useNavBadges(): NavBadges {
         const results = await Promise.all(requests);
         if (signal.aborted) return;
 
-        const anomalyRes = results[0] as Awaited<ReturnType<typeof fetchAnomalySummary>>;
+        const anomalyRes = results[0] as Awaited<ReturnType<typeof fetchAnomalies>>;
         const next: NavBadges = {};
-        const anomalyBadge = formatNavBadge(anomalyRes.total || 0, 99);
+        const anomalyBadge = formatNavBadge(anomalyRes.summary?.total || 0, 99);
         if (anomalyBadge) {
           next['/anomalies'] = anomalyBadge;
-          next[ANOMALY_NAV_TONE_KEY] = (anomalyRes.high || 0) > 0 ? 'danger' : 'warn';
+          next[ANOMALY_NAV_TONE_KEY] = (anomalyRes.summary?.high || 0) > 0 ? 'danger' : 'warn';
         }
 
         if (isAdmin) {

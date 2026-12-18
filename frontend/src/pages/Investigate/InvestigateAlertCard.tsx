@@ -158,7 +158,6 @@ export function InvestigateAlertCard({
   const [directory, setDirectory] = useState<UserDirectoryEntry[]>([]);
   const [acking, setAcking] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [closeLeft, setCloseLeft] = useState(5);
   const [assigning, setAssigning] = useState(false);
   const [assignDraft, setAssignDraft] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
@@ -240,19 +239,6 @@ export function InvestigateAlertCard({
       ? `ГеоАтлас: Разбор алерта — ${code}`
       : 'ГеоАтлас: Разбор алерта';
   }, [variant, item]);
-
-  useEffect(() => {
-    if (!confirmClose) return;
-    setCloseLeft(5);
-    const tick = window.setInterval(() => {
-      setCloseLeft((n) => Math.max(0, n - 1));
-    }, 1000);
-    const stop = window.setTimeout(() => setConfirmClose(false), 5000);
-    return () => {
-      window.clearInterval(tick);
-      window.clearTimeout(stop);
-    };
-  }, [confirmClose]);
 
   const fioByUsername = useMemo(() => {
     const map = new Map<string, string>();
@@ -529,7 +515,7 @@ export function InvestigateAlertCard({
 
       {!loading && missing ? (
         <p className="hint warn-banner">
-          Алерт не найден за последние 7 суток (или уже недоступен в журнале).
+          Алерт не найден за последние 7 дней (или уже недоступен в журнале).
           {variant === 'page' ? (
             <>
               {' '}
@@ -688,11 +674,11 @@ export function InvestigateAlertCard({
               )}
               {!acked && confirmClose ? (
                 <>
+                  <span className="anomaly-confirm-note">{COPY.closeIrreversible}</span>
                   <button
                     type="button"
                     className="btn anomaly-confirm-close"
                     disabled={acking}
-                    title={COPY.closeConfirmHint}
                     onClick={() => void closeAlert()}
                   >
                     Подтвердить
@@ -704,7 +690,6 @@ export function InvestigateAlertCard({
                   >
                     Отмена
                   </button>
-                  <span className="hint anomaly-confirm-timer">{closeLeft} с</span>
                 </>
               ) : null}
               {!acked && !confirmClose ? (

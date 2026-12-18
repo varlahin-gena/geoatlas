@@ -4,15 +4,20 @@ import {
   anomalyActionLabel,
   anomalyActionTone,
   anomalyCodeLabel,
+  anomalyDetectedClock,
   anomalyEndpointLabel,
+  anomalyRowName,
   anomalyEventsHours,
   anomalyEventsQuery,
+  anomalyFiltersActive,
   anomalyMapHref,
   anomalyPeersHours,
   anomalyPeersPeriodLabel,
   anomalyPeersPeriodQuery,
   anomalyPeersScopeLabel,
+  anomalySearchCountLabel,
   compareAnomalies,
+  countOpenAnomalies,
   episodeLeadLabel,
   formatAlertCountRu,
   formatAnomalyDescription,
@@ -47,6 +52,64 @@ describe('anomalyDisplay', () => {
     expect(matchesAnomalySearch(item, 'missing')).toBe(false);
     expect(matchesAnomalySearch({ ...item, assigned_to: 'ivan' }, 'ivan')).toBe(true);
     expect(matchesAnomalySearch({ ...item, ack_by: 'olga' }, 'olga')).toBe(true);
+  });
+
+  it('treats the period window as outside the filters', () => {
+    expect(anomalyFiltersActive({})).toBe(false);
+    expect(anomalyFiltersActive({ search: '  ' })).toBe(false);
+    expect(anomalyFiltersActive({ search: '10.0.0.1' })).toBe(true);
+    expect(anomalyFiltersActive({ severity: 'warn', code: 'new_country_dst' })).toBe(true);
+    expect(anomalyFiltersActive({ mineOnly: true, includeAcked: true, limit: '50' })).toBe(true);
+  });
+
+  it('counts open rows for the visible chips and names a search miss', () => {
+    const rows = [
+      { severity: 'warn', acknowledged: false },
+      { severity: 'warn', acknowledged: false },
+      { severity: 'high', acknowledged: true },
+      { severity: 'info', acknowledged: false },
+    ] as AnomalyEvent[];
+    expect(countOpenAnomalies(rows)).toEqual({ high: 0, warn: 2, info: 1, open: 3 });
+    expect(anomalySearchCountLabel(13, 0)).toBe('В периоде: 13, по поиску: 0');
+    expect(anomalySearchCountLabel(2, 2)).toBe('Среди показанных: 2');
+  });
+
+  it('names a row by the visible subject and shows the detection clock', () => {
+    const country = {
+      code: 'new_country_dst',
+      src_ip: '10.28.154.25',
+      dst_country: 'США',
+      title: 'Новая страна · 10.28.154.25 · США',
+      detected_at: '2026-12-14T06:51:00.000Z',
+    } as AnomalyEvent;
+    expect(anomalyRowName(country)).toBe('10.28.154.25 → США');
+    const d = new Date(country.detected_at!);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    expect(anomalyDetectedClock(country.detected_at)).toBe(
+      `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    );
+    expect(anomalyRowName({ code: 'port_scan' } as AnomalyEvent)).toBe('Сканирование портов');
+  });
+
+  it('finds a peer address from detail or from loaded связи', () => {
+    const country = {
+      ...item,
+      code: 'new_country_dst',
+      src_ip: '10.28.154.25',
+      dst_country: 'США',
+      title: 'Новая страна · 10.28.154.25 · США',
+    } as AnomalyEvent;
+    expect(matchesAnomalySearch(country, '50.57.13.219')).toBe(false);
+    expect(matchesAnomalySearch(country, '50.57.13.219', '10.28.154.25 50.57.13.219')).toBe(true);
+    expect(
+      matchesAnomalySearch(
+        {
+          ...item,
+          detail: { top_dst: [{ ip: '198.51.100.9', events: 4 }] },
+        } as AnomalyEvent,
+        '198.51.100.9',
+      ),
+    ).toBe(true);
   });
 
   it('maps detector codes to Russian labels', () => {
@@ -308,13 +371,14 @@ describe('anomalyDisplay', () => {
     } as AnomalyEvent;
     expect(anomalyPeersPeriodQuery(old)).toBe('days=1');
     expect(anomalyPeersHours(old)).toBe(24);
-    expect(anomalyPeersPeriodLabel(old)).toBe('1 сутки');
+    expect(anomalyPeersPeriodLabel(old)).toBe('1 день');
     expect(anomalyPeersPeriodQuery(item)).toBe('days=1');
     expect(formatPeersPeriod('hours=24', 24)).toBe('24 часа');
     expect(formatPeersPeriod('hours=3', 3)).toBe('3 ч');
-    expect(formatPeersPeriod('days=3', 72)).toBe('3 суток');
-    expect(formatPeersPeriod('days=7', 168)).toBe('7 суток');
-    expect(formatPeersPeriod('days=21', 504)).toBe('21 сутки');
+    expect(formatPeersPeriod('hours=168', 168)).toBe('7 дней');
+    expect(formatPeersPeriod('days=3', 72)).toBe('3 дня');
+    expect(formatPeersPeriod('days=7', 168)).toBe('7 дней');
+    expect(formatPeersPeriod('days=21', 504)).toBe('21 день');
     vi.useRealTimers();
   });
 });

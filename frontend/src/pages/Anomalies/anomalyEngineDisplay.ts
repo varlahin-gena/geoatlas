@@ -1,4 +1,5 @@
 import type { AnomalyThresholds } from '@/api/anomalies';
+import { DETECTOR_THRESHOLD_GROUPS } from './anomalyThresholdMeta';
 
 function isAsciiMessage(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
@@ -113,9 +114,88 @@ export function thresholdImpactSummary(
     if (tone === 'stricter') stricter += 1;
   }
   if (!softer && !stricter) return null;
+  const countryDead = keys.some((key) => {
+    if (key !== 'new_country_min' && key !== 'new_country_baseline') return false;
+    const c = current[key];
+    const d = defaults[key];
+    return c != null && d != null && c >= 1000 && c > d;
+  });
+  if (countryDead) return 'При таком числе «Новая страна» почти не сработает.';
   if (softer && !stricter) return 'Относительно профиля: мягче (меньше алертов).';
   if (stricter && !softer) return 'Относительно профиля: строже (больше алертов).';
   return 'Относительно профиля: смешанно (часть порогов строже, часть мягче).';
+}
+
+export type EngineChangeSnap = {
+  enabled: boolean;
+  scan_interval_min: number;
+  learning_days: number;
+  suppress_hours: number;
+  exclusions?: Record<string, string>;
+  fanout_exclude?: string[];
+};
+
+function thresholdFieldLabel(key: string): string | null {
+  for (const group of DETECTOR_THRESHOLD_GROUPS) {
+    for (const detector of group.detectors) {
+      const field = detector.fields.find((item) => item.key === key);
+      if (field) return `${detector.title}: ${field.label}`;
+    }
+  }
+  return null;
+}
+
+/** Concrete unsaved edits: «Интервал 5 → 6 мин», not the basket name. */
+export function engineChangeLines(
+  cur: EngineChangeSnap,
+  base: EngineChangeSnap,
+  thresholds: Record<string, number>,
+  baseThresholds: Record<string, number>,
+  thresholdsChanged: boolean,
+): string[] {
+  const lines: string[] = [];
+  if (cur.enabled !== base.enabled) {
+    lines.push(`Поиск: ${cur.enabled ? 'включён' : 'выключен'}`);
+  }
+  if (cur.scan_interval_min !== base.scan_interval_min) {
+    lines.push(`Интервал ${base.scan_interval_min} → ${cur.scan_interval_min} мин`);
+  }
+  if (cur.learning_days !== base.learning_days) {
+    lines.push(`Привыкание ${base.learning_days} → ${cur.learning_days} дн`);
+  }
+  if (cur.suppress_hours !== base.suppress_hours) {
+    lines.push(`Повтор алерта ${base.suppress_hours} → ${cur.suppress_hours} ч`);
+  }
+  if (thresholdsChanged) {
+    const keys = new Set([...Object.keys(thresholds), ...Object.keys(baseThresholds)]);
+    for (const key of keys) {
+      const label = thresholdFieldLabel(key);
+      if (!label) continue;
+      const next = thresholds[key];
+      const prev = baseThresholds[key];
+      if (next == null || prev == null || next === prev) continue;
+      lines.push(`${label} ${prev} → ${next}`);
+    }
+  }
+  const exCur = cur.exclusions ?? {};
+  const exBase = base.exclusions ?? {};
+  const codes = new Set([...Object.keys(exCur), ...Object.keys(exBase)]);
+  for (const code of codes) {
+    if ((exCur[code] || '') === (exBase[code] || '')) continue;
+    lines.push(`Исключение «${detectorTitle(code)}»`);
+  }
+  const fanCur = [...(cur.fanout_exclude ?? [])].slice().sort().join(',');
+  const fanBase = [...(base.fanout_exclude ?? [])].slice().sort().join(',');
+  if (fanCur !== fanBase) lines.push('Источники без обхода хостов');
+  return lines;
+}
+
+function detectorTitle(code: string): string {
+  for (const group of DETECTOR_THRESHOLD_GROUPS) {
+    const hit = group.detectors.find((detector) => detector.code === code);
+    if (hit) return hit.title;
+  }
+  return code;
 }
 
 export type EngineDirtyParts = {

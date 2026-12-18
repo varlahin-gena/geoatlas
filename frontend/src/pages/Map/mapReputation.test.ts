@@ -46,6 +46,13 @@ describe('mapReputation', () => {
     expect(lineMatchesReputation(l, new Set(), new Set(), 'any')).toBe(true);
   });
 
+  it('hits-only keeps lines with reputation when no list is selected', () => {
+    const hitLine = line({ src_reputation: [hit('feodo', 'c2')] });
+    const clean = line({});
+    expect(lineMatchesReputation(hitLine, new Set(), new Set(), 'any', true)).toBe(true);
+    expect(lineMatchesReputation(clean, new Set(), new Set(), 'any', true)).toBe(false);
+  });
+
   it('collectReputationMenuTree groups lists by category', () => {
     const tree = collectReputationMenuTree([
       line({

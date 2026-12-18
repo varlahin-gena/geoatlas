@@ -5,6 +5,7 @@ import {
   extractHuntPlace,
   huntCardSubtitle,
   huntCardTitle,
+  huntCountAccusative,
   huntLastRunLabel,
   huntMatchesQuery,
   huntOperatorError,
@@ -67,6 +68,14 @@ describe('huntDisplay', () => {
       schedule: { enabled: true, interval_min: 60, edge_threshold: 0, edge_ratio: 3 },
     } as SavedHunt;
     expect(compareHunts(base, scheduled, 'schedule')).toBeGreaterThan(0);
+  });
+
+  it('counts hunts in the accusative for confirm titles', () => {
+    expect(huntCountAccusative(1)).toBe('1 охоту');
+    expect(huntCountAccusative(2)).toBe('2 охоты');
+    expect(huntCountAccusative(5)).toBe('5 охот');
+    expect(huntCountAccusative(11)).toBe('11 охот');
+    expect(huntCountAccusative(21)).toBe('21 охоту');
   });
 
   it('maps network errors for operators', () => {

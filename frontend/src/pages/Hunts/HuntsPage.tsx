@@ -20,6 +20,7 @@ import {
   compareHunts,
   huntCardSubtitle,
   huntCardTitle,
+  huntCountAccusative,
   huntLastRunLabel,
   huntMatchesQuery,
   huntOperatorError,
@@ -133,19 +134,63 @@ function HuntEditModal({
     return () => window.clearTimeout(t);
   }, [busy]);
 
+  const [intervalText, setIntervalText] = useState(() =>
+    String(hunt.schedule?.interval_min ?? DEFAULT_SCHEDULE.interval_min),
+  );
+  const [ratioText, setRatioText] = useState(() =>
+    String(hunt.schedule?.edge_ratio ?? DEFAULT_SCHEDULE.edge_ratio),
+  );
+  const [thresholdText, setThresholdText] = useState(() => {
+    const t = hunt.schedule?.edge_threshold ?? 0;
+    return t >= 1 ? String(t) : '';
+  });
+  const [thresholdTouched, setThresholdTouched] = useState(false);
+
   const scheduleEnabled = Boolean(draft.schedule?.enabled);
-  const threshold = draft.schedule?.edge_threshold ?? 0;
-  const thresholdOk = !scheduleEnabled || threshold >= 1;
+  const pendingThreshold = (() => {
+    const raw = thresholdText.trim();
+    if (!raw) return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : 0;
+  })();
+  const thresholdOk = !scheduleEnabled || pendingThreshold >= 1;
+  const showThresholdError = scheduleEnabled && thresholdTouched && !thresholdOk;
   const canSave = Boolean(draft.name.trim()) && thresholdOk && !busy;
+
+  function commitSchedule(base: SavedHunt['schedule']) {
+    const interval = clampInt(intervalText, 15, 1440, 60);
+    const ratio = clampFloat(ratioText, 1, 100, 3);
+    const raw = thresholdText.trim();
+    const threshold = raw === '' ? 0 : clampInt(raw, 1, 1_000_000, 0);
+    setIntervalText(String(interval));
+    setRatioText(String(ratio));
+    setThresholdText(threshold >= 1 ? String(threshold) : '');
+    return {
+      ...DEFAULT_SCHEDULE,
+      ...base,
+      interval_min: interval,
+      edge_ratio: ratio,
+      edge_threshold: threshold,
+    };
+  }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!canSave) return;
+    const schedule = commitSchedule(draft.schedule);
+    const next = { ...draft, schedule };
+    setDraft(next);
+    const ok =
+      Boolean(next.name.trim()) &&
+      (!schedule.enabled || schedule.edge_threshold >= 1) &&
+      !busy;
+    if (!ok) {
+      if (schedule.enabled && schedule.edge_threshold < 1) setThresholdTouched(true);
+      return;
+    }
     onSave({
-      ...draft,
-      name: draft.name.trim(),
-      notes: (draft.notes || '').trim() || undefined,
-      schedule: { ...DEFAULT_SCHEDULE, ...draft.schedule },
+      ...next,
+      name: next.name.trim(),
+      notes: (next.notes || '').trim() || undefined,
     });
   }
 
@@ -228,17 +273,16 @@ function HuntEditModal({
                   max={1440}
                   required
                   disabled={busy}
-                  value={draft.schedule?.interval_min ?? 60}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      schedule: {
-                        ...DEFAULT_SCHEDULE,
-                        ...draft.schedule,
-                        interval_min: clampInt(e.target.value, 15, 1440, 60),
-                      },
-                    })
-                  }
+                  value={intervalText}
+                  onChange={(e) => setIntervalText(e.target.value)}
+                  onBlur={() => {
+                    const n = clampInt(intervalText, 15, 1440, 60);
+                    setIntervalText(String(n));
+                    setDraft((d) => ({
+                      ...d,
+                      schedule: { ...DEFAULT_SCHEDULE, ...d.schedule, interval_min: n },
+                    }));
+                  }}
                 />
                 <span className="field-hint">Не чаще чем раз в 15 минут.</span>
               </div>
@@ -251,31 +295,31 @@ function HuntEditModal({
                   required
                   disabled={busy}
                   placeholder="напр. 50"
-                  aria-invalid={!thresholdOk}
+                  aria-invalid={showThresholdError}
                   aria-describedby="hunt-edit-threshold-hint"
-                  value={threshold >= 1 ? threshold : ''}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setDraft({
-                      ...draft,
-                      schedule: {
-                        ...DEFAULT_SCHEDULE,
-                        ...draft.schedule,
-                        edge_threshold: raw === '' ? 0 : clampInt(raw, 1, 1_000_000, 0),
-                      },
-                    });
+                  value={thresholdText}
+                  onChange={(e) => setThresholdText(e.target.value)}
+                  onBlur={() => {
+                    setThresholdTouched(true);
+                    const raw = thresholdText.trim();
+                    const n = raw === '' ? 0 : clampInt(raw, 1, 1_000_000, 0);
+                    setThresholdText(n >= 1 ? String(n) : '');
+                    setDraft((d) => ({
+                      ...d,
+                      schedule: { ...DEFAULT_SCHEDULE, ...d.schedule, edge_threshold: n },
+                    }));
                   }}
                 />
                 <span
                   id="hunt-edit-threshold-hint"
-                  className={`field-hint${!thresholdOk ? ' is-error' : ''}`}
-                  role={!thresholdOk ? 'alert' : undefined}
+                  className={`field-hint${showThresholdError ? ' is-error' : ''}`}
+                  role={showThresholdError ? 'alert' : undefined}
                 >
-                  {!thresholdOk ? COPY.huntThresholdRequired : COPY.huntEdgeHint}
+                  {showThresholdError ? COPY.huntThresholdRequired : COPY.huntEdgeHint}
                 </span>
               </div>
               <div className="field">
-                <label htmlFor="hunt-edit-ratio">Или рост к прошлому запуску ≥</label>
+                <label htmlFor="hunt-edit-ratio">Дополнительно: рост к прошлому запуску ≥</label>
                 <input
                   id="hunt-edit-ratio"
                   type="number"
@@ -284,19 +328,18 @@ function HuntEditModal({
                   step={0.1}
                   required
                   disabled={busy}
-                  value={draft.schedule?.edge_ratio ?? 3}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      schedule: {
-                        ...DEFAULT_SCHEDULE,
-                        ...draft.schedule,
-                        edge_ratio: clampFloat(e.target.value, 1, 100, 3),
-                      },
-                    })
-                  }
+                  value={ratioText}
+                  onChange={(e) => setRatioText(e.target.value)}
+                  onBlur={() => {
+                    const n = clampFloat(ratioText, 1, 100, 3);
+                    setRatioText(String(n));
+                    setDraft((d) => ({
+                      ...d,
+                      schedule: { ...DEFAULT_SCHEDULE, ...d.schedule, edge_ratio: n },
+                    }));
+                  }}
                 />
-                <span className="field-hint">{COPY.huntRatioHint}</span>
+                <span className="field-hint">Не вместо порога. {COPY.huntRatioHint}</span>
               </div>
             </div>
           </fieldset>
@@ -389,8 +432,12 @@ function HuntDeleteModal({
 
 type HuntConfirmState =
   | { kind: 'run'; hunt: SavedHunt }
-  | { kind: 'bulk-run'; count: number }
-  | { kind: 'bulk-delete'; count: number };
+  | { kind: 'bulk-run'; names: string[] }
+  | { kind: 'bulk-delete'; names: string[] };
+
+function quotedNames(names: string[]): string {
+  return names.map((name) => `«${name}»`).join(', ');
+}
 
 function HuntConfirmModal({
   state,
@@ -413,14 +460,19 @@ function HuntConfirmModal({
   if (state.kind === 'run') {
     const name = huntCardTitle(state.hunt);
     const view = huntCardSubtitle(state.hunt.map);
-    lead = `«${name}»\n${view}\nМожет занять несколько секунд.`;
+    lead = `«${name}»\n${view}\nПосчитает связи на карте. Если порог превышен — появится алерт в Аномалиях.\nМожет занять несколько секунд.`;
   } else if (state.kind === 'bulk-run') {
-    title = `Запустить ${state.count} охот(ы)?`;
-    lead = 'Может занять несколько секунд на каждую.';
+    const n = state.names.length;
+    title = `Запустить ${huntCountAccusative(n)}?`;
+    lead =
+      n === 1
+        ? `${quotedNames(state.names)}. Посчитает связи. Если у охоты включено расписание и порог превышен — появится алерт в Аномалиях.\nМожет занять несколько секунд.`
+        : `${quotedNames(state.names)}.\nПосчитает связи по каждой. Если у охоты включено расписание и порог превышен — появится алерт в Аномалиях.\nМожет занять несколько секунд на каждую.`;
     confirmLabel = 'Запустить выбранные';
   } else {
-    title = `Удалить ${state.count} охот(ы)?`;
-    lead = 'Это действие нельзя отменить.';
+    const n = state.names.length;
+    title = `Удалить ${huntCountAccusative(n)}?`;
+    lead = `${quotedNames(state.names)}. Это действие нельзя отменить.`;
     confirmLabel = 'Удалить выбранные';
   }
 
@@ -656,6 +708,10 @@ export default function HuntsPage() {
 
   function requestRun(hunt: SavedHunt) {
     if (running || bulkBusy) return;
+    if (!hunt.schedule?.enabled) {
+      void executeRun(hunt);
+      return;
+    }
     setConfirm({ kind: 'run', hunt });
   }
 
@@ -693,9 +749,9 @@ export default function HuntsPage() {
 
   function requestBulkRun() {
     if (!selected.size || running || bulkBusy) return;
-    const count = visible.filter((h) => selected.has(h.id)).length;
-    if (!count) return;
-    setConfirm({ kind: 'bulk-run', count });
+    const names = visible.filter((h) => selected.has(h.id)).map(huntCardTitle);
+    if (!names.length) return;
+    setConfirm({ kind: 'bulk-run', names });
   }
 
   async function executeBulkDelete() {
@@ -722,9 +778,9 @@ export default function HuntsPage() {
 
   function requestBulkDelete() {
     if (!selected.size || running || bulkBusy) return;
-    const count = rows.filter((h) => selected.has(h.id)).length;
-    if (!count) return;
-    setConfirm({ kind: 'bulk-delete', count });
+    const names = rows.filter((h) => selected.has(h.id)).map(huntCardTitle);
+    if (!names.length) return;
+    setConfirm({ kind: 'bulk-delete', names });
   }
 
   function onConfirmAction() {
@@ -802,7 +858,7 @@ export default function HuntsPage() {
 
         {showShelf ? (
           <div className="hunts-toolbar">
-            <Link className="btn primary" to="/">
+            <Link className="btn primary" to="/?newHunt=1">
               Новая с карты
             </Link>
             <label className="hunts-search">

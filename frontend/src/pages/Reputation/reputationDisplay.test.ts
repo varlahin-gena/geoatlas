@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  reputationCatalogHint,
   reputationCategoryFormatHint,
   reputationCategoryLabel,
+  reputationCategoryLabelShort,
+  reputationCsvDataRows,
   reputationErrorRu,
   reputationFormatLabel,
   reputationFormatShort,
+  reputationMapHref,
   reputationOverlapNotes,
+  reputationOverlaps,
   reputationSourceLabel,
   shortReputationUrl,
 } from './reputationDisplay';
@@ -15,6 +20,7 @@ describe('reputationDisplay', () => {
     expect(reputationCategoryLabel('attacks')).toBe('Атаки');
     expect(reputationCategoryLabel('C2')).toBe('Командные серверы (C2)');
     expect(reputationCategoryLabel('block')).toBe('Репутационный блоклист');
+    expect(reputationCategoryLabelShort('block')).toBe('Блоклист');
     expect(reputationCategoryLabel('drop')).toBe('Spamhaus DROP');
     expect(reputationCategoryLabel('weird')).toBe('weird');
     expect(reputationFormatLabel('netset')).toBe('Список IP (netset)');
@@ -46,7 +52,7 @@ describe('reputationDisplay', () => {
       /латиница/i,
     );
     expect(reputationErrorRu('url is required')).toMatch(/URL/i);
-    expect(reputationErrorRu('feed "x" already exists')).toMatch(/уже есть/);
+    expect(reputationErrorRu('feed "x" already exists')).toMatch(/Список/);
     expect(reputationErrorRu('missing required columns: Network, List, Category')).toMatch(
       /Network/,
     );
@@ -58,6 +64,19 @@ describe('reputationDisplay', () => {
       1,
     );
     expect(reputationOverlapNotes(['dshield', 'feodo'])).toEqual([]);
+    const o = reputationOverlaps(['spamhaus_drop', 'spamhaus_drop_official']);
+    expect(o[0]?.preferred).toBe('spamhaus_drop_official');
+    expect(o[0]?.extras).toEqual(['spamhaus_drop']);
+  });
+
+  it('builds map handoff and catalog hint', () => {
+    expect(reputationMapHref()).toBe('/?group=ip&rep=1');
+    expect(reputationCatalogHint('blocklist_de_ssh', ['blocklist_de'])).toMatch(/SSH/);
+  });
+
+  it('counts CSV data rows skipping header', () => {
+    expect(reputationCsvDataRows('Network,List,Category\n1.2.3.0/24,a,attacks\n')).toBe(1);
+    expect(reputationCsvDataRows('')).toBe(0);
   });
 
   it('hints unusual category×format pairs without blocking', () => {

@@ -207,7 +207,9 @@ export const DETECTOR_THRESHOLD_GROUPS: DetectorGroupMeta[] = [
           {
             key: 'new_country_min',
             label: 'Записей адреса в страну не меньше',
-            hint: 'в текущем часе',
+            hint: 'в текущем часе, от 1 до 1 000 000',
+            min: 1,
+            max: 1_000_000,
           },
           {
             key: 'new_country_baseline',

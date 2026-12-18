@@ -48,6 +48,14 @@ function huntStateToMapView(state: HuntMapState): Partial<MapViewState> {
 
 export function huntMapHref(hunt: SavedHunt): string {
   const view = { ...MAP_VIEW_DEFAULTS, ...huntStateToMapView(hunt.map) };
-  const qs = serializeMapViewSearch(view).toString();
-  return qs ? `/?${qs}` : '/';
+  const sp = serializeMapViewSearch(view);
+  // Keep the saved window in the address even when it matches the map default,
+  // so «1 день, по городам» is not the same URL as the bare map.
+  if (view.period) sp.set('period', view.period);
+  if (view.groupBy) sp.set('group', view.groupBy);
+  if (view.groupBy === 'subnet') sp.set('mask', String(view.subnetMask));
+  const q = view.search.trim();
+  if (q) sp.set('q', q);
+  if (hunt.id) sp.set('hunt', hunt.id);
+  return `/?${sp.toString()}`;
 }

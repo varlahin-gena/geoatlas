@@ -6,6 +6,7 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { SystemHealthPill, UserMenu } from '@/components/Shell';
 import type { HuntMapState } from '@/api/hunts';
 import { mapViewToHuntState } from '@/pages/Hunts/huntMapState';
@@ -66,6 +67,8 @@ export type MapTopbarProps = {
     setRepSide: (v: RepFilterSide) => void;
     repColorArcs: boolean;
     setRepColorArcs: (v: boolean) => void;
+    repHitsOnly: boolean;
+    setRepHitsOnly: (v: boolean) => void;
     repTree: Record<string, Set<string>>;
   };
   period: {
@@ -172,12 +175,24 @@ export function MapTopbar({
     setRepSide,
     repColorArcs,
     setRepColorArcs,
+    repHitsOnly,
+    setRepHitsOnly,
     repTree,
   } = reputation;
   const { period, setPeriod, periodFrom, setPeriodFrom, periodTo, setPeriodTo, fetchData } = periodCtl;
   const periodSections = periodSelectSections();
 
   const [panel, setPanel] = useState<ChromePanel>(null);
+  const [searchParams] = useSearchParams();
+  const [saveHuntHint, setSaveHuntHint] = useState(false);
+  const openedNewHunt = useRef(false);
+  useEffect(() => {
+    if (openedNewHunt.current) return;
+    if (searchParams.get('newHunt') !== '1') return;
+    openedNewHunt.current = true;
+    setSaveHuntHint(true);
+    setPanel('actions');
+  }, [searchParams]);
   const filtersWrapRef = useRef<HTMLDivElement>(null);
   const layersWrapRef = useRef<HTMLDivElement>(null);
   const actionsWrapRef = useRef<HTMLDivElement>(null);
@@ -187,6 +202,7 @@ export function MapTopbar({
     filter,
     repFilterCount,
     repColorArcs,
+    repHitsOnly,
     hideIntraCountry,
     focusedCountry,
   });
@@ -253,6 +269,7 @@ export function MapTopbar({
     setRepLists(new Set());
     setRepSide('any');
     setRepColorArcs(false);
+    setRepHitsOnly(false);
     setSearch('');
     clearFocusedCountry();
   }
@@ -263,6 +280,7 @@ export function MapTopbar({
     filter,
     repFilterCount,
     repColorArcs,
+    repHitsOnly,
     hideIntraCountry,
     search,
     focusedCountry,
@@ -274,6 +292,7 @@ export function MapTopbar({
     setRepLists,
     setRepSide,
     setRepColorArcs,
+    setRepHitsOnly,
     setSearch,
     clearFocusedCountry,
   });
@@ -469,6 +488,8 @@ export function MapTopbar({
               setRepSide,
               repColorArcs,
               setRepColorArcs,
+              repHitsOnly,
+              setRepHitsOnly,
               repTree,
             }}
             learningNote={learningNote}
@@ -521,6 +542,9 @@ export function MapTopbar({
                 <span>Действия</span>
               </div>
               <div className="map-chrome-panel-section">
+                {saveHuntHint ? (
+                  <p className="hint">Новая охота сохраняется кнопкой «Сохранить охоту» — запоминает период, группировку и фильтр, которые сейчас на карте.</p>
+                ) : null}
                 <div className="map-layers-actions">
                   {huntSave ? (
                     <button type="button" className="map-chrome-action-btn" onClick={openSaveHunt}>

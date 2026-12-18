@@ -79,7 +79,7 @@ export const PAGE_NAV: NavItem[] = [
   {
     href: '/reputation',
     label: 'Репутация',
-    title: 'Репутация IP',
+    title: 'Репутация',
     group: 'configure',
     match: ['/reputation', '/reputation.html'],
     adminOnly: true,

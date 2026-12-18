@@ -19,6 +19,7 @@ export function useMapFilters(opts: {
   repCategories: Set<string>;
   repLists: Set<string>;
   repSide: RepFilterSide;
+  repHitsOnly?: boolean;
   filter: MapActionFilter;
   search: string;
   minCount: number;
@@ -38,6 +39,7 @@ export function useMapFilters(opts: {
     repCategories,
     repLists,
     repSide,
+    repHitsOnly = false,
     filter,
     search,
     minCount,
@@ -64,7 +66,10 @@ export function useMapFilters(opts: {
       if (filter === 'allowed' && line.status !== 'allowed') return false;
       if (filter === 'blocked' && line.status !== 'blocked') return false;
       if (!lineMatchesFocusedCountry(line, focusedCountry, points)) return false;
-      if (repActive && !lineMatchesReputation(line, repCategories, repLists, repSide)) {
+      if (
+        repActive &&
+        !lineMatchesReputation(line, repCategories, repLists, repSide, repHitsOnly)
+      ) {
         return false;
       }
       if (compiled.mode === 'empty') return true;
@@ -125,6 +130,7 @@ export function useMapFilters(opts: {
     repCategories,
     repLists,
     repSide,
+    repHitsOnly,
     groupBy,
     hideIntraCountry,
   ]);

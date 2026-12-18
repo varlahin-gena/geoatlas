@@ -9,6 +9,19 @@ const CATEGORY_LABELS: Record<string, string> = {
   unknown: 'Неизвестно',
 };
 
+const CATEGORY_LABELS_SHORT: Record<string, string> = {
+  block: 'Блоклист',
+  c2: 'C2',
+};
+
+/** Select groups: fewer families at the decision point. */
+export const REPUTATION_CATEGORY_GROUPS: { label: string; values: readonly string[] }[] = [
+  { label: 'Атаки', values: ['attacks'] },
+  { label: 'Командные серверы', values: ['c2', 'botnet'] },
+  { label: 'Блоклисты', values: ['block', 'drop'] },
+  { label: 'Прочее', values: ['malware', 'spam', 'unknown'] },
+];
+
 const FORMAT_LABELS: Record<string, string> = {
   netset: 'Список IP (netset)',
   plain: 'Список IP (plain)',
@@ -39,30 +52,93 @@ export const REPUTATION_FORMAT_OPTIONS = [
 ] as const;
 
 /** Same threat family from different mirrors — both active is usually redundant. */
-const OVERLAP_GROUPS: { label: string; names: string[] }[] = [
-  { label: 'Spamhaus DROP', names: ['spamhaus_drop', 'spamhaus_drop_official'] },
-  { label: 'Feodo C2', names: ['feodo', 'feodo_abusech', 'feodo_badips'] },
+const OVERLAP_GROUPS: { label: string; preferred: string; names: string[] }[] = [
+  {
+    label: 'Spamhaus DROP',
+    preferred: 'spamhaus_drop_official',
+    names: ['spamhaus_drop', 'spamhaus_drop_official'],
+  },
+  {
+    label: 'Feodo C2',
+    preferred: 'feodo_abusech',
+    names: ['feodo', 'feodo_abusech', 'feodo_badips'],
+  },
 ];
+
+export type ReputationOverlap = {
+  label: string;
+  preferred: string;
+  active: string[];
+  extras: string[];
+  keepLabel: string;
+  note: string;
+};
+
+/** Structured overlap: preferred source + mirrors to pause. */
+export function reputationOverlaps(activeNames: Iterable<string>): ReputationOverlap[] {
+  const set = new Set(activeNames);
+  const out: ReputationOverlap[] = [];
+  for (const g of OVERLAP_GROUPS) {
+    const active = g.names.filter((n) => set.has(n));
+    if (active.length < 2) continue;
+    const preferred = active.includes(g.preferred) ? g.preferred : active[0];
+    const extras = active.filter((n) => n !== preferred);
+    out.push({
+      label: g.label,
+      preferred,
+      active,
+      extras,
+      keepLabel: `Оставить ${preferred}`,
+      note: `Активны ${active.length} списка «${g.label}» (${active.join(', ')}). Обычно достаточно одного источника.`,
+    });
+  }
+  return out;
+}
 
 /** Notes when several alternate sources for one family are active together. */
 export function reputationOverlapNotes(activeNames: Iterable<string>): string[] {
-  const set = new Set(activeNames);
-  const notes: string[] = [];
-  for (const g of OVERLAP_GROUPS) {
-    const hit = g.names.filter((n) => set.has(n));
-    if (hit.length >= 2) {
-      notes.push(
-        `Активны ${hit.length} списка «${g.label}» (${hit.join(', ')}). Обычно достаточно одного источника.`,
-      );
-    }
-  }
-  return notes;
+  return reputationOverlaps(activeNames).map((o) => o.note);
 }
 
 export function reputationCategoryLabel(raw?: string): string {
   const key = (raw || '').trim().toLowerCase();
   if (!key) return 'н/д';
   return CATEGORY_LABELS[key] || raw!.trim();
+}
+
+/** Compact table label; full name stays in title. */
+export function reputationCategoryLabelShort(raw?: string): string {
+  const key = (raw || '').trim().toLowerCase();
+  if (!key) return 'н/д';
+  return CATEGORY_LABELS_SHORT[key] || reputationCategoryLabel(raw);
+}
+
+/** Map handoff: IP grouping + only arcs that hit a list. */
+export function reputationMapHref(): string {
+  return '/?group=ip&rep=1';
+}
+
+export function reputationCatalogHint(name: string, activeNames: Iterable<string>): string | null {
+  const set = new Set(activeNames);
+  if (name === 'blocklist_de_ssh' && set.has('blocklist_de')) {
+    return 'Только SSH-сканеры. Рядом уже есть полный blocklist_de.';
+  }
+  if (name === 'blocklist_de_ssh') {
+    return 'Срез lists.blocklist.de только по SSH.';
+  }
+  return null;
+}
+
+/** Count data rows in a reputation CSV (header Network/List/Category skipped). */
+export function reputationCsvDataRows(text: string): number {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return 0;
+  const header = lines[0].toLowerCase();
+  const skip = header.includes('network') && header.includes('list') ? 1 : 0;
+  return Math.max(0, lines.length - skip);
 }
 
 export function reputationFormatLabel(raw?: string): string {
@@ -134,11 +210,11 @@ export function reputationErrorRu(raw?: string): string {
     return 'Имя: латиница, цифры, _ и -, до 64 символов, начинается с буквы или цифры';
   }
   if (lower.includes('url is required')) {
-    return 'Укажите URL фида';
+    return 'Укажите URL списка';
   }
   if (/feed .+ already exists/.test(lower) || lower.includes('already exists')) {
     const m = msg.match(/feed ["']?([^"']+)["']?/i);
-    return m ? `Фид «${m[1]}» уже есть среди активных` : 'Такой фид уже есть среди активных';
+    return m ? `Список «${m[1]}» уже есть среди активных` : 'Такой список уже есть среди активных';
   }
   if (lower.includes('missing required columns')) {
     return 'В CSV нужны колонки Network, List и Category';

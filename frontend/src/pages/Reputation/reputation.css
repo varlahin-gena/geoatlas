@@ -43,6 +43,10 @@
   line-height: 16px;
 }
 
+.reputation-interval-hint.field-error {
+  color: var(--red);
+}
+
 .reputation-interval-status {
   margin: 0;
   flex: 1 1 100%;
@@ -101,8 +105,15 @@
 }
 
 .reputation-add-modal {
-  max-width: 440px;
-  width: min(440px, calc(100% - 32px));
+  max-width: 520px;
+  width: min(520px, calc(100% - 32px));
+}
+
+.rep-url-input {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  direction: ltr;
+  text-overflow: ellipsis;
 }
 
 .reputation-add-lead {
@@ -224,9 +235,65 @@
   word-break: break-all;
 }
 
-.reputation-table .rep-url a:hover {
+.reputation-table .rep-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.reputation-table .rep-ext {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--accent);
+}
+
+.reputation-table .rep-url a:hover,
+.reputation-table .rep-ext:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.rep-name-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rep-name-btn:hover,
+.rep-name-btn:focus-visible {
   color: var(--accent);
   text-decoration: underline;
+}
+
+.rep-more {
+  position: relative;
+}
+
+.rep-more-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 8rem;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl, 6px);
+  box-shadow: var(--shadow);
+}
+
+.reputation-table tr.is-stale-row td:nth-child(6) {
+  color: var(--orange, #d29922);
 }
 
 .reputation-table tr.has-error {
@@ -340,6 +407,18 @@
   padding-left: 1.2rem;
   font-size: 12px;
   line-height: 16px;
+}
+
+.reputation-overlap li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.reputation-card.is-compact {
+  max-width: 52rem;
 }
 
 .reputation-table th.rep-check,

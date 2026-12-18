@@ -116,6 +116,33 @@ function parseAlertFingerprint(sp: URLSearchParams): string | null {
   return v || null;
 }
 
+function parseHuntId(sp: URLSearchParams): string | null {
+  const v = (sp.get('hunt') || '').trim();
+  return v || null;
+}
+
+function keepHunt(next: URLSearchParams, prev: URLSearchParams) {
+  const hunt = parseHuntId(prev);
+  if (hunt) next.set('hunt', hunt);
+}
+
+/** From Репутация: `rep=1` → IP grouping + only arcs that hit a list. */
+export function parseReputationHandoff(sp: URLSearchParams): boolean {
+  const v = (sp.get('rep') || '').trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes';
+}
+
+function keepReputationHandoff(
+  next: URLSearchParams,
+  prev: URLSearchParams,
+  groupBy: string,
+  force?: boolean | null,
+) {
+  if (groupBy !== 'ip') return;
+  if (force === false) return;
+  if (force === true || parseReputationHandoff(prev)) next.set('rep', '1');
+}
+
 function sameView(a: MapViewState, b: MapViewState): boolean {
   return (
     a.period === b.period &&
@@ -167,9 +194,13 @@ export function useMapViewQuery() {
           const alert = alertKeepRef.current;
           const nextSp = serializeMapViewSearch(next, viewDefaults);
           if (alert) nextSp.set('alert', alert);
+          keepHunt(nextSp, prev);
+          keepReputationHandoff(nextSp, prev, next.groupBy);
           const prevView = parseMapViewSearch(prev, viewDefaults);
           const prevAlert = parseAlertFingerprint(prev);
-          if (sameView(next, prevView) && alert === prevAlert) return prev;
+          const prevRep = parseReputationHandoff(prev);
+          const nextRep = parseReputationHandoff(nextSp);
+          if (sameView(next, prevView) && alert === prevAlert && prevRep === nextRep) return prev;
           return nextSp;
         },
         { replace: true },
@@ -258,6 +289,27 @@ export function useMapViewQuery() {
           }
           const alert = alertKeepRef.current;
           if (alert) nextSp.set('alert', alert);
+          keepHunt(nextSp, prev);
+          keepReputationHandoff(nextSp, prev, next.groupBy);
+          return nextSp;
+        },
+        { replace: true },
+      );
+    },
+    [setParams, viewDefaults],
+  );
+
+  const setReputationHandoff = useCallback(
+    (on: boolean) => {
+      setParams(
+        (prev) => {
+          const parsedView = parseMapViewSearch(prev, viewDefaults);
+          const next = on ? { ...parsedView, groupBy: 'ip' as const } : parsedView;
+          const nextSp = serializeMapViewSearch(next, viewDefaults);
+          const alert = alertKeepRef.current;
+          if (alert) nextSp.set('alert', alert);
+          keepHunt(nextSp, prev);
+          keepReputationHandoff(nextSp, prev, next.groupBy, on);
           return nextSp;
         },
         { replace: true },
@@ -284,7 +336,6 @@ export function useMapViewQuery() {
       ),
       { replace: true },
     );
-
   }, [setParams, viewDefaults]);
 
   return {
@@ -318,6 +369,9 @@ export function useMapViewQuery() {
     applySearchFilter,
     applyView,
     alertFingerprint,
+    huntId: parseHuntId(params),
+    reputationHandoff: parseReputationHandoff(params),
+    setReputationHandoff,
     resetToLiveView,
   };
 }
