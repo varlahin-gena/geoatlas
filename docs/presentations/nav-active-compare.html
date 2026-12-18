@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ГеоАтлас — сравнение active nav</title>
+  <style>
+    :root {
+      --font-sans: Geist, ui-sans-serif, system-ui, sans-serif;
+      --bg: #f4f4f4;
+      --panel: #ffffff;
+      --panel-2: #eeeeee;
+      --panel-3: #e4e4e4;
+      --border: #d0d0d0;
+      --text: #111111;
+      --text-dim: #555555;
+      --text-muted: #6e6e6e;
+      --accent: #2563eb;
+      --accent-deep: #1d4ed8;
+      --red: #cf222e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(120% 80% at 50% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      padding: 32px 24px 48px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .lead {
+      margin: 0 0 28px;
+      color: var(--text-dim);
+      font-size: 14px;
+      max-width: 52rem;
+      line-height: 1.45;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      max-width: 920px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 16px 18px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.06);
+    }
+    .card h2 {
+      margin: 0 0 4px;
+      font-size: 15px;
+      font-weight: 650;
+    }
+    .meta {
+      margin: 0 0 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    .meta strong { color: var(--text-dim); font-weight: 600; }
+    .sidebar {
+      width: 100%;
+      max-width: 240px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .section {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-dim);
+      padding: 8px 10px 6px;
+    }
+    .side-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      text-align: left;
+      cursor: default;
+    }
+    .side-btn .icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      color: var(--text-dim);
+    }
+    .side-btn .label { flex: 1; }
+    .badge {
+      min-width: 18px;
+      padding: 0 6px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 18px;
+      text-align: center;
+      background: var(--red);
+      color: #fff;
+    }
+    /* A — current fix: text + tint, accent on icon */
+    .v-a .side-btn.active {
+      background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+      color: var(--text);
+      font-weight: 600;
+    }
+    .v-a .side-btn.active .icon { color: var(--accent); }
+
+    /* B — blue label with deeper accent */
+    .v-b .side-btn.active {
+      background: var(--panel-3);
+      color: var(--accent-deep);
+      font-weight: 600;
+    }
+    .v-b .side-btn.active .icon { color: var(--accent-deep); }
+
+    .cta-row {
+      margin-top: 14px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: default;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .v-b .btn-primary { background: var(--accent); } /* CTA stays #2563eb in both */
+    .note {
+      margin-top: 28px;
+      font-size: 13px;
+      color: var(--text-dim);
+      max-width: 52rem;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <h1>Active nav — два варианта (light)</h1>
+  <p class="lead">
+    Слева то, что сейчас в коде. Справа — синяя подпись с более тёмным accent только для active
+    (<code>#1d4ed8</code>), кнопка «Войти»/primary остаётся <code>#2563eb</code>.
+  </p>
+
+  <div class="grid">
+    <section class="card v-a">
+      <h2>A — текст + tint (сейчас в коде)</h2>
+      <p class="meta">Контраст подписи на tint ≈ <strong>13.6:1</strong>. Accent только на иконке. Ближе к «тихому» chrome.</p>
+      <div class="sidebar" aria-label="Вариант A">
+        <div class="section">Разбор</div>
+        <div class="side-btn active">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/></svg>
+          <span class="label">Аномалии</span>
+          <span class="badge">7</span>
+        </div>
+        <div class="side-btn">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="label">Охоты</span>
+        </div>
+        <div class="section">Система</div>
+        <div class="side-btn">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15V9M12 15V7M16 15v-4"/></svg>
+          <span class="label">Мониторинг</span>
+        </div>
+      </div>
+      <div class="cta-row">
+        <button type="button" class="btn btn-primary">Войти</button>
+        <span class="meta" style="margin:0">primary без изменений</span>
+      </div>
+    </section>
+
+    <section class="card v-b">
+      <h2>B — синяя подпись (#1d4ed8)</h2>
+      <p class="meta">Контраст подписи на <code>--panel-3</code> ≈ <strong>5.3:1</strong>. Активность заметнее цветом; иконка и текст одного тона.</p>
+      <div class="sidebar" aria-label="Вариант B">
+        <div class="section">Разбор</div>
+        <div class="side-btn active">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/></svg>
+          <span class="label">Аномалии</span>
+          <span class="badge">7</span>
+        </div>
+        <div class="side-btn">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="label">Охоты</span>
+        </div>
+        <div class="section">Система</div>
+        <div class="side-btn">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15V9M12 15V7M16 15v-4"/></svg>
+          <span class="label">Мониторинг</span>
+        </div>
+      </div>
+      <div class="cta-row">
+        <button type="button" class="btn btn-primary">Войти</button>
+        <span class="meta" style="margin:0">primary всё ещё #2563eb</span>
+      </div>
+    </section>
+  </div>
+
+  <p class="note">
+    Напиши <strong>A</strong> или <strong>B</strong> — оставлю выбранный в коде и пойдём к пункту 2 (таблицы).
+    Файл: <code>docs/presentations/nav-active-compare.html</code>
+  </p>
+</body>
+</html>
