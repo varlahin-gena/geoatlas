@@ -21,10 +21,10 @@ import { useDirtyNavigationGuard } from '@/hooks/useDirtyNavigationGuard';
 import { usePolling } from '@/lib/usePolling';
 import { linkErrorMessage } from './systemFormat';
 import {
-  ACCESS_CARD_TITLE,
   CSRF_HELP,
-  CURRENT_SESSION_BADGE,
-  JOURNAL_EVENT_OPTIONS,
+  HTTPS_CARD_TITLE,
+  HTTPS_OPEN_LABEL,
+  JOURNAL_EVENT_GROUPS,
   JOURNAL_HINT,
   JOURNAL_TITLE,
   LOCKOUTS_EMPTY,
@@ -48,6 +48,7 @@ import {
   samePolicy,
   securityRoleLabel,
   sessionExpiryParts,
+  sessionGroupHeading,
   shortUserAgent,
   sortSessions,
   type PolicyField,
@@ -326,6 +327,7 @@ export function SystemSecurityTab() {
     );
   }
 
+  const usersByRole = roleLine(posture?.users?.by_role);
   const tlsValue = posture?.tls?.configured
     ? [
         posture.tls.self_signed ? 'свой сертификат' : 'сертификат установлен',
@@ -346,16 +348,18 @@ export function SystemSecurityTab() {
       </div>
 
       <section className={`card https-posture${posture?.tls?.configured ? '' : ' https-posture--warn'}`}>
-        <h3 className="card-title">Шифрование HTTPS</h3>
+        <h3 className="card-title">{HTTPS_CARD_TITLE}</h3>
         <p className="hint">{tlsValue}</p>
-        <Link to="/tls">Открыть сертификаты</Link>
+        <Link to="/tls">{HTTPS_OPEN_LABEL}</Link>
       </section>
 
       <section className="card">
         <div className="card-head">
-          <h3 className="card-title">
+          <h3 className="card-title" aria-label={`Кто сейчас в системе, ${sessions.length}`}>
             Кто сейчас в системе
-            <span className="card-title-count">{sessions.length}</span>
+            <span className="card-title-count" aria-hidden="true">
+              {sessions.length}
+            </span>
           </h3>
           {sessions.length ? (
             <label className="security-sort">
@@ -390,30 +394,30 @@ export function SystemSecurityTab() {
                 </tr>
               </thead>
               <tbody>
-                {groups.map((group) => {
-                  const self = sameUser(group.username, user?.username);
-                  return (
+                {groups.map((group) => (
                     <Fragment key={group.username}>
                       <tr className="session-group">
-                        <th scope="rowgroup" colSpan={6}>
-                          {group.username}
-                          {self ? <span className="you-badge">это вы</span> : null}
-                          <span className="cell-secondary session-count">
-                            {group.sessions.length}
-                          </span>
-                        </th>
+                        <td colSpan={6} className="session-group-id">
+                          {sessionGroupHeading(group.username, group.sessions.length)}
+                        </td>
                         <td className="actions">
-                          <button
-                            type="button"
-                            className="btn danger"
-                            disabled={busyId === `user:${group.username}`}
-                            aria-label={`Завершить все входы ${group.username}`}
-                            onClick={() =>
-                              setConfirm({ kind: 'all', username: group.username, count: group.sessions.length })
-                            }
-                          >
-                            Все входы
-                          </button>
+                          {group.sessions.length > 1 ? (
+                            <button
+                              type="button"
+                              className="btn ghost"
+                              disabled={busyId === `user:${group.username}`}
+                              aria-label={`Завершить все входы ${group.username}`}
+                              onClick={() =>
+                                setConfirm({
+                                  kind: 'all',
+                                  username: group.username,
+                                  count: group.sessions.length,
+                                })
+                              }
+                            >
+                              Завершить все
+                            </button>
+                          ) : null}
                         </td>
                       </tr>
                       {group.sessions.map((s) => {
@@ -424,14 +428,7 @@ export function SystemSecurityTab() {
                             key={s.id}
                             className={`session-row${current ? ' is-current' : ''}`}
                           >
-                            <td>
-                              {securityRoleLabel(s.role)}
-                              {current ? (
-                                <span className="you-badge session-current-badge">
-                                  {CURRENT_SESSION_BADGE}
-                                </span>
-                              ) : null}
-                            </td>
+                            <td>{securityRoleLabel(s.role)}</td>
                             <td className="mono">{s.ip || 'н/д'}</td>
                             <td className="ua" title={s.user_agent || ''}>
                               {shortUserAgent(s.user_agent)}
@@ -455,7 +452,7 @@ export function SystemSecurityTab() {
                                     type="button"
                                     className="btn"
                                     disabled={busyId === s.id}
-                                    aria-label={revokeButtonLabel(s.username, s.ip)}
+                                    aria-label={revokeButtonLabel(s.username, s.ip, s.created_at)}
                                     onClick={() => setConfirm({ kind: 'one', session: s })}
                                   >
                                     Завершить
@@ -467,8 +464,7 @@ export function SystemSecurityTab() {
                         );
                       })}
                     </Fragment>
-                  );
-                })}
+                ))}
               </tbody>
             </table>
           </div>
@@ -482,9 +478,11 @@ export function SystemSecurityTab() {
         </p>
       ) : (
         <section className="card">
-          <h3 className="card-title is-alert">
+          <h3 className="card-title is-alert" aria-label={`Кто сейчас заблокирован, ${locked.length}`}>
             Кто сейчас заблокирован
-            <span className="card-title-count">{locked.length}</span>
+            <span className="card-title-count" aria-hidden="true">
+              {locked.length}
+            </span>
           </h3>
           <div className="table-wrap">
             <table className="auth-fails-table">
@@ -518,7 +516,14 @@ export function SystemSecurityTab() {
       )}
 
       <section className="card">
-        <h3 className="card-title">Политика блокировки входа</h3>
+        <div className="card-head">
+          <h3 className="card-title">Политика блокировки входа</h3>
+          {policyDirty ? (
+            <span className="profile-badge is-warn" title="Изменения ещё не сохранены">
+              не сохранено
+            </span>
+          ) : null}
+        </div>
         <p className="hint">{policySentence(policy)}</p>
         <form className="form-row policy-form" onSubmit={onSavePolicy}>
           <div className="field">
@@ -602,47 +607,36 @@ export function SystemSecurityTab() {
               Отменить
             </button>
           ) : null}
-          <button type="submit" className="btn primary" disabled={!policyDirty || policyInvalid || savingPolicy}>
+          <button
+            type="submit"
+            className={policyDirty ? 'btn primary' : 'btn'}
+            disabled={!policyDirty || policyInvalid || savingPolicy}
+          >
             {savingPolicy ? 'Сохранение…' : 'Сохранить'}
           </button>
         </form>
       </section>
 
-      <section className="card">
-        <h3 className="card-title">{ACCESS_CARD_TITLE}</h3>
-        <div className="kv-list posture-list">
-          <div className="kv-row">
-            <span className="k">
-              <Link to="/users">Пользователи</Link>
-            </span>
-            <span className="v">
-              {fmtNumber(posture?.users?.total)}
-              <span className="v-meta"> ({roleLine(posture?.users?.by_role)})</span>
-              {posture?.users?.must_reset_password ? (
-                <span className="v-meta"> (нужно сменить пароль: {posture.users.must_reset_password})</span>
-              ) : null}
-            </span>
-          </div>
-          <div className="kv-row">
-            <span className="k">
-              <Link to="/api-tokens">Ключи API</Link>
-            </span>
-            <span className="v">
-              {fmtNumber(posture?.tokens?.total)}
-              {posture?.tokens?.expiring_soon ? (
-                <span className="v-meta"> (скоро истекают ≤30 дн.: {posture.tokens.expiring_soon})</span>
-              ) : null}
-            </span>
-          </div>
-        </div>
-      </section>
+      <p className="security-quiet security-access-line">
+        <Link to="/users">Пользователи</Link>
+        {': '}
+        {fmtNumber(posture?.users?.total)}
+        {usersByRole !== 'н/д' ? ` (${usersByRole})` : ''}
+        {posture?.users?.must_reset_password
+          ? ` · сменить пароль: ${posture.users.must_reset_password}`
+          : ''}
+        {' · '}
+        <Link to="/api-tokens">Ключи API</Link>
+        {': '}
+        {fmtNumber(posture?.tokens?.total)}
+        {posture?.tokens?.expiring_soon ? ` · истекают ≤30 дн.: ${posture.tokens.expiring_soon}` : ''}
+      </p>
 
+      {!threats.length ? (
+        <p className="security-quiet">{THREATS_EMPTY}</p>
+      ) : (
       <section className="card">
         <h3 className="card-title">Отклонённые запросы</h3>
-        {!threats.length ? (
-          <p className="security-quiet">{THREATS_EMPTY}</p>
-        ) : (
-          <>
         <p className="hint">{CSRF_HELP}</p>
           <div className="table-wrap">
             <table className="auth-fails-table perimeter-table">
@@ -680,9 +674,8 @@ export function SystemSecurityTab() {
               </tbody>
             </table>
           </div>
-          </>
-        )}
       </section>
+      )}
 
       <section className="card" id="security-journal">
         <h3 className="card-title">{JOURNAL_TITLE}</h3>
@@ -693,6 +686,7 @@ export function SystemSecurityTab() {
             <input
               className="input"
               type="search"
+              placeholder="имя"
               value={actorFilter}
               onChange={(e) => setActorFilter(e.target.value)}
             />
@@ -713,10 +707,14 @@ export function SystemSecurityTab() {
             <span>Событие</span>
             <select className="input" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)}>
               <option value="">Все события</option>
-              {JOURNAL_EVENT_OPTIONS.map((row) => (
-                <option key={row.action} value={row.action}>
-                  {row.label}
-                </option>
+              {JOURNAL_EVENT_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.options.map((row) => (
+                    <option key={row.action} value={row.action}>
+                      {row.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>

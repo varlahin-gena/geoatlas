@@ -5,7 +5,7 @@ import type { HistoryPayload } from '@/api/systemTypes';
 import type { ToastKind } from '@/components/Toast';
 import { usePolling } from '@/lib/usePolling';
 import { alignSeries, CHART_TITLES, makeChart, type ChartFormatOpts } from './systemCharts';
-import { containerLabel, linkErrorMessage, seriesAllZero } from './systemFormat';
+import { clipSeriesToPeriod, containerLabel, linkErrorMessage, seriesAllZero } from './systemFormat';
 import { CONTAINERS, type Tab } from './systemTypes';
 
 export function useSystemCharts(
@@ -50,7 +50,7 @@ export function useSystemCharts(
           v: Number(p.v) || 0,
         }));
       }
-      const { xs, ys } = alignSeries(normalized, keys);
+      const { xs, ys } = clipSeriesToPeriod(alignSeries(normalized, keys), period);
       const zeroFlat = !!chartOpts?.emptyIfAllZero && seriesAllZero(ys);
       if (!xs.length || zeroFlat) {
         const host = ref.current;
@@ -64,14 +64,16 @@ export function useSystemCharts(
         empty.setAttribute('role', 'status');
         const emptyTitle = document.createElement('p');
         emptyTitle.className = 'chart-empty-title';
-        emptyTitle.textContent = zeroFlat
-          ? chartOpts?.emptyTitle || 'Нет событий за выбранный период'
-          : 'Нет данных за выбранный период';
+        emptyTitle.textContent =
+          chartOpts?.emptyTitle ||
+          (zeroFlat ? 'Нет событий за выбранный период' : 'Нет данных за выбранный период');
         const emptyDesc = document.createElement('p');
         emptyDesc.className = 'chart-empty-desc';
-        emptyDesc.textContent = zeroFlat
-          ? chartOpts?.emptyDesc || 'Поток был нулевым — график не рисуем, чтобы не путать со шкалой.'
-          : 'Ряд появится после накопления истории метрик.';
+        emptyDesc.textContent =
+          chartOpts?.emptyDesc ||
+          (zeroFlat
+            ? 'Поток был нулевым — график не рисуем, чтобы не путать со шкалой.'
+            : 'Ряд появится после накопления истории метрик.');
         empty.append(emptyTitle, emptyDesc);
         host.append(titleEl, empty);
         return;
@@ -83,7 +85,7 @@ export function useSystemCharts(
     mk(
       chartEvents,
       CHART_TITLES.events,
-      ['Приём', 'Запись в БД (средн. 1 мин)'],
+      ['Приём', 'Запись в БД (среднее за 1 мин)'],
       ['pipeline.rate.events_per_sec', 'pipeline.ingest.events_per_sec_db'],
       {
         emptyIfAllZero: true,
@@ -91,7 +93,10 @@ export function useSystemCharts(
         emptyDesc: 'Приём и запись были на нуле — пустой ряд вместо плоской линии.',
       },
     );
-    mk(chartLag, CHART_TITLES.lag, ['Задержка'], ['pipeline.ingest.lag_sec']);
+    mk(chartLag, CHART_TITLES.lag, ['Задержка'], ['pipeline.ingest.lag_sec'], {
+      emptyTitle: 'Задержка не строится',
+      emptyDesc: 'Пока нет потока — ряд не рисуем, чтобы не путать с нулевой шкалой.',
+    });
     mk(
       chartCpu,
       CHART_TITLES.cpu,
@@ -111,7 +116,12 @@ export function useSystemCharts(
       CHART_TITLES.buffer,
       ['Буфер приёма', 'Очередь syslog'],
       ['pipeline.ingest.buffered_lines', 'pipeline.syslogng.queued'],
-      { isInt: true },
+      {
+        isInt: true,
+        emptyIfAllZero: true,
+        emptyTitle: 'Буферы пусты',
+        emptyDesc: 'Очереди были на нуле — пустой ряд вместо плоской линии.',
+      },
     );
     mk(
       chartStorage,
@@ -120,7 +130,7 @@ export function useSystemCharts(
       ['storage.traffic_logs.bytes_on_disk'],
       { isBytes: true },
     );
-  }, []);
+  }, [period]);
 
   const loadHistory = useCallback(async () => {
     if (historyFetching.current) return;

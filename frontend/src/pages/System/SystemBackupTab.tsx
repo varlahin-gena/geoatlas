@@ -12,22 +12,25 @@ import {
 import { ContentSkeleton, EmptyState } from '@/components/Skeleton';
 import { useDialogDismiss } from '@/components/useDialogDismiss';
 import { useToast } from '@/components/Toast';
-import { auditActionLabel, formatDRMessage } from '@/lib/auditFormat';
+import { auditActionLabel, collapseDRHistory, formatDRMessage, formatDRStatus } from '@/lib/auditFormat';
+import { copyText } from '@/lib/clipboard';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import { usePolling } from '@/lib/usePolling';
 import {
   ATTACH_HINT,
-  PAGE_LEAD,
+  HOUR_OPTIONS,
+  MINUTE_OPTIONS,
   RESTORE_BODY,
-  RESTORE_EXAMPLE,
   RESTORE_SUMMARY,
   attachConfirmCopy,
   backupHealth,
+  createConfirmCopy,
   createDisabledReason,
   deleteConfirmCopy,
   detachConfirmCopy,
   formatAttachState,
   formatBackupState,
+  restoreCommand,
 } from './backupDisplay';
 import { fmtBytes, linkErrorMessage, scrubBackupText } from './systemFormat';
 import type { BackupCatalog, BackupEntry, BackupSchedule, DREvent } from './systemTypes';
@@ -73,22 +76,6 @@ function formatBackupMessage(message?: string, state?: string): string {
   return scrubBackupText(mapped);
 }
 
-function formatDRStatus(status?: string): string {
-  switch ((status || '').toLowerCase()) {
-    case 'ok':
-    case 'success':
-    case 'succeeded':
-      return 'Успех';
-    case 'failed':
-    case 'error':
-      return 'Ошибка';
-    case 'running':
-      return 'Выполняется';
-    default:
-      return status || 'н/д';
-  }
-}
-
 function normalizeSched(s: BackupSchedule | undefined | null): BackupSchedule {
   return {
     enabled: !!s?.enabled,
@@ -122,6 +109,7 @@ function formatLocalTime(s: BackupSchedule): string {
 }
 
 type Pending =
+  | { kind: 'create' }
   | { kind: 'attach'; entry: BackupEntry }
   | { kind: 'detach'; entry: BackupEntry }
   | { kind: 'delete'; entry: BackupEntry };
@@ -142,6 +130,8 @@ export function SystemBackupTab() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [deleteTyped, setDeleteTyped] = useState('');
+  const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const loadErrorToastId = useRef<string | null>(null);
   const schedEnabledLabelId = useId();
   const schedTimeLabelId = useId();
@@ -196,29 +186,45 @@ export function SystemBackupTab() {
   const scheduleActive = !!cat?.enabled && !!cat?.dir_ready && !!savedSched.enabled && !dirty;
   const schedulePausedByEnv = !!savedSched.enabled && cat?.enabled === false;
   const backups: BackupEntry[] = cat?.backups || [];
-  const health = backupHealth(cat, savedSched, dirty, backups, loadError);
-  const createBlock =
-    createDisabledReason(cat) ||
-    (dirty ? 'Сначала сохраните или отмените черновик расписания' : null);
+  const catalogBlock = createDisabledReason(cat);
+  const draftBlock = dirty ? 'Сначала сохраните или отмените черновик расписания' : null;
+  const createBlock = catalogBlock || draftBlock;
   const status = cat?.status;
-  const running = status?.state === 'running' || creating || busyName !== null;
-  const timeValue = `${pad2(sched.hour ?? 0)}:${pad2(sched.minute ?? 0)}`;
+  const jobRunning = status?.state === 'running' || creating;
+  const running = jobRunning || busyName !== null;
+  useEffect(() => {
+    setRunStartedAt((prev) => (jobRunning ? prev ?? Date.now() : null));
+  }, [jobRunning]);
+  useEffect(() => {
+    if (!jobRunning) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [jobRunning]);
+  const health = backupHealth(cat, savedSched, dirty, backups, loadError, {
+    nowMs,
+    runningForMs: runStartedAt != null ? nowMs - runStartedAt : undefined,
+  });
+  const visibleHistory = useMemo(() => collapseDRHistory(history), [history]);
+  const newestName = backups[0]?.name || '';
+  const restoreCmd = restoreCommand(newestName);
 
   const deleteCopy = pending?.kind === 'delete' ? deleteConfirmCopy(pending.entry, backups) : null;
   const confirmMeta =
-    pending?.kind === 'attach'
-      ? attachConfirmCopy(pending.entry.name)
-      : pending?.kind === 'detach'
-        ? detachConfirmCopy(pending.entry.name)
-        : deleteCopy
-          ? {
-              title: deleteCopy.title,
-              message: deleteCopy.message,
-              confirmLabel: deleteCopy.confirmLabel,
-            }
-          : null;
+    pending?.kind === 'create'
+      ? createConfirmCopy()
+      : pending?.kind === 'attach'
+        ? attachConfirmCopy(pending.entry.name)
+        : pending?.kind === 'detach'
+          ? detachConfirmCopy(pending.entry.name)
+          : deleteCopy
+            ? {
+                title: deleteCopy.title,
+                message: deleteCopy.message,
+                confirmLabel: deleteCopy.confirmLabel,
+              }
+            : null;
 
-  const create = async () => {
+  const startCreate = async () => {
     setCreating(true);
     try {
       await createBackup();
@@ -276,6 +282,11 @@ export function SystemBackupTab() {
 
   async function runPending() {
     if (!pending) return;
+    if (pending.kind === 'create') {
+      setPending(null);
+      await startCreate();
+      return;
+    }
     if (pending.kind === 'delete' && deleteCopy?.requireConfirm) {
       if (deleteTyped.trim() !== deleteCopy.confirmToken) return;
     }
@@ -284,10 +295,10 @@ export function SystemBackupTab() {
     try {
       if (pending.kind === 'attach') {
         await attachBackup(pending.entry.name);
-        toast('Подключение запущено — на карте выберите источник «Резервная копия»', 'success', {
+        toast('Снимок на карте — источник «Резервная копия»', 'success', {
           action: {
             label: 'Открыть карту',
-            onClick: () => navigate('/'),
+            onClick: () => navigate('/?source=backup'),
           },
         });
       } else if (pending.kind === 'detach') {
@@ -314,17 +325,65 @@ export function SystemBackupTab() {
     }
   }
 
+  async function copySnapshotName(name: string) {
+    const ok = await copyText(name);
+    toast(ok ? 'Имя снимка скопировано' : 'Не удалось скопировать', ok ? 'success' : 'error');
+  }
+
+  async function copyRestoreCmd() {
+    const ok = await copyText(restoreCmd);
+    toast(ok ? 'Команда скопирована' : 'Не удалось скопировать', ok ? 'success' : 'error');
+  }
+
+  function requestAttach(entry: BackupEntry) {
+    const current = (cat?.attached || '').trim();
+    if (current && current !== entry.name) {
+      setDeleteTyped('');
+      setPending({ kind: 'attach', entry });
+      return;
+    }
+    void attachDirect(entry);
+  }
+
+  async function attachDirect(entry: BackupEntry) {
+    setBusyName(entry.name);
+    try {
+      await attachBackup(entry.name);
+      toast('Снимок на карте — источник «Резервная копия»', 'success', {
+        action: {
+          label: 'Отменить',
+          onClick: () => {
+            void (async () => {
+              try {
+                await detachBackup(entry.name);
+                toast('Подключение отменено', 'info');
+                await load();
+              } catch (err) {
+                toast(linkErrorMessage(err, 'Не удалось отключить'), 'error');
+              }
+            })();
+          },
+        },
+      });
+      await load();
+    } catch (e) {
+      toast(linkErrorMessage(e, 'Не удалось подключить'), 'error');
+    } finally {
+      setBusyName(null);
+    }
+  }
+
   return (
     <div className="backup-page" role="region" aria-label="Резервные копии">
       <section className="card card-compact">
         <div className="backup-card-head">
-          <h3 className="card-title">Резервное копирование</h3>
+          <h2 className="card-title">Резервное копирование</h2>
           <button
             type="button"
             className={dirty ? 'btn' : 'btn primary'}
             disabled={running || !!createBlock}
             title={createBlock || undefined}
-            onClick={() => void create()}
+            onClick={() => setPending({ kind: 'create' })}
           >
             {status?.state === 'running' || creating ? 'Выполняется…' : 'Создать копию'}
           </button>
@@ -335,13 +394,16 @@ export function SystemBackupTab() {
             подключать и удалять.
           </p>
         ) : null}
-        <p className="hint">{PAGE_LEAD}</p>
         <p className={`backup-health is-${health.tone}`} role="status" aria-live="polite">
           {health.text}
         </p>
-        {createBlock ? (
-          <p className="field-error" role="status">
-            {createBlock}
+        {catalogBlock ? (
+          <p className="backup-banner" role="status">
+            {catalogBlock}
+          </p>
+        ) : draftBlock ? (
+          <p className="backup-draft-hint" role="status">
+            {draftBlock}
           </p>
         ) : null}
 
@@ -350,7 +412,7 @@ export function SystemBackupTab() {
             <h4 className="backup-path-title">Просмотр на карте</h4>
             <p className="hint">
               {ATTACH_HINT}{' '}
-              <Link to="/">Открыть карту</Link>.
+              <Link to={cat?.attached ? '/?source=backup' : '/'}>Открыть карту</Link>.
             </p>
           </div>
           <div className="backup-path is-danger">
@@ -359,7 +421,15 @@ export function SystemBackupTab() {
               <summary>Как восстановить на сервере</summary>
               <p className="hint">{RESTORE_BODY}</p>
               <p className="hint">
-                Пример: <code>{RESTORE_EXAMPLE}</code>
+                Команда:{' '}
+                <code>{restoreCmd}</code>{' '}
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => void copyRestoreCmd()}
+                >
+                  Скопировать
+                </button>
               </p>
             </details>
           </div>
@@ -386,15 +456,18 @@ export function SystemBackupTab() {
                 const msgRaw = typeof status?.message === 'string' ? status.message : undefined;
                 const msg = formatBackupMessage(msgRaw, stateRaw);
                 const idleUnstarted = msg === 'Задание не запускалось';
+                const lastSnapAt = backups[0]?.created_at;
+                const idleLabel =
+                  idleUnstarted && lastSnapAt
+                    ? `Последний снимок ${fmtDate(lastSnapAt, savedSched.timezone || sched.timezone, { zoneName: false })}`
+                    : idleUnstarted
+                      ? msg
+                      : `${formatBackupState(stateRaw)}${status?.name ? `, ${String(status.name)}` : ''}`;
                 return (
                   <>
                     <div className="kv-row">
                       <span className="k">Статус задания</span>
-                      <span className="v">
-                        {idleUnstarted
-                          ? msg
-                          : `${formatBackupState(stateRaw)}${status?.name ? `, ${String(status.name)}` : ''}`}
-                      </span>
+                      <span className="v">{idleLabel}</span>
                     </div>
                     {!idleUnstarted ? (
                       <div className="kv-row">
@@ -413,11 +486,12 @@ export function SystemBackupTab() {
                 <span className="k">Политика</span>
                 <span className="v">
                   {dirty ? (
-                    <>черновик ниже · сохранено: хранить {fmtNumber(cat.keep)}</>
+                    <>черновик ниже · сохранено: хранить {fmtNumber(cat.keep)} снимков</>
                   ) : (
                     <>
-                      хранить {fmtNumber(cat.keep)}, сводки карты {cat.include_edges ? 'да' : 'нет'},
-                      учётные данные {cat.include_auth ? 'да' : 'нет'}
+                      хранить {fmtNumber(cat.keep)} снимков · сводки для карты{' '}
+                      {cat.include_edges ? 'вкл' : 'выкл'} · учётные данные{' '}
+                      {cat.include_auth ? 'вкл' : 'выкл'}
                     </>
                   )}
                 </span>
@@ -457,10 +531,9 @@ export function SystemBackupTab() {
       </section>
 
       <section className="card card-compact">
-        <h3 className="card-title">Список копий</h3>
+        <h2 className="card-title">Список копий</h2>
         <p className="hint">
-          Время — {tzLabel(savedSched.timezone || sched.timezone || 'Europe/Moscow')}. «Подключить» —
-          безопасный просмотр; полное восстановление — только на сервере (блок в шапке).
+          Файлы только на сервере. Время — {tzLabel(savedSched.timezone || sched.timezone || 'Europe/Moscow')}.
         </p>
         {loading && !cat ? (
           <ContentSkeleton label="Загрузка списка…" />
@@ -509,7 +582,15 @@ export function SystemBackupTab() {
                   return (
                     <tr key={b.name}>
                       <td>
-                        <code>{b.name}</code>
+                        <code>{b.name}</code>{' '}
+                        <button
+                          type="button"
+                          className="btn ghost sm"
+                          disabled={rowBusy}
+                          onClick={() => void copySnapshotName(b.name)}
+                        >
+                          Копировать
+                        </button>
                       </td>
                       <td>
                         {b.created_at
@@ -539,19 +620,16 @@ export function SystemBackupTab() {
                           ) : (
                             <button
                               type="button"
-                              className="btn"
+                              className="btn primary"
                               disabled={rowBusy}
-                              onClick={() => {
-                                setDeleteTyped('');
-                                setPending({ kind: 'attach', entry: b });
-                              }}
+                              onClick={() => requestAttach(b)}
                             >
                               Подключить
                             </button>
                           )}
                           <button
                             type="button"
-                            className="btn danger"
+                            className="btn danger ghost"
                             disabled={rowBusy || !!b.attached}
                             onClick={() => {
                               if (b.attached) return;
@@ -580,7 +658,7 @@ export function SystemBackupTab() {
 
       <section className="card card-compact">
         <div className="backup-card-head">
-          <h3 className="card-title">Расписание и политика</h3>
+          <h2 className="card-title">Расписание и политика</h2>
           <span
             className={`profile-badge backup-sched-badge${
               dirty || schedulePausedByEnv ? ' is-warn' : savedSched.enabled ? ' is-on' : ''
@@ -640,7 +718,7 @@ export function SystemBackupTab() {
                 : ', автоматическое копирование выключено'}
             </>
           ) : (
-            <>Из UI ещё не сохраняли: действуют настройки сервера по умолчанию.</>
+            <>Из этого экрана ещё не сохраняли: действуют настройки сервера по умолчанию.</>
           )}
         </p>
         <div className="kv-grid cols-2" style={{ marginTop: 12 }}>
@@ -665,20 +743,42 @@ export function SystemBackupTab() {
               Время
             </span>
             <span className="v">
-              <input
-                type="time"
-                lang="ru"
-                value={timeValue}
-                aria-labelledby={schedTimeLabelId}
-                onChange={(e) => {
-                  const [hh, mm] = (e.target.value || '02:30').split(':');
-                  setSched((s) => ({
-                    ...s,
-                    hour: Math.min(23, Math.max(0, Number(hh) || 0)),
-                    minute: Math.min(59, Math.max(0, Number(mm) || 0)),
-                  }));
-                }}
-              />
+              <span className="backup-time-selects">
+                <select
+                  aria-labelledby={schedTimeLabelId}
+                  aria-label="Час"
+                  value={sched.hour ?? 0}
+                  onChange={(e) =>
+                    setSched((s) => ({
+                      ...s,
+                      hour: Math.min(23, Math.max(0, Number(e.target.value) || 0)),
+                    }))
+                  }
+                >
+                  {HOUR_OPTIONS.map((h) => (
+                    <option key={h} value={h}>
+                      {pad2(h)}
+                    </option>
+                  ))}
+                </select>
+                <span aria-hidden="true">:</span>
+                <select
+                  aria-label="Минута"
+                  value={sched.minute ?? 0}
+                  onChange={(e) =>
+                    setSched((s) => ({
+                      ...s,
+                      minute: Math.min(59, Math.max(0, Number(e.target.value) || 0)),
+                    }))
+                  }
+                >
+                  {MINUTE_OPTIONS.map((m) => (
+                    <option key={m} value={m}>
+                      {pad2(m)}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </span>
           </div>
           <div className="kv-row">
@@ -746,6 +846,7 @@ export function SystemBackupTab() {
                   }))
                 }
               />
+              <span className="backup-keep-suffix">снимков</span>
             </span>
           </div>
           <div className="kv-row">
@@ -760,7 +861,7 @@ export function SystemBackupTab() {
                   aria-labelledby={schedEdgesLabelId}
                   onChange={(e) => setSched((s) => ({ ...s, include_edges: e.target.checked }))}
                 />
-                <span aria-hidden="true">{sched.include_edges ? 'включить' : 'не включать'}</span>
+                <span aria-hidden="true">{sched.include_edges ? 'вкл' : 'выкл'}</span>
               </label>
               <span className="field-hint">Дуги и связи карты, не сырые логи</span>
             </span>
@@ -777,7 +878,7 @@ export function SystemBackupTab() {
                   aria-labelledby={schedAuthLabelId}
                   onChange={(e) => setSched((s) => ({ ...s, include_auth: e.target.checked }))}
                 />
-                <span aria-hidden="true">{sched.include_auth ? 'включить' : 'не включать'}</span>
+                <span aria-hidden="true">{sched.include_auth ? 'вкл' : 'выкл'}</span>
               </label>
               <span className="field-hint">Пользователи и сессии, не таблицы трафика</span>
             </span>
@@ -800,6 +901,7 @@ export function SystemBackupTab() {
             type="button"
             className={dirty ? 'btn primary' : 'btn'}
             disabled={savingSchedule || !dirty}
+            title="Ctrl+S"
             onClick={() => void saveSchedule()}
           >
             {savingSchedule ? 'Сохранение…' : 'Сохранить'}
@@ -829,7 +931,7 @@ export function SystemBackupTab() {
             последние 50 · {tzLabel(savedSched.timezone || sched.timezone || 'Europe/Moscow')}
           </span>
         </summary>
-        {!history.length ? (
+        {!visibleHistory.length ? (
           <EmptyState
             compact
             title="Событий пока нет"
@@ -849,7 +951,7 @@ export function SystemBackupTab() {
                 </tr>
               </thead>
               <tbody>
-                {history.map((item, idx) => (
+                {visibleHistory.map((item, idx) => (
                   <tr key={`${item.timestamp || 't'}-${item.action || 'a'}-${idx}`}>
                     <td>
                       {fmtDate(item.timestamp, savedSched.timezone || sched.timezone, {
@@ -978,24 +1080,13 @@ function BackupConfirmDialog({
             <label htmlFor="backup-delete-token">
               Введите <code>{token}</code> для подтверждения
             </label>
-            <div className="backup-delete-token-row">
-              <input
-                id="backup-delete-token"
-                value={typedName}
-                autoComplete="off"
-                data-autofocus=""
-                onChange={(e) => onTypedNameChange(e.target.value)}
-                placeholder={token}
-              />
-              <button
-                type="button"
-                className="btn sm"
-                disabled={busy}
-                onClick={() => onTypedNameChange(token)}
-              >
-                Подставить «{token}»
-              </button>
-            </div>
+            <input
+              id="backup-delete-token"
+              value={typedName}
+              autoComplete="off"
+              data-autofocus=""
+              onChange={(e) => onTypedNameChange(e.target.value)}
+            />
           </div>
         ) : null}
         <div className="modal-actions">
