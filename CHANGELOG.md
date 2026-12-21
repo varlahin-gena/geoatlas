@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [2.8.24] — 2026-12-21
+
+Патч: Impeccable Operate — мониторинг, резервные копии, безопасность, API-токены, репутация и логин.
+
+### Changed
+- **Мониторинг**: health ведёт тихим потоком, а не TLS; стадии конвейера нейтральные при 0/с; графики не растягивают пустую шкалу.
+- **Резервные копии**: операторский текст restore и журнал снимков; источник «снимок» на карте остаётся в URL.
+- **Безопасность**: журнал входов группами; копирайт сессий и отклонённых запросов.
+- **API-токены**: открытый баннер служебных токенов; квитанция с главным действием «Скопировать».
+- **Репутация**: список открывает карту с группировкой по IP и дугами попаданий.
+- **Логин**: без IP хоста под формой, понятнее ожидание входа.
+- **Образы**: nginx `1.30.8-alpine` → `1.30.9-alpine`.
+
+### Notes
+- **тестовый / pre-release**
+- OpenAPI API doc version: **1.25.0**
+- Продуктовая версия: **2.8.24**
+
 ## [2.8.23] — 2026-12-16
 
 Патч: Impeccable Operate tour — Access (Users/Security/API tokens), TLS health, ChangePassword/Profile + прочий polish.
@@ -501,6 +519,7 @@
 - OpenAPI API doc version: **1.2.0**
 - Продуктовая версия (этот файл / git tag): **1.0.0**
 
+[2.8.24]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.24
 [2.8.23]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.23
 [2.8.22]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.22
 [2.8.21]: https://github.com/varlahin-gena/geoatlas/releases/tag/v2.8.21
