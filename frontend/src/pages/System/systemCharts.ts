@@ -1,6 +1,6 @@
 import uPlot from 'uplot';
 import { fmtNumber } from '@/lib/format';
-import { fmtBytes, fmtBytesAxisTicks, num } from './systemFormat';
+import { fmtBytes, fmtBytesAxisTicks, formatChartAxisTimes, num, seriesYMax } from './systemFormat';
 import type { HistoryPoint } from './systemTypes';
 
 export const CHART_TITLES = {
@@ -12,8 +12,8 @@ export const CHART_TITLES = {
   storage: 'Размер хранилища',
 } as const;
 
-const PALETTE_FALLBACK = ['#9b9b9b', '#6b8fb8', '#3fb950', '#d29922', '#f85149'];
-const PALETTE_VARS = ['--text-dim', '--accent', '--green', '--orange', '--red'];
+const PALETTE_FALLBACK = ['#6b8fb8', '#9b9b9b', '#7a7a7a', '#b4b4b4', '#8a8a8a'];
+const PALETTE_VARS = ['--accent', '--text-dim', '--text-muted', '--text', '--border-strong'];
 
 function chartPalette(): string[] {
   if (typeof document === 'undefined') return PALETTE_FALLBACK;
@@ -163,7 +163,11 @@ export function makeChart(
         setData: [(u) => updateCustomLegend(u, legend, opts)],
       },
       axes: [
-        { stroke: chartAxisStroke(), grid: { stroke: 'rgba(148,163,184,0.12)' } },
+        {
+          stroke: chartAxisStroke(),
+          grid: { stroke: 'rgba(148,163,184,0.12)' },
+          values: (_u, splits) => formatChartAxisTimes(splits),
+        },
         {
           stroke: chartAxisStroke(),
           size: opts?.isBytes ? 80 : 56,
@@ -181,13 +185,13 @@ export function makeChart(
       ],
       scales: {
         x: { time: true },
-        // Memory/storage: anchor at 0 so axis units match legend (avoid tiny auto-range).
+        // Memory/storage: Y from all series max so a tall series is not clipped to another series' range.
         ...(opts?.isBytes
           ? {
               y: {
-                range: (_uPlot: uPlot, _min: number, max: number) => {
-                  const hi = Number.isFinite(max) && max > 0 ? max : 1024;
-                  return [0, hi * 1.08];
+                range: () => {
+                  const hi = seriesYMax(ys);
+                  return [0, (hi > 0 ? hi : 1024) * 1.08];
                 },
               },
             }

@@ -22,22 +22,44 @@ export const JOURNAL_TITLE = 'Журнал входов';
 
 export const JOURNAL_HINT = 'Удачные и неудачные входы, смена пароля, завершение сессий.';
 
-/** Filter options for the security journal (login events + perimeter threats). */
-export const JOURNAL_EVENT_OPTIONS: ReadonlyArray<{ action: string; label: string }> = [
-  { action: 'auth.login.success', label: 'Вход' },
-  { action: 'auth.login.failed', label: 'Неверный пароль' },
-  { action: 'auth.logout', label: 'Выход' },
-  { action: 'auth.password.change', label: 'Смена пароля' },
-  { action: 'auth.password.reset', label: 'Сброс пароля' },
-  { action: 'auth.session.revoke', label: 'Завершение входа' },
-  { action: 'auth.session.revoke_all', label: 'Завершение всех входов' },
-  { action: 'auth.login_policy.update', label: 'Защита от подбора пароля' },
-  { action: 'security.csrf.reject', label: 'Поддельный запрос' },
-  { action: 'security.proxy_gate.reject', label: 'Доступ через прокси' },
-  { action: 'security.api_rate_limit', label: 'Слишком частые запросы' },
-];
+export const HTTPS_CARD_TITLE = 'Сертификаты HTTPS';
 
-export const ACCESS_CARD_TITLE = 'Учётные записи и ключи';
+export const HTTPS_OPEN_LABEL = 'Открыть сертификаты';
+
+type JournalEventOption = { action: string; label: string };
+
+/** Filter groups for the security journal (login events + perimeter). Default stays «все». */
+export const JOURNAL_EVENT_GROUPS: ReadonlyArray<{
+  label: string;
+  options: ReadonlyArray<JournalEventOption>;
+}> = [
+  {
+    label: 'Входы',
+    options: [
+      { action: 'auth.login.success', label: 'Вход' },
+      { action: 'auth.login.failed', label: 'Неверный пароль' },
+      { action: 'auth.logout', label: 'Выход' },
+      { action: 'auth.session.revoke', label: 'Завершение входа' },
+      { action: 'auth.session.revoke_all', label: 'Завершение всех входов' },
+    ],
+  },
+  {
+    label: 'Пароли и политика',
+    options: [
+      { action: 'auth.password.change', label: 'Смена пароля' },
+      { action: 'auth.password.reset', label: 'Сброс пароля' },
+      { action: 'auth.login_policy.update', label: 'Защита от подбора пароля' },
+    ],
+  },
+  {
+    label: 'Периметр',
+    options: [
+      { action: 'security.csrf.reject', label: 'Поддельный запрос' },
+      { action: 'security.proxy_gate.reject', label: 'Доступ через прокси' },
+      { action: 'security.api_rate_limit', label: 'Слишком частые запросы' },
+    ],
+  },
+];
 
 const LEGACY_ROLES: Record<string, string> = {
   admin: 'администратор',
@@ -206,7 +228,10 @@ export function groupSessionsByUser<T extends { username?: string }>(sessions: r
   return order.map((username) => ({ username, sessions: map.get(username)! }));
 }
 
-export const CURRENT_SESSION_BADGE = 'сейчас';
+/** Identity line for a session group: «cursor · 3 входа». */
+export function sessionGroupHeading(username: string, count: number): string {
+  return `${username} · ${ruCardinal(count, 'вход', 'входа', 'входов')}`;
+}
 
 export function isCurrentSession(
   sessionId: string | undefined,
@@ -218,20 +243,31 @@ export function isCurrentSession(
 }
 
 export function revokeSessionCopy(
-  session: { username: string; ip?: string },
-  self: boolean,
+  session: { username: string; ip?: string; created_at?: string; user_agent?: string },
+  _self: boolean,
   current = false,
 ): { title: string; message: string } {
-  const ip = session.ip?.trim();
-  const where = ip ? ` с адреса ${ip}` : '';
+  const facts = revokeSessionFacts(session);
+  const factBit = facts ? ` (${facts})` : '';
   return {
-    title: `Завершить вход «${session.username}»${where}?`,
+    title: `Завершить вход «${session.username}»?`,
     message: current
-      ? 'Это вход в этом браузере: вы выйдете и увидите страницу входа.'
-      : self
-        ? 'Если это вход в этом браузере, вы выйдете и увидите страницу входа.'
-        : 'Этот вход сразу перестанет действовать.',
+      ? `Это вход в этом браузере${factBit}: вы выйдете и увидите страницу входа.`
+      : `Этот вход сразу перестанет действовать${factBit}.`,
   };
+}
+
+function revokeSessionFacts(session: {
+  ip?: string;
+  created_at?: string;
+  user_agent?: string;
+}): string {
+  const ip = session.ip?.trim();
+  const when = fmtDate(session.created_at);
+  const device = shortUserAgent(session.user_agent);
+  return [ip ? `адрес ${ip}` : '', when !== 'н/д' ? `вошёл ${when}` : '', device !== 'н/д' ? device : '']
+    .filter(Boolean)
+    .join(', ');
 }
 
 export function revokeUserCopy(username: string, count: number, self: boolean): { title: string; message: string } {
@@ -251,9 +287,10 @@ export function revokeUserCopy(username: string, count: number, self: boolean): 
   };
 }
 
-export function revokeButtonLabel(username: string, ip?: string): string {
+export function revokeButtonLabel(username: string, ip?: string, createdAt?: string): string {
   const where = ip?.trim() ? `, ${ip.trim()}` : '';
-  return `Завершить вход ${username}${where}`;
+  const when = createdAt ? `, ${fmtDate(createdAt)}` : '';
+  return `Завершить вход ${username}${where}${when}`;
 }
 
 export function revokedSessionsToast(count: number): string {
@@ -326,10 +363,15 @@ export function activeThreats(day?: ThreatWindow, week?: ThreatWindow): (typeof 
   return THREAT_DEFS.filter((row) => (day?.[row.key] || 0) + (week?.[row.key] || 0) > 0);
 }
 
+const JOURNAL_COLUMN_DETAIL_KEYS = ['sid', 'ip', 'username', 'user', 'actor'] as const;
+
+/** Journal «Подробности»: skip ids and fields already in neighbouring columns. */
 export function auditDetailsForCell(item: Pick<AuditEvent, 'action' | 'details'>): string {
   const details = item.details;
-  if (!details || !Object.prototype.hasOwnProperty.call(details, 'sid')) return formatAuditRow(item);
-  const rest = { ...details };
-  delete rest.sid;
-  return formatAuditRow({ ...item, details: rest });
+  if (!details) return '—';
+  const rest: Record<string, unknown> = { ...details };
+  for (const key of JOURNAL_COLUMN_DETAIL_KEYS) delete rest[key];
+  if (!Object.keys(rest).length) return '—';
+  const text = formatAuditRow({ ...item, details: rest });
+  return !text || text === 'н/д' ? '—' : text;
 }

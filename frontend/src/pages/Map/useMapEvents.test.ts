@@ -1,4 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fetchMapEvents = vi.fn();
@@ -45,7 +47,8 @@ describe('useMapEvents', () => {
     });
 
     const toast = vi.fn();
-    const { result } = renderHook(() => useMapEvents(toast, baseOpts));
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(MemoryRouter, null, children);
+    const { result } = renderHook(() => useMapEvents(toast, baseOpts), { wrapper });
 
     let first!: Promise<void>;
     await act(async () => {
@@ -74,7 +77,8 @@ describe('useMapEvents', () => {
     });
 
     const toast = vi.fn();
-    const { result } = renderHook(() => useMapEvents(toast, baseOpts));
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(MemoryRouter, null, children);
+    const { result } = renderHook(() => useMapEvents(toast, baseOpts), { wrapper });
 
     await act(async () => {
       result.current.selectDataSource('backup');

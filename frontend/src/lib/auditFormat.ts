@@ -63,7 +63,7 @@ function formatScheduleChangeDetails(d: Record<string, unknown>): string {
     parts.push(`время: ${pad2(d.hour)}:${pad2(d.minute)}`);
   }
   if (typeof d.timezone === 'string' && d.timezone) {
-    parts.push(`TZ: ${d.timezone}`);
+    parts.push(`пояс: ${d.timezone}`);
   }
   if (typeof d.keep === 'number') {
     parts.push(`хранить: ${d.keep}`);
@@ -132,12 +132,52 @@ function formatAuditDetails(action?: string, details?: Record<string, unknown>):
     .join('; ');
 }
 
+const DR_STATUS_LABELS: Record<string, string> = {
+  ok: 'Успех',
+  success: 'Успех',
+  succeeded: 'Успех',
+  failed: 'Ошибка',
+  error: 'Ошибка',
+  running: 'Выполняется',
+  started: 'Запуск',
+};
+
+export function formatDRStatus(status?: string): string {
+  const key = (status || '').toLowerCase();
+  return DR_STATUS_LABELS[key] || status || 'н/д';
+}
+
+const DR_MESSAGE_LABELS: Record<string, string> = {
+  'backup created': 'снимок создан',
+  'backup started': 'создание запущено',
+  'backup failed': 'не удалось создать снимок',
+  'backup deleted': 'снимок удалён',
+  'backup attached': 'снимок подключён',
+  'backup attach started': 'подключение запущено',
+  'backup detached': 'снимок отключён',
+  'backup detach started': 'отключение запущено',
+};
+
+/** Hide a started row when the same action+target already has a terminal status. */
+export function collapseDRHistory(items: DREvent[]): DREvent[] {
+  const done = new Set(
+    items
+      .filter((i) => i.status === 'succeeded' || i.status === 'failed')
+      .map((i) => `${i.action || ''}|${i.target || ''}`),
+  );
+  return items.filter(
+    (i) => i.status !== 'started' || !done.has(`${i.action || ''}|${i.target || ''}`),
+  );
+}
+
 export function formatDRMessage(item: DREvent): string {
   if (item.action === 'backup.schedule.update' && item.meta) {
     const details = formatScheduleChangeDetails(item.meta);
     if (details !== 'н/д') return details;
   }
-  return item.message || 'н/д';
+  const raw = (item.message || '').trim();
+  if (!raw) return 'н/д';
+  return DR_MESSAGE_LABELS[raw.toLowerCase()] || raw;
 }
 
 export function formatAuditRow(item: AuditEvent): string {

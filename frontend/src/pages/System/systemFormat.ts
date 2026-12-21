@@ -132,10 +132,22 @@ export function observeHealthLevel(input: {
   flowQuiet: boolean;
 }): ObserveHealthLevel {
   if (!input.statsReady) return '';
+  // Ingest outage outranks appliance warns (TLS lives in the alert row).
   if (input.alerts.some((a) => a.level === 'error')) return 'bad';
-  if (input.alerts.some((a) => a.level === 'warn')) return 'warn';
   if (input.flowQuiet) return 'quiet';
+  if (input.alerts.some((a) => a.level === 'warn')) return 'warn';
   return 'ok';
+}
+
+export type PipelineStageStatus = 'ok' | 'warn' | 'bad' | 'quiet' | '';
+
+/** Quiet flow: keep warn/bad, demote idle green to a muted rail. */
+export function pipelineStageTone(
+  status: Exclude<PipelineStageStatus, 'quiet'>,
+  flowQuiet: boolean,
+): PipelineStageStatus {
+  if (flowQuiet && (status === 'ok' || status === '')) return 'quiet';
+  return status;
 }
 
 export type HealthPillAlert = {
@@ -145,7 +157,7 @@ export type HealthPillAlert = {
   message?: string;
 };
 
-function isCertHealthAlert(alert: HealthPillAlert): boolean {
+export function isCertHealthAlert(alert: HealthPillAlert): boolean {
   const blob = `${alert.code || ''} ${alert.target || ''} ${alert.message || ''}`.toLowerCase();
   return blob.includes('tls') || blob.includes('certificate') || blob.includes('сертификат');
 }
@@ -173,7 +185,7 @@ export function healthPillView(
       href: '/system',
     };
   }
-  return { text: 'Система ОК', title, href: '/system' };
+  return { text: observeHealthText('ok'), title, href: '/system' };
 }
 
 export function observeHealthText(
@@ -275,7 +287,36 @@ export function scrubBackupText(text: string): string {
     .replace(/ga_bak_\w*/gi, 'служебные таблицы')
     .replace(/\s*\*/g, '')
     .replace(/\blive\b/gi, 'рабочие данные')
-    .replace(/\bбэкап\w*/gi, 'копия');
+    .replace(/бэкапов/gi, 'снимков')
+    .replace(/бэкапы/gi, 'снимки')
+    .replace(/бэкапа/gi, 'снимка')
+    .replace(/бэкапу/gi, 'снимку')
+    .replace(/бэкапом/gi, 'снимком')
+    .replace(/бэкапе/gi, 'снимке')
+    .replace(/бэкап/gi, 'снимок');
+}
+
+/** uPlot x ticks: ru-RU 24h, never en-US 12h. */
+export function formatChartAxisTimes(splits: number[]): string[] {
+  if (!splits.length) return [];
+  const first = splits[0] ?? 0;
+  const last = splits[splits.length - 1] ?? first;
+  const short = last - first < 36 * 3600;
+  return splits.map((ts) => {
+    if (ts == null || Number.isNaN(ts)) return '';
+    const d = new Date(ts * 1000);
+    if (Number.isNaN(d.getTime())) return '';
+    if (short) {
+      return d.toLocaleTimeString('ru-RU', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleString('ru-RU', {
+      hourCycle: 'h23',
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  });
 }
 
 export function fmtDateTimeRu(value: unknown): string {
@@ -380,8 +421,9 @@ export function dropsTone(admPerSec: number, bufPerSec: number): 'ok' | 'warn' |
   return 'ok';
 }
 
-/** Visible strip subline for Потери (not title-only). */
+/** Visible strip subline for Потери — only when something actually dropped. */
 export function dropsBreakdownLabel(ingestPerSec: number, bufferPerSec: number, syslogPerSec: number): string {
+  if (ingestPerSec <= 0 && bufferPerSec <= 0 && syslogPerSec <= 0) return '';
   return `приём ${fmtNumber(ingestPerSec)} · буфер ${fmtNumber(bufferPerSec)} · syslog ${fmtNumber(syslogPerSec)}`;
 }
 
@@ -410,6 +452,42 @@ export function seriesAllZero(ys: (number | null | undefined)[][]): boolean {
     }
   }
   return saw;
+}
+
+export function observePeriodMs(period: string): number {
+  if (period === '6h') return 6 * 3600_000;
+  if (period === '24h') return 24 * 3600_000;
+  if (period === '7d') return 7 * 24 * 3600_000;
+  return 3600_000;
+}
+
+/** Drop points outside the selected window so sentinel/future timestamps cannot stretch the axis. */
+export function clipSeriesToPeriod(
+  aligned: { xs: number[]; ys: number[][] },
+  period: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): { xs: number[]; ys: number[][] } {
+  const from = nowSec - observePeriodMs(period) / 1000;
+  const to = nowSec + 60;
+  const keep: number[] = [];
+  aligned.xs.forEach((t, i) => {
+    if (t >= from && t <= to) keep.push(i);
+  });
+  if (keep.length === aligned.xs.length) return aligned;
+  return {
+    xs: keep.map((i) => aligned.xs[i]),
+    ys: aligned.ys.map((series) => keep.map((i) => series[i])),
+  };
+}
+
+export function seriesYMax(ys: (number | null | undefined)[][]): number {
+  let m = 0;
+  for (const series of ys) {
+    for (const v of series) {
+      if (v != null && Number.isFinite(v) && v > m) m = v;
+    }
+  }
+  return m;
 }
 
 export function fmtDropAt(iso: unknown): string {
@@ -529,11 +607,11 @@ export function isObservePeriod(value: string | null | undefined): value is Obse
   return value === '1h' || value === '6h' || value === '24h' || value === '7d';
 }
 
-/** Query string for /system observe state (shareable tab + charts period). */
+/** Query string for /system observe state. `period=` only on the charts tab. */
 export function buildSystemObserveSearch(tab: ObserveTab, period: string): string {
   const params = new URLSearchParams();
   params.set('tab', tab);
-  if (isObservePeriod(period) && period !== '1h') params.set('period', period);
+  if (tab === 'charts' && isObservePeriod(period) && period !== '1h') params.set('period', period);
   const q = params.toString();
   return q ? `?${q}` : '';
 }
@@ -546,7 +624,11 @@ export function systemObserveSearchMatches(
   const cur = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   const want = new URLSearchParams(buildSystemObserveSearch(tab, period).replace(/^\?/, ''));
   if ((cur.get('tab') || 'overview') !== (want.get('tab') || 'overview')) return false;
-  if ((cur.get('period') || '1h') !== (want.get('period') || '1h')) return false;
+  if (tab === 'charts') {
+    if ((cur.get('period') || '1h') !== (want.get('period') || '1h')) return false;
+  } else if (cur.get('period')) {
+    return false;
+  }
   return true;
 }
 

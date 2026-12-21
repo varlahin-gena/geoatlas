@@ -115,7 +115,7 @@ export function SystemChartsTab({
               disabled={!canExportCsv}
               title={canExportCsv ? 'Скачать ряды метрик CSV' : 'Нет данных для выгрузки'}
             >
-              CSV
+              Скачать CSV
             </button>
           ) : null}
         </div>

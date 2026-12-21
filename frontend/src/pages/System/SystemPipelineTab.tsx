@@ -9,6 +9,7 @@ import {
   fmtUptime,
   num,
   OBSERVE_KPI_HINT,
+  pipelineStageTone,
 } from './systemFormat';
 import type { ConnectorPipelineRow } from '@/api/systemTypes';
 import type { Retention } from './systemTypes';
@@ -83,6 +84,9 @@ export function SystemPipelineTab({
   flowQuiet?: boolean;
   lagScrapeOk?: boolean;
 }) {
+  const syslogTone = pipelineStageTone(syslogStageStatus, flowQuiet);
+  const ingestTone = pipelineStageTone(ingestStageStatus, flowQuiet);
+  const chTone = pipelineStageTone(chStatus, flowQuiet);
   const ingestEps = num(rate.events_per_sec || rate.input_events_per_sec);
   /** CH write rate (same /с metaphor as Syslog/Приём). Prefer live sampler, else CH scrape. */
   const chWriteEps = num(rate.db_events_per_sec || ingest.events_per_sec_db);
@@ -103,6 +107,7 @@ export function SystemPipelineTab({
     statsReady && chRows != null ? `${fmtNumber(chRows)} строк` : null,
     chProcessLabel,
     chContainerLabel,
+    statsReady && flowQuiet ? 'тихий' : null,
   ].filter(Boolean);
 
   const retentionDirty = RETENTION_FIELDS.some(
@@ -121,7 +126,14 @@ export function SystemPipelineTab({
       ],
       ['Буфер', fmtNumber(buffered)],
       ['Потери', `${fmtNumber(ingest.dropped_total)} (${fmtNumber(dropsPerSec)}/с)`],
-      ['Запись в БД', num(ingest.circuit_open) >= 1 ? 'на паузе' : 'активна'],
+      [
+        'Запись в БД',
+        num(ingest.circuit_open) >= 1
+          ? 'на паузе'
+          : flowQuiet || ingestEps <= 0
+            ? 'ожидает поток'
+            : 'активна',
+      ],
     ] as const
   );
 
@@ -160,7 +172,7 @@ export function SystemPipelineTab({
         </h3>
         <p className="hint pipeline-gloss">{OBSERVE_KPI_HINT.pipeline}</p>
         <div className="pipeline">
-          <div className={`pipeline-stage${syslogStageStatus ? ` ${syslogStageStatus}` : ''}`}>
+          <div className={`pipeline-stage${syslogTone ? ` ${syslogTone}` : ''}`}>
             <div className="stage-name">Syslog</div>
             <div className="stage-value">{statsReady ? `${fmtNumber(syslogEps)} /с` : 'н/д'}</div>
             <div className="stage-meta">
@@ -172,7 +184,7 @@ export function SystemPipelineTab({
                   <Link to="/connectors">Коннекторы</Link>.
                 </>
               ) : (
-                `UDP: ${fmtNumber(syslogng.udp_processed)}, TCP: ${fmtNumber(syslogng.tcp_processed)}`
+                `всего UDP: ${fmtNumber(syslogng.udp_processed)} · всего TCP: ${fmtNumber(syslogng.tcp_processed)}`
               )}
               {num(syslogng.queued) > 0
                 ? `, очередь: ${fmtNumber(syslogng.queued)}${
@@ -183,16 +195,12 @@ export function SystemPipelineTab({
                 ? `, потери: ${fmtNumber(syslogng.dropped_total)} (${fmtNumber(syslogngDropsPerSec)}/с)`
                 : ''}
               {statsReady && flowQuiet && !syslogEmpty ? (
-                <span className="pipeline-quiet-hint">
-                  {' · '}
-                  поток тихий — проверьте <Link to="/connectors">Коннекторы</Link> /{' '}
-                  <a href="/dozzle/">Dozzle</a>
-                </span>
+                <span className="pipeline-quiet-hint"> · тихий</span>
               ) : null}
             </div>
           </div>
           <div className="pipeline-arrow">→</div>
-          <div className={`pipeline-stage${ingestStageStatus ? ` ${ingestStageStatus}` : ''}`}>
+          <div className={`pipeline-stage${ingestTone ? ` ${ingestTone}` : ''}`}>
             <div className="stage-name">Приём</div>
             <div className="stage-value">
               {statsReady ? `${fmtNumber(rate.events_per_sec || 0)} /с` : 'н/д'}
@@ -212,12 +220,13 @@ export function SystemPipelineTab({
                     ? `, потери буфера: ${fmtNumber(ingest.buffer_drops_total)} (${fmtNumber(bufferDropsPerSec)}/с)`
                     : ''}
                   {num(ingest.circuit_open) >= 1 ? ', запись на паузе' : ''}
+                  {flowQuiet ? <span className="pipeline-quiet-hint"> · тихий</span> : null}
                 </>
               )}
             </div>
           </div>
           <div className="pipeline-arrow">→</div>
-          <div className={`pipeline-stage${chStatus ? ` ${chStatus}` : ''}`}>
+          <div className={`pipeline-stage${chTone ? ` ${chTone}` : ''}`}>
             <div className="stage-name">ClickHouse</div>
             <div className="stage-value">{statsReady ? `${fmtNumber(chWriteEps)} /с` : 'н/д'}</div>
             <div className="stage-meta">{chMetaParts.join(' · ')}</div>
@@ -259,7 +268,7 @@ export function SystemPipelineTab({
                   <div className="connector-observe-primary">
                     <code className="connector-observe-id">{c.id}</code>
                     <span className="connector-observe-eps">
-                      {fmtNumber(c.received_per_sec)} EPS
+                      {fmtNumber(c.received_per_sec)} /с
                     </span>
                     <span className="connector-observe-last">
                       {c.last_event_at ? fmtDate(c.last_event_at) : 'событий ещё не было'}
@@ -286,8 +295,8 @@ export function SystemPipelineTab({
             })}
           </ul>
           <p className="hint">
-            Порты — в <Link to="/connectors">Коннекторы</Link>. Syslog UDP/TCP и очередь — в Dozzle /
-            ступени Syslog выше.
+            Скорость коннектора — после разбора; ступень Syslog выше — сырой UDP/TCP. Порты — в{' '}
+            <Link to="/connectors">Коннекторы</Link>.
           </p>
         </section>
       ) : null}
@@ -295,18 +304,10 @@ export function SystemPipelineTab({
       <section className="row cols-2 pipeline-observe-row">
         <div className="overview-block">
           <h3 className="card-title">Приём логов</h3>
-          <div className="kv-grid cols-2">
-            {ingestCritical.map(([k, v]) => (
-              <div className="kv-row" key={k}>
-                <span className="k">{k}</span>
-                <span className="v">{v}</span>
-              </div>
-            ))}
-          </div>
           <details className="details-toggle">
             <summary>Подробности</summary>
             <div className="kv-grid cols-2">
-              {ingestDetails.map(([k, v]) => (
+              {[...ingestCritical, ...ingestDetails].map(([k, v]) => (
                 <div className="kv-row" key={k}>
                   <span className="k">{k}</span>
                   <span className="v">{v}</span>
@@ -338,6 +339,7 @@ export function SystemPipelineTab({
               </span>
             </div>
           </div>
+          <p className="field-hint">{OBSERVE_KPI_HINT.activeParts}</p>
         </div>
       </section>
       </div>
@@ -368,7 +370,7 @@ export function SystemPipelineTab({
               ) : null}
             </div>
           ))}
-          <button type="submit" className="btn primary">
+          <button type="submit" className={retentionDirty ? 'btn primary' : 'btn'} disabled={!retentionDirty}>
             Сохранить
           </button>
         </form>

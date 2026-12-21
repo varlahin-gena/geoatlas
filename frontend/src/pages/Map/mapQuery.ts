@@ -126,6 +126,10 @@ function keepHunt(next: URLSearchParams, prev: URLSearchParams) {
   if (hunt) next.set('hunt', hunt);
 }
 
+function keepMapSource(next: URLSearchParams, prev: URLSearchParams) {
+  if (prev.get('source') === 'backup') next.set('source', 'backup');
+}
+
 /** From Репутация: `rep=1` → IP grouping + only arcs that hit a list. */
 export function parseReputationHandoff(sp: URLSearchParams): boolean {
   const v = (sp.get('rep') || '').trim().toLowerCase();
@@ -196,6 +200,7 @@ export function useMapViewQuery() {
           if (alert) nextSp.set('alert', alert);
           keepHunt(nextSp, prev);
           keepReputationHandoff(nextSp, prev, next.groupBy);
+          keepMapSource(nextSp, prev);
           const prevView = parseMapViewSearch(prev, viewDefaults);
           const prevAlert = parseAlertFingerprint(prev);
           const prevRep = parseReputationHandoff(prev);
@@ -291,6 +296,7 @@ export function useMapViewQuery() {
           if (alert) nextSp.set('alert', alert);
           keepHunt(nextSp, prev);
           keepReputationHandoff(nextSp, prev, next.groupBy);
+          keepMapSource(nextSp, prev);
           return nextSp;
         },
         { replace: true },
@@ -310,6 +316,7 @@ export function useMapViewQuery() {
           if (alert) nextSp.set('alert', alert);
           keepHunt(nextSp, prev);
           keepReputationHandoff(nextSp, prev, next.groupBy, on);
+          keepMapSource(nextSp, prev);
           return nextSp;
         },
         { replace: true },

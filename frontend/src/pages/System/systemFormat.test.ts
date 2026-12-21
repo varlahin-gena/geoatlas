@@ -32,6 +32,7 @@ import {
   observeHealthText,
   pipelineClickhouseStatus,
   pipelineIngestStatus,
+  pipelineStageTone,
   pipelineSyslogStatus,
   quietFlowForMs,
   quietFlowLabel,
@@ -41,6 +42,7 @@ import {
   retentionCutLine,
   retentionDecreaseCuts,
   ruCardinal,
+  scrubBackupText,
 } from './systemFormat';
 
 describe('systemFormat', () => {
@@ -68,6 +70,12 @@ describe('systemFormat', () => {
     expect(dropsBreakdownLabel(1.2, 0, 0.5)).toMatch(/приём/);
     expect(dropsBreakdownLabel(1.2, 0, 0.5)).toMatch(/буфер/);
     expect(dropsBreakdownLabel(1.2, 0, 0.5)).toMatch(/syslog/);
+    expect(dropsBreakdownLabel(0, 0, 0)).toBe('');
+  });
+
+  it('scrubs backup jargon including cyrillic stems', () => {
+    expect(scrubBackupText('каталог бэкапа не меняется')).toMatch(/снимка/);
+    expect(scrubBackupText('live tables')).toMatch(/рабочие данные/);
   });
 
   it('observe KPI hints stay human-readable', () => {
@@ -109,6 +117,14 @@ describe('systemFormat', () => {
     expect(pipelineSyslogStatus({}, 1, 0, 100)).toBe('bad');
     expect(pipelineSyslogStatus({ queued: 80 }, 1, 50, 0)).toBe('warn');
     expect(pipelineSyslogStatus({ queued: 90 }, 1, 50, 0)).toBe('bad');
+  });
+
+  it('pipelineStageTone demotes idle green when flow is quiet', () => {
+    expect(pipelineStageTone('ok', true)).toBe('quiet');
+    expect(pipelineStageTone('', true)).toBe('quiet');
+    expect(pipelineStageTone('warn', true)).toBe('warn');
+    expect(pipelineStageTone('bad', true)).toBe('bad');
+    expect(pipelineStageTone('ok', false)).toBe('ok');
   });
 
   it('edges agg copy stays human-readable', () => {
@@ -160,8 +176,11 @@ describe('systemFormat', () => {
     expect(isObservePeriod('7d')).toBe(true);
     expect(isObservePeriod('2h')).toBe(false);
     expect(buildSystemObserveSearch('overview', '1h')).toBe('?tab=overview');
+    expect(buildSystemObserveSearch('overview', '7d')).toBe('?tab=overview');
+    expect(buildSystemObserveSearch('pipeline', '7d')).toBe('?tab=pipeline');
     expect(buildSystemObserveSearch('charts', '7d')).toBe('?tab=charts&period=7d');
     expect(systemObserveSearchMatches('', 'overview', '1h')).toBe(true);
+    expect(systemObserveSearchMatches('tab=overview&period=7d', 'overview', '7d')).toBe(false);
     expect(systemObserveSearchMatches('tab=pipeline', 'pipeline', '1h')).toBe(true);
     expect(systemObserveSearchMatches('tab=charts&period=7d', 'charts', '7d')).toBe(true);
     expect(systemObserveSearchMatches('', 'pipeline', '1h')).toBe(false);
@@ -233,12 +252,16 @@ describe('systemFormat', () => {
       'bad',
     );
     expect(observeHealthLevel({ statsReady: true, alerts: [{ level: 'warn' }], flowQuiet: true })).toBe(
+      'quiet',
+    );
+    expect(observeHealthLevel({ statsReady: true, alerts: [{ level: 'warn' }], flowQuiet: false })).toBe(
       'warn',
     );
     expect(observeHealthLevel({ statsReady: true, alerts: [], flowQuiet: true })).toBe('quiet');
     expect(observeHealthLevel({ statsReady: true, alerts: [], flowQuiet: false })).toBe('ok');
     expect(observeHealthText('quiet', { quietForMs: 12 * 60_000 })).toMatch(/Поток тихий/);
     expect(observeHealthText('ok')).toBe('Система в норме');
+    expect(healthPillView('ok', []).text).toBe(observeHealthText('ok'));
     expect(observeHealthText('bad', { alertCount: 2 })).toBe('2 проблемы');
   });
 

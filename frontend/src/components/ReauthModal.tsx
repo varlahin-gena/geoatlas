@@ -111,7 +111,7 @@ export function ReauthModal({
       >
         <h3 id={titleId}>{title}</h3>
         {message ? (
-          <p id={messageId} className="hint" style={{ marginTop: 0 }}>
+          <p id={messageId} className="hint">
             {message}
           </p>
         ) : null}

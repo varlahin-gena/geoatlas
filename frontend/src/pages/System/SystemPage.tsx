@@ -1,5 +1,6 @@
-import { FormEvent, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAdminRailNarrow, useSidebarCollapsed } from '@/components/useSidebarCollapsed';
 import { ackSystemAlert, putRetention, unackSystemAlert } from '@/api/system';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useToast } from '@/components/Toast';
@@ -19,6 +20,7 @@ import {
   fmtDateTimeRu,
   fmtLag,
   ingestLagScrapeOk,
+  isCertHealthAlert,
   buildSystemObserveSearch,
   downloadTextFile,
   isFlowQuiet,
@@ -87,7 +89,10 @@ export default function SystemPage() {
   const queryRedirect = legacySystemTabPath(queryTab);
   const [savedRedirect] = useState(() => legacySystemTabPath(savedSystemTab()));
   const redirectTo = queryRedirect ?? savedRedirect;
-  const { toast } = useToast();
+  const { toast, dismissAll } = useToast();
+  const { collapsed: sidebarCollapsed } = useSidebarCollapsed();
+  const railNarrow = useAdminRailNarrow();
+  const showOpsLinks = sidebarCollapsed || railNarrow;
   const [acking, setAcking] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(() => (isObserveTab(queryTab) ? queryTab : readSavedTab()));
   const [period, setPeriod] = useState(() => (isObservePeriod(queryPeriod) ? queryPeriod : '1h'));
@@ -95,6 +100,7 @@ export default function SystemPage() {
   const [themeTick, setThemeTick] = useState(0);
   const [retentionCuts, setRetentionCuts] = useState<RetentionCut[] | null>(null);
   const [retentionBusy, setRetentionBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const {
     stats,
@@ -157,6 +163,15 @@ export default function SystemPage() {
     document.querySelector('#adminApp.ga-system main.content')?.scrollTo(0, 0);
   }, [tab]);
 
+  const tabInitRef = useRef(true);
+  useEffect(() => {
+    if (tabInitRef.current) {
+      tabInitRef.current = false;
+      return;
+    }
+    dismissAll();
+  }, [tab, dismissAll]);
+
   async function hideAlert(code?: string, target?: string) {
     if (!code) return;
     const key = `${code}|${target || ''}`;
@@ -218,8 +233,13 @@ export default function SystemPage() {
   }
 
   async function refreshObserve() {
-    await loadStats();
-    if (tab === 'charts') await charts.reload();
+    setRefreshing(true);
+    try {
+      await loadStats();
+      if (tab === 'charts') await charts.reload();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   const pipeline = stats?.pipeline || {};
@@ -251,6 +271,7 @@ export default function SystemPage() {
   const ingestStageStatus = stats ? pipelineIngestStatus(rate, ingest, queuePct) : '';
   const syslogng = pipeline.syslogng || {};
   const syslogngDropsPerSec = num(syslogng.drops_per_sec);
+  const dropsParts = dropsBreakdownLabel(dropsPerSec, bufferDropsPerSec, syslogngDropsPerSec);
   const syslogngFifo = num(
     (stats?.install_profile?.limits?.syslog_ng as { fifo_size?: number } | undefined)?.fifo_size,
   );
@@ -322,8 +343,14 @@ export default function SystemPage() {
             />{' '}
             Обновлять метрики
           </label>
-          <button type="button" className="btn ghost" onClick={() => void refreshObserve()}>
-            Обновить
+          <button
+            type="button"
+            className="btn ghost"
+            aria-busy={refreshing}
+            disabled={refreshing}
+            onClick={() => void refreshObserve()}
+          >
+            {refreshing ? 'Обновление…' : 'Обновить'}
           </button>
           <span className={`observe-updated${autoRefresh ? '' : ' is-paused'}`}>
             Обновлено {updatedLabel}
@@ -349,6 +376,12 @@ export default function SystemPage() {
             </button>
           </div>
         ) : null}
+        {flowQuiet ? (
+          <p className="observe-quiet-hint" role="status">
+            Поток тихий — проверьте <Link to="/connectors">Коннекторы</Link> или логи в{' '}
+            <a href="/dozzle/">Dozzle</a>.
+          </p>
+        ) : null}
         {alerts.length ? (
           <section className="chrome-section chrome-alerts" aria-label="Алерты мониторинга">
             <div className="chrome-section-head chrome-section-head--alert">
@@ -358,13 +391,20 @@ export default function SystemPage() {
             <div className="alerts">
               {alerts.map((a, i) => {
                 const ackKey = `${a.code || ''}|${a.target || ''}`;
+                const codeTitle = [a.code, a.target].filter(Boolean).join(' · ');
+                const msg = (a.message || '').trim() || 'Есть предупреждение';
+                const cert = isCertHealthAlert(a);
                 return (
                   <div key={`${a.code}-${i}`} className={`alert-row ${a.level || ''}`}>
                     <span className="level">{alertLevelLabel(a.level)}</span>
-                    <div className="alert-body">
-                      {a.code ? <span className="code">{a.code}</span> : null}
-                      {a.target ? <span className="target">{a.target}</span> : null}
-                      <span className="alert-msg">{a.message}</span>
+                    <div className="alert-body" title={codeTitle || undefined}>
+                      {cert ? (
+                        <Link className="alert-msg" to="/tls">
+                          {msg}
+                        </Link>
+                      ) : (
+                        <span className="alert-msg">{msg}</span>
+                      )}
                     </div>
                     {a.ackable ? (
                       <button
@@ -426,13 +466,15 @@ export default function SystemPage() {
                 className={`sm-value ${toneClass(dropsTone(dropsPerSec + syslogngDropsPerSec, bufferDropsPerSec))}`}
                 id="statusDrops"
                 aria-labelledby="statusDropsLabel"
-                aria-describedby="statusDropsParts"
+                aria-describedby={dropsParts ? 'statusDropsParts' : undefined}
               >
                 {fmtNumber(dropsPerSec + bufferDropsPerSec + syslogngDropsPerSec)}/с
               </span>
-              <span className="sm-sub" id="statusDropsParts">
-                {dropsBreakdownLabel(dropsPerSec, bufferDropsPerSec, syslogngDropsPerSec)}
-              </span>
+              {dropsParts ? (
+                <span className="sm-sub" id="statusDropsParts">
+                  {dropsParts}
+                </span>
+              ) : null}
             </div>
             {showProfileLoadStrip(epsMax, capPct) ? (
               <div className="status-metric">
@@ -453,11 +495,9 @@ export default function SystemPage() {
             ))}
           </div>
         )}
-
-        {flowQuiet ? (
-          <p className="observe-quiet-hint" role="status">
-            Поток тихий — проверьте <Link to="/connectors">Коннекторы</Link> или логи в{' '}
-            <a href="/dozzle/">Dozzle</a>.
+        {stats ? (
+          <p className="hint status-strip-hint">
+            Скорость приёма, отставание от реального времени, очередь, буфер и потери.
           </p>
         ) : null}
 
@@ -595,10 +635,12 @@ export default function SystemPage() {
         </div>
       </div>
 
-      <nav className="observe-ops-links" aria-label="Смежные разделы">
-        <Link to="/system/backup">Резервные копии</Link>
-        <Link to="/system/security">Безопасность</Link>
-      </nav>
+      {showOpsLinks ? (
+        <nav className="observe-ops-links" aria-label="Смежные разделы">
+          <Link to="/system/backup">Резервные копии</Link>
+          <Link to="/system/security">Безопасность</Link>
+        </nav>
+      ) : null}
 
       <RetentionConfirmDialog
         cuts={retentionCuts}
