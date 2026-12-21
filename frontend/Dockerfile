@@ -8,7 +8,7 @@ COPY public ./public
 COPY src ./src
 RUN npm run build
 
-FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 # apk upgrade: Trivy CRITICAL в alpine 3.24 (не только OpenSSL).
 # nginx 1.30.6: CVE-2026-15176 / 93479 / 97205 (+ medium) fixed vs 1.30.5.
 RUN apk upgrade --no-cache && \
