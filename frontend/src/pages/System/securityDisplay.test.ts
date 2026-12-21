@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ACCESS_CARD_TITLE,
   CSRF_HELP,
+  HTTPS_CARD_TITLE,
+  JOURNAL_EVENT_GROUPS,
   JOURNAL_HINT,
   LOCKOUTS_EMPTY,
   SECURITY_PAGE_SUBTITLE,
@@ -17,12 +18,14 @@ import {
   policySentence,
   remainPhrase,
   isCurrentSession,
+  revokeButtonLabel,
   revokeSessionCopy,
   revokeUserCopy,
   revokedSessionsToast,
   samePolicy,
   securityRoleLabel,
   sessionExpiryParts,
+  sessionGroupHeading,
   shortUserAgent,
   sortSessions,
 } from './securityDisplay';
@@ -75,11 +78,30 @@ describe('security session copy', () => {
         'Будут закрыты 2 входа, включая вход в этом браузере. Вы увидите страницу входа.',
     });
     expect(revokeUserCopy('op', 1, false).message).toBe('Будет закрыт 1 вход.');
-    expect(revokeSessionCopy({ username: 'admin', ip: '10.0.0.8' }, true, true).message).toMatch(
-      /Это вход в этом браузере/,
+    expect(sessionGroupHeading('cursor', 3)).toBe('cursor · 3 входа');
+    expect(sessionGroupHeading('admin', 1)).toBe('admin · 1 вход');
+    const current = revokeSessionCopy({ username: 'admin', ip: '10.0.0.8' }, true, true);
+    expect(current.title).toBe('Завершить вход «admin»?');
+    expect(current.message).toMatch(/Это вход в этом браузере/);
+    expect(current.message).toMatch(/адрес 10\.0\.0\.8/);
+    const other = revokeSessionCopy(
+      {
+        username: 'admin',
+        ip: '10.0.0.8',
+        created_at: '2026-12-21T03:00:00Z',
+        user_agent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      },
+      true,
+      false,
     );
-    expect(revokeSessionCopy({ username: 'admin', ip: '10.0.0.8' }, true, false).message).toMatch(
-      /Если это вход/,
+    expect(other.message).not.toMatch(/Если это вход/);
+    expect(other.message).toMatch(/сразу перестанет действовать/);
+    expect(other.message).toMatch(/вошёл/);
+    expect(other.message).toMatch(/Chrome 120/);
+    expect(revokeButtonLabel('cursor', '10.0.0.1', '2026-12-21T03:00:00Z')).toMatch(/cursor/);
+    expect(revokeButtonLabel('cursor', '10.0.0.1', '2026-12-21T03:00:00Z')).not.toBe(
+      revokeButtonLabel('cursor', '10.0.0.1', '2026-12-21T04:00:00Z'),
     );
     expect(revokedSessionsToast(3)).toBe('Закрыто входов: 3');
   });
@@ -123,16 +145,22 @@ describe('security policy and threats', () => {
     expect(LOCKOUTS_EMPTY).toBe('Блокировок нет.');
   });
 
-  it('hides session ids in the journal cell', () => {
+  it('hides session ids and column duplicates in the journal cell', () => {
     const cell = auditDetailsForCell({
       action: 'auth.logout',
       details: { sid: 'abcdef1234567890', ip: '10.0.0.1' },
     });
-    expect(cell).not.toMatch(/сессия|abcdef/);
-    expect(cell).toMatch(/10\.0\.0\.1/);
+    expect(cell).toBe('—');
+    expect(
+      auditDetailsForCell({
+        action: 'auth.login.failed',
+        details: { ip: '10.0.0.1', error: 'invalid_credentials' },
+      }),
+    ).toBe('неверный пароль');
     expect(JOURNAL_HINT).toMatch(/входы/);
     expect(SECURITY_PAGE_SUBTITLE).toMatch(/HTTPS/);
-    expect(ACCESS_CARD_TITLE).toBe('Учётные записи и ключи');
+    expect(HTTPS_CARD_TITLE).toBe('Сертификаты HTTPS');
+    expect(JOURNAL_EVENT_GROUPS.map((g) => g.label)).toEqual(['Входы', 'Пароли и политика', 'Периметр']);
   });
 });
 

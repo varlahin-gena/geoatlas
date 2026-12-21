@@ -3,15 +3,21 @@ import {
   canDismissSecret,
   ENV_TOKENS_NEXT_STEPS,
   ENV_TOKENS_SUMMARY,
+  PAGE_LEAD,
   RISK_ACK_DETAILS,
   RISK_ACK_LABEL,
+  TOKEN_API_ERROR_FALLBACK,
+  TOKEN_NAME_HINT,
   envTokenWarning,
+  envTokensLive,
   formatTokenDate,
   formatLastUsed,
   isReauthPasswordMessage,
   needsRiskAck,
   revokeConsequence,
+  rotateConfirmTitle,
   scopeSelectHint,
+  secretReceiptTitle,
   tokenApiErrorRu,
   tokenIdSuffix,
 } from './apiTokensDisplay';
@@ -21,6 +27,7 @@ describe('apiTokensDisplay', () => {
     expect(tokenApiErrorRu('current password is incorrect')).toBe('Текущий пароль неверный');
     expect(isReauthPasswordMessage('current password is incorrect')).toBe(true);
     expect(tokenApiErrorRu('invalid api token name: "й"')).toMatch(/имя/i);
+    expect(tokenApiErrorRu('something exploded in postgres')).toBe(TOKEN_API_ERROR_FALLBACK);
   });
 
   it('requires risk ack for ops/admin/never', () => {
@@ -46,9 +53,14 @@ describe('apiTokensDisplay', () => {
       last_used_at: undefined,
     });
     expect(msg).toContain('ci-bot');
-    expect(msg).toContain('…ccdd');
+    expect(msg).not.toContain('…ccdd');
     expect(msg).toMatch(/без срока|не ограничен/i);
     expect(msg).toMatch(/ещё не использовался/);
+    expect(msg).toMatch(/Интеграции сразу получат отказ/);
+    expect(rotateConfirmTitle('ci-bot')).toBe('Заменить секрет «ci-bot»?');
+    expect(secretReceiptTitle('created', { name: 'ci-bot', scope: 'Чтение', expiry: '90 дней' })).toBe(
+      'Токен создан — ci-bot · Чтение · 90 дней',
+    );
   });
 
   it('formats last used', () => {
@@ -61,12 +73,19 @@ describe('apiTokensDisplay', () => {
     expect(envTokenWarning({ admin: false, ops: false })).toBeNull();
     expect(envTokenWarning(null)).toBeNull();
     const warn = envTokenWarning({ admin: true, ops: true });
+    expect(warn).toMatch(/^Активны токены/);
     expect(warn).toContain('API_AUTH_TOKEN');
     expect(warn).toContain('API_OPS_TOKEN');
     expect(warn).toMatch(/нельзя/);
+    expect(envTokenWarning({ admin: true, ops: false })).toMatch(/^Активен токен/);
+    expect(envTokensLive({ admin: true, ops: false })).toBe(true);
+    expect(envTokensLive({ admin: false, ops: false })).toBe(false);
     expect(ENV_TOKENS_SUMMARY).toMatch(/окружения/);
     expect(ENV_TOKENS_NEXT_STEPS.length).toBeGreaterThanOrEqual(2);
-    expect(ENV_TOKENS_NEXT_STEPS.join(' ')).toMatch(/перезапуст/i);
+    expect(ENV_TOKENS_NEXT_STEPS.join(' ')).toMatch(/служб/i);
+    expect(TOKEN_NAME_HINT).toMatch(/латиниц/i);
+    expect(PAGE_LEAD).toMatch(/права API/);
+    expect(PAGE_LEAD).not.toMatch(/Bearer/);
   });
 
   it('formats token dates without seconds', () => {

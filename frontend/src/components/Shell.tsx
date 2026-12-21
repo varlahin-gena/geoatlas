@@ -237,7 +237,7 @@ export function SystemHealthPill() {
           setTitle(view.title);
         } else {
           setLevel('ok');
-          setText('Система ОК');
+          setText(view.text);
           setHref('/system');
           setTitle(isAdmin ? 'Кликни, чтобы открыть мониторинг' : 'Состояние системы');
         }

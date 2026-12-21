@@ -1,14 +1,36 @@
 import type { TokenEnvStatus, TokenRow, TokenScope } from '@/api/tokens';
 import { scopeLabel } from '@/lib/glossary';
 
-export const TOKEN_NAME_HINT = '2–64 символа: латиница, цифры, пробел, точка, _ и -';
+export const TOKEN_NAME_HINT = 'Только латиница, 2–64 символа: буквы, цифры, пробел, точка, _ и -';
+
+export const PAGE_LEAD = 'Именованные ключи автоматизации. Область — права API, не география карты.';
 
 export const EMPTY_TOKENS_COPY = 'Создайте токен для интеграции или автоматизации.';
+
+export const CREATE_ACCEL_HINT = 'Ctrl+Enter';
+
+export const SECRET_AUTH_EXAMPLE = 'Authorization: Bearer <секрет>';
+
+export const SECRET_WAIVE_CONFIRM = 'Секрет будет потерян. Закрыть без копирования?';
+
+export const ROTATE_CONFIRM_LABEL = 'Заменить секрет';
+
+export const TOKEN_API_ERROR_FALLBACK =
+  'Не удалось выполнить запрос. Проверьте пароль и повторите.';
+
+export type ExpiryPreset = 'never' | '30d' | '90d' | '365d';
+
+export const EXPIRY_PRESET_LABELS: Record<ExpiryPreset, string> = {
+  '30d': '30 дней',
+  '90d': '90 дней',
+  '365d': '1 год',
+  never: 'без срока',
+};
 
 export const SCOPE_LADDER_HINT =
   'Админ включает операции и чтение; операции включают чтение. По умолчанию — только чтение карты на 90 дней.';
 
-export const RISK_ACK_LABEL = 'Подтверждаю повышенный риск (шире чтения или без срока).';
+export const RISK_ACK_LABEL = 'Подтверждаю повышенный риск: шире чтения или без срока.';
 
 export const RISK_ACK_DETAILS =
   'Такой токен останется сильным, пока его не отзовут. Храните секрет вне репозитория и журналов.';
@@ -22,7 +44,7 @@ export const ENV_TOKENS_SUMMARY = 'Служебные токены окруже�
 
 export const ENV_TOKENS_NEXT_STEPS = [
   'Уберите переменную из окружения службы',
-  'Перезапустите backend',
+  'Перезапустите службу',
   'Проверьте, что предупреждение здесь исчезло',
 ] as const;
 
@@ -46,7 +68,7 @@ export function tokenApiErrorRu(message: string): string {
   if (TOKEN_API_ERRORS[key]) return TOKEN_API_ERRORS[key];
   if (key.startsWith('invalid api token name')) return 'Некорректное имя токена';
   if (key.startsWith('invalid api token expiry')) return 'Некорректный срок действия';
-  return message.trim() || 'Ошибка';
+  return TOKEN_API_ERROR_FALLBACK;
 }
 
 export function isReauthPasswordMessage(message: string): boolean {
@@ -123,13 +145,27 @@ export function needsRiskAck(scope: TokenScope, expiryNever: boolean): boolean {
   return scope !== 'read' || expiryNever;
 }
 
-export function revokeConsequence(token: Pick<TokenRow, 'name' | 'scope' | 'expires_at' | 'last_used_at' | 'id'>): string {
-  const suffix = tokenIdSuffix(token.id);
+export function revokeConsequence(
+  token: Pick<TokenRow, 'name' | 'scope' | 'expires_at' | 'last_used_at' | 'id'>,
+): string {
   const powers = scopePowers(token.scope);
   const used = formatLastUsed(token.last_used_at);
   const exp = formatTokenExpiry(token.expires_at);
-  const life = exp.never ? 'срок не ограничен' : 'срок ещё действует';
-  return `«${token.name}» (…${suffix}): пропадёт ${powers}. Последнее использование — ${used}; ${life}. Интеграции с этим секретом сразу получат отказ.`;
+  const life = exp.never ? 'срок не ограничен' : `истекает ${formatTokenDate(token.expires_at)}`;
+  return `${token.name}: ${powers}. Последнее использование — ${used}. ${life}. Интеграции сразу получат отказ.`;
+}
+
+export function secretReceiptTitle(
+  kind: 'created' | 'rotated',
+  bits: { name?: string; scope?: string; expiry?: string },
+): string {
+  const head = kind === 'rotated' ? 'Секрет обновлён' : 'Токен создан';
+  const rest = [bits.name, bits.scope, bits.expiry].filter(Boolean).join(' · ');
+  return rest ? `${head} — ${rest}` : head;
+}
+
+export function rotateConfirmTitle(name: string): string {
+  return `Заменить секрет «${name}»?`;
 }
 
 export function envTokenWarning(env: TokenEnvStatus | null | undefined): string | null {
@@ -138,7 +174,14 @@ export function envTokenWarning(env: TokenEnvStatus | null | undefined): string 
   if (env.admin) parts.push(`${ENV_ADMIN_VARS} (админ)`);
   if (env.ops) parts.push(`${ENV_OPS_VARS} (операции)`);
   if (parts.length === 0) return null;
-  return `Активен токен из окружения сервера: ${parts.join(' и ')}. Его нет в списке и отозвать здесь нельзя — только убрать переменную и перезапустить службу.`;
+  const many = parts.length > 1;
+  const head = many ? 'Активны токены из окружения сервера' : 'Активен токен из окружения сервера';
+  const who = many ? 'Их нет' : 'Его нет';
+  return `${head}: ${parts.join(' и ')}. ${who} в списке и отозвать здесь нельзя — только убрать переменную и перезапустить службу.`;
+}
+
+export function envTokensLive(env: TokenEnvStatus | null | undefined): boolean {
+  return Boolean(env?.admin || env?.ops);
 }
 
 export function canDismissSecret(copied: boolean, waived: boolean): boolean {

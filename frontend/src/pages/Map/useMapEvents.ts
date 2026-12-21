@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { isAbortError } from '@/api/client';
 import { mapFetchErrorMessage } from './geoWizard';
 import { fetchMapEvents } from '@/api/events';
@@ -72,11 +73,29 @@ export function useMapEvents(
     queryCost: 'light' as MapQueryCostTier,
   });
   const [repFacets, setRepFacets] = useState<Record<string, string[]>>({});
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [autoRefresh, setAutoRefresh] = useState(() => searchParams.get('source') !== 'backup');
   const [refreshIntervalSec, setRefreshIntervalSecState] = useState<MapRefreshSec>(loadMapRefreshSec);
-  const [dataSource, setDataSource] = useState<MapDataSource>('live');
+  const [dataSource, setDataSource] = useState<MapDataSource>(() =>
+    searchParams.get('source') === 'backup' ? 'backup' : 'live',
+  );
   const [backupAttached, setBackupAttached] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+
+  const writeSourceParam = useCallback(
+    (next: MapDataSource) => {
+      setSearchParams(
+        (prev) => {
+          const n = new URLSearchParams(prev);
+          if (next === 'backup') n.set('source', 'backup');
+          else n.delete('source');
+          return n.toString() === prev.toString() ? prev : n;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const setRefreshIntervalSec = useCallback((sec: MapRefreshSec) => {
     const next = parseMapRefreshSec(sec);
@@ -109,12 +128,16 @@ export function useMapEvents(
     return applied;
   }, [requestedLimit, queryCost]);
 
-  const selectDataSource = useCallback((next: MapDataSource) => {
-    setDataSource(next);
-    if (next === 'backup') {
-      setAutoRefresh(false);
-    }
-  }, []);
+  const selectDataSource = useCallback(
+    (next: MapDataSource) => {
+      setDataSource(next);
+      writeSourceParam(next);
+      if (next === 'backup') {
+        setAutoRefresh(false);
+      }
+    },
+    [writeSourceParam],
+  );
 
   const fetchData = useCallback(async () => {
     abortRef.current?.abort();
@@ -158,6 +181,7 @@ export function useMapEvents(
       setBackupAttached(attached);
       if (!attached && dataSource === 'backup') {
         setDataSource('live');
+        writeSourceParam('live');
       }
       setFetchError(null);
     } catch (e) {
@@ -167,6 +191,7 @@ export function useMapEvents(
       toast(msg, 'error');
       if (dataSource === 'backup') {
         setDataSource('live');
+        writeSourceParam('live');
       }
     } finally {
       if (abortRef.current === controller) {
@@ -180,7 +205,6 @@ export function useMapEvents(
     dataSource,
     toast,
     filter,
-    maxArcs,
     focusedCountry,
     search,
     repActive,
@@ -190,6 +214,7 @@ export function useMapEvents(
     queryCost,
     requestedLimit,
     effectiveLimit,
+    writeSourceParam,
   ]);
 
   useEffect(() => {

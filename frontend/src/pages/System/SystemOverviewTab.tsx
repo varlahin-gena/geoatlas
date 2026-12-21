@@ -161,34 +161,27 @@ export function SystemOverviewTab({
 
               const c = stats?.containers?.[svc.container];
               const run = stats ? containerRunState(c) : 'unknown';
-              const tone = run === 'up' ? 'up' : run === 'down' ? 'down' : 'unknown';
+              const tone =
+                processTone?.css === 'bad' ? 'down' : run === 'up' ? 'up' : run === 'down' ? 'down' : 'unknown';
+
+              const containerLine = !stats
+                ? 'загрузка…'
+                : run === 'unknown'
+                  ? 'контейнер не измерен'
+                  : `процессор ${c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память ${
+                      c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'
+                    }`;
+              const processLine = processTone
+                ? stats
+                  ? `процесс ${processTone.stateText} · ${processTone.meta}`
+                  : 'процесс: загрузка…'
+                : null;
 
               return (
-                <div key={svc.id} className="service-pair">
-                  <div className="service-pair-title">{svc.title}</div>
-                  <div className="service-pair-rows">
-                    {processTone ? (
-                      <div className={`health-item ${processTone.css}`}>
-                        <div className="health-head">
-                          <span className="health-name">процесс</span>
-                          <span className="health-state">{processTone.stateText}</span>
-                        </div>
-                        <div className="health-meta">{stats ? processTone.meta : 'загрузка…'}</div>
-                      </div>
-                    ) : null}
-                    <div className={`container-chip ${tone}`}>
-                      <span className="name">контейнер</span>
-                      <span className="metrics">
-                        {!stats
-                          ? 'загрузка…'
-                          : run === 'unknown'
-                            ? 'не измерен'
-                            : `процессор ${c?.cpu_pct != null ? `${Number(c.cpu_pct).toFixed(1)}%` : 'н/д'}; память ${
-                                c?.mem_bytes != null ? fmtBytes(c.mem_bytes) : 'н/д'
-                              }`}
-                      </span>
-                    </div>
-                  </div>
+                <div key={svc.id} className={`container-chip ${tone}`}>
+                  <span className="name">{svc.title}</span>
+                  <span className="metrics">{containerLine}</span>
+                  {processLine ? <span className="metrics">{processLine}</span> : null}
                 </div>
               );
             })}
@@ -202,7 +195,7 @@ export function SystemOverviewTab({
               Открыть карту
             </Link>
           </h3>
-          <div className="kv-grid cols-3">
+          <div className="kv-grid map-trust-kvs">
             <div className="kv-row">
               <span className="k">Логи / сводки</span>
               <span className="v">
@@ -223,32 +216,24 @@ export function SystemOverviewTab({
                 </span>
               </div>
             ) : null}
+            <div className="kv-row">
+              <span className="k">Карта на сводках</span>
+              <span className="v">{edges?.prefer_agg ? 'да' : 'нет'}</span>
+            </div>
+            <div className="kv-row">
+              <span className="k">Гео на сводках</span>
+              <span className="v">{edges?.geo_prefer_agg ? 'да' : 'нет'}</span>
+            </div>
+            <div className="kv-row">
+              <span className="k">Обновлено</span>
+              <span className="v">{fmtDate(edges?.updated_at)}</span>
+            </div>
+            <div className="kv-row">
+              <span className="k">Начато</span>
+              <span className="v">{fmtDate(edges?.started_at)}</span>
+            </div>
           </div>
           <div className="capacity-hint">{edgesHint}</div>
-          <details
-            className="details-toggle"
-            open={edges?.state === 'running' || edges?.state === 'error'}
-          >
-            <summary>Подробности</summary>
-            <div className="kv-grid cols-2">
-              <div className="kv-row">
-                <span className="k">Карта на сводках</span>
-                <span className="v">{edges?.prefer_agg ? 'да' : 'нет'}</span>
-              </div>
-              <div className="kv-row">
-                <span className="k">Гео на сводках</span>
-                <span className="v">{edges?.geo_prefer_agg ? 'да' : 'нет'}</span>
-              </div>
-              <div className="kv-row">
-                <span className="k">Обновлено</span>
-                <span className="v">{fmtDate(edges?.updated_at)}</span>
-              </div>
-              <div className="kv-row">
-                <span className="k">Начато</span>
-                <span className="v">{fmtDate(edges?.started_at)}</span>
-              </div>
-            </div>
-          </details>
         </div>
       </section>
     </div>

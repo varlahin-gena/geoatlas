@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attachConfirmCopy,
   backupHealth,
+  createConfirmCopy,
   createDisabledReason,
   DELETE_CONFIRM_TOKEN,
   deleteConfirmCopy,
   deleteNeedsTypedConfirm,
   formatAttachState,
+  formatBackupElapsedMs,
   formatBackupState,
+  restoreCommand,
 } from './backupDisplay';
 import type { BackupEntry } from './systemTypes';
 
@@ -39,6 +43,13 @@ describe('backupDisplay', () => {
     expect(deleteConfirmCopy(list[1]!, list).requireConfirm).toBe(false);
   });
 
+  it('create confirm names the uncancelable snapshot', () => {
+    const copy = createConfirmCopy();
+    expect(copy.title).toMatch(/снимок/i);
+    expect(copy.message).toMatch(/нельзя отменить/i);
+    expect(copy.confirmLabel).toBe('Создать копию');
+  });
+
   it('builds health strip', () => {
     expect(backupHealth(null, { enabled: false }, false, []).tone).toBe('neutral');
     expect(backupHealth(null, { enabled: false }, false, [], 'Нет связи с сервером')).toEqual({
@@ -53,6 +64,18 @@ describe('backupDisplay', () => {
         [],
       ).tone,
     ).toBe('busy');
+    expect(
+      backupHealth(
+        { dir_ready: true, enabled: true, status: { state: 'running' } },
+        { enabled: true },
+        false,
+        [],
+        null,
+        { runningForMs: 95_000 },
+      ).text,
+    ).toMatch(/1 мин 35 с/);
+    expect(formatBackupElapsedMs(12_000)).toBe('12 с');
+    expect(formatBackupElapsedMs(3_600_000)).toBe('1 ч');
     expect(
       backupHealth(
         { dir_ready: true, enabled: true, backups: [] },
@@ -75,7 +98,18 @@ describe('backupDisplay', () => {
         { enabled: false },
         false,
         [entry('a'), entry('b')],
-      ).text,
-    ).toMatch(/2 снимка/);
+      ),
+    ).toMatchObject({
+      tone: 'warn',
+      text: expect.stringMatching(/2 снимка/),
+    });
+  });
+
+  it('keeps attach titles short and restore command with a live id', () => {
+    const copy = attachConfirmCopy('snap-1');
+    expect(copy.title).toBe('Подключить снимок?');
+    expect(copy.message).toMatch(/snap-1/);
+    expect(restoreCommand('snap-1')).toBe('./scripts/restore-clickhouse.sh snap-1');
+    expect(deleteConfirmCopy(entry('snap-1'), [entry('snap-1')]).title).toBe('Удалить снимок с диска?');
   });
 });

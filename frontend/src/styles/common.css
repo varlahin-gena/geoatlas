@@ -403,6 +403,10 @@ body.page-admin .topbar {
     -webkit-backdrop-filter: none;
   }
 }
+body.page-admin .topbar .topbar-heading {
+  min-width: 0;
+  max-width: min(42vw, 28rem);
+}
 body.page-admin .topbar .topbar-title,
 body.page-admin .topbar .title {
   margin: 0;
@@ -414,14 +418,14 @@ body.page-admin .topbar .title {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  max-width: min(42vw, 28rem);
+  max-width: 100%;
 }
-body.page-admin .topbar .title .sub {
-  color: inherit;
-  font-weight: inherit;
+body.page-admin .topbar .topbar-heading .sub {
+  margin: 2px 0 0;
+  color: var(--text-dim);
+  font-weight: 400;
   font-size: 12px;
   line-height: 16px;
-  margin-left: var(--space-2);
 }
 .topbar-spacer { flex: 1; min-width: 12px; }
 body.page-admin .topbar-actions {
@@ -440,8 +444,7 @@ body.page-admin .topbar-actions .btn {
     padding: 0 var(--space-4);
     gap: var(--space-3);
   }
-  body.page-admin .topbar .topbar-title,
-  body.page-admin .topbar .title {
+  body.page-admin .topbar .topbar-heading {
     max-width: 46vw;
   }
 }
@@ -1086,6 +1089,10 @@ tbody tr:hover { background: var(--panel-2); }
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: var(--space-5);
+  box-shadow: var(--shadow-modal);
+}
+.reauth-modal .hint {
+  margin-top: 0;
 }
 .modal h3 { margin: 0 0 var(--space-3); font-size: 14px; line-height: 20px; }
 .modal .field { margin-bottom: var(--space-3); }
@@ -1235,7 +1242,7 @@ td.empty .empty-state {
 }
 
 /* Short admin pages: lift empty / thin content out of the black void. */
-.page-content-inner:has(.empty-state) {
+.page-content-inner:has(> .empty-state) {
   display: flex;
   flex-direction: column;
   min-height: min(70vh, 640px);
