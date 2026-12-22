@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **Dozzle**: образ **v11.6.4** (`docker-compose`, `export-images`).
+
 ## [2.8.24] — 2026-12-21
 
 Патч: Impeccable Operate — мониторинг, резервные копии, безопасность, API-токены, репутация и логин.
